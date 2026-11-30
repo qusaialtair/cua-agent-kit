@@ -39,6 +39,9 @@ class McpClient:
         self._messages: queue.Queue[tuple[str, str]] = queue.Queue()
         self._next_id = 0
         self._stderr_lines: list[str] = []
+        self._request_bytes = 0
+        self._response_bytes = 0
+        self._response_messages = 0
 
     def start(self) -> None:
         if self.process is not None:
@@ -84,12 +87,34 @@ class McpClient:
                 return
             self._messages.put((label, line))
 
+    def reset_wire_stats(self) -> None:
+        """Start measuring JSON-RPC wire cost for one logical episode."""
+        self._request_bytes = 0
+        self._response_bytes = 0
+        self._response_messages = 0
+
+    def wire_stats(self) -> dict[str, int]:
+        """Bytes/messages since ``reset_wire_stats``.
+
+        Response bytes count every stdout line the private MCP runtime sent while
+        waiting for the measured calls. That is intentionally conservative: any
+        interleaved notification is part of the transport cost the agent pays.
+        """
+        return {
+            "request_bytes": self._request_bytes,
+            "response_bytes": self._response_bytes,
+            "response_messages": self._response_messages,
+            "total_bytes": self._request_bytes + self._response_bytes,
+        }
+
     def _send(self, payload: dict[str, Any]) -> None:
         proc = self.process
         if proc is None or proc.stdin is None or proc.poll() is not None:
             raise McpTransportError("cua-driver MCP process is not running")
+        encoded = json.dumps(payload, separators=(",", ":")) + "\n"
+        self._request_bytes += len(encoded.encode("utf-8"))
         try:
-            proc.stdin.write(json.dumps(payload, separators=(",", ":")) + "\n")
+            proc.stdin.write(encoded)
             proc.stdin.flush()
         except (BrokenPipeError, OSError) as exc:
             raise McpTransportError(f"could not write to cua-driver MCP process: {exc}") from exc
@@ -113,6 +138,8 @@ class McpClient:
                 if label == "err":
                     self._stderr_lines.append(line)
                     continue
+                self._response_bytes += len(line.encode("utf-8"))
+                self._response_messages += 1
                 try:
                     message = json.loads(line)
                 except json.JSONDecodeError:

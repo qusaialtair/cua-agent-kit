@@ -875,6 +875,122 @@ def task_calculator_run_steps_batch(ctx: EvalContext) -> dict[str, Any]:
         close_calculator(ctx, win)
 
 
+def task_calculator_run_script_conditional(ctx: EvalContext) -> dict[str, Any]:
+    """One conditional Calculator episode through run_script, compared on the wire.
+
+    The scripted episode intentionally makes the branch real: it enters 78,
+    observes that this is not the desired 56, clears, and computes 7×8 instead.
+    The direct comparison is what an agent would otherwise pay: one run_steps
+    batch, inspect its observation, then a second corrective batch.
+    """
+    win = launch_calculator(ctx)
+    try:
+        script = f"""
+const app = await cua.getApp({{pid: {win.pid}, windowId: {win.window_id}}});
+async function press(names) {{
+  for (const name of names) await app.click({{role: "button", name}});
+}}
+const stateOptions = {{tree_format: "markdown", max_elements: 160, include_screenshot: false}};
+await press(["Clear", "Seven", "Eight"]);
+const first = await app.getState(stateOptions);
+const firstTree = String(first.tree_markdown || "");
+let repaired = false;
+if (!firstTree.includes("Display is 56")) {{
+  repaired = true;
+  await press(["Clear", "Seven", "Multiply by", "Eight", "Equals"]);
+}}
+const finalState = await app.getState(stateOptions);
+const finalTree = String(finalState.tree_markdown || "");
+return {{repaired, display56: finalTree.includes("Display is 56")}};
+"""
+        ctx.client.reset_wire_stats()
+        script_started = time.monotonic()
+        scripted = ctx.call(
+            "run_script",
+            {"script": script, "timeout_ms": 30000, "max_calls": 80},
+            timeout=40,
+        )
+        script_elapsed_s = time.monotonic() - script_started
+        script_wire = ctx.client.wire_stats()
+        require_ok(scripted, "run_script conditional calculator episode")
+        script_sc = structured(scripted)
+        value = script_sc.get("value") if isinstance(script_sc.get("value"), dict) else {}
+        if value.get("repaired") is not True or value.get("display56") is not True:
+            raise TaskFailure(f"run_script did not repair the branch to Display is 56: {value!r}")
+
+        def direct_batch(labels: list[str]) -> dict[str, Any]:
+            steps = [
+                {
+                    "tool": "click",
+                    "args": {
+                        "pid": win.pid,
+                        "window_id": win.window_id,
+                        "role": "button",
+                        "name": label,
+                    },
+                }
+                for label in labels
+            ]
+            result = ctx.call(
+                "run_steps",
+                {
+                    "pid": win.pid,
+                    "window_id": win.window_id,
+                    "steps": steps,
+                    "observe": {
+                        "include_screenshot": False,
+                        "tree_format": "markdown",
+                        "max_elements": 160,
+                    },
+                },
+                timeout=35,
+            )
+            require_ok(result, f"direct run_steps batch {labels}")
+            return result
+
+        ctx.client.reset_wire_stats()
+        direct_started = time.monotonic()
+        direct_calls = 1
+        first = direct_batch(["Clear", "Seven", "Eight"])
+        final_text = content_text(first)
+        if "Display is 56" not in final_text:
+            direct_calls += 1
+            second = direct_batch(["Clear", "Seven", "Multiply by", "Eight", "Equals"])
+            final_text = content_text(second)
+        direct_elapsed_s = time.monotonic() - direct_started
+        direct_wire = ctx.client.wire_stats()
+        if direct_calls != 2:
+            raise TaskFailure("comparison episode did not exercise the corrective second direct batch")
+        if "Display is 56" not in final_text:
+            raise TaskFailure("direct comparison did not reach Display is 56")
+
+        script_bytes = int(script_wire["total_bytes"])
+        direct_bytes = int(direct_wire["total_bytes"])
+        if script_bytes >= direct_bytes:
+            raise TaskFailure(
+                f"run_script wire bytes did not shrink: script={script_bytes} direct={direct_bytes}"
+            )
+        display = calculator_display(ctx, win)
+        if display != "Display is 56":
+            raise TaskFailure(f"independent calculator display check failed: {display!r}")
+        return {
+            "independent_check": "fresh UIA display row plus exact MCP wire byte comparison",
+            "script_mcp_calls": 1,
+            "direct_mcp_calls": direct_calls,
+            "script_wire": script_wire,
+            "direct_wire": direct_wire,
+            "wire_byte_ratio": round(script_bytes / direct_bytes, 3),
+            "script_elapsed_s": round(script_elapsed_s, 3),
+            "direct_elapsed_s": round(direct_elapsed_s, 3),
+            "script_driver_calls": script_sc.get("driver_calls"),
+            "script_action_class": script_sc.get("action_class"),
+            "script_action_classes": script_sc.get("action_classes"),
+            "display": display,
+        }
+    finally:
+        close_calculator(ctx, win)
+
+
 def bounds_close_enough(actual: dict[str, Any], expected: dict[str, float], tolerance: float = 4.0) -> bool:
     return all(abs(float(actual.get(key, -999999)) - value) <= tolerance for key, value in expected.items())
 
@@ -1273,6 +1389,11 @@ TASKS: list[tuple[str, str, TaskFunction]] = [
     ("notepad-save-as-file", "Notepad Save As writes exact file to disk", task_notepad_save_as_file),
     ("calculator-multiply-12x34", "Calculator 12 x 34 = 408", task_calculator_multiply),
     ("calculator-run-steps-batch", "Calculator batch through run_steps", task_calculator_run_steps_batch),
+    (
+        "calculator-run-script-conditional",
+        "Calculator conditional episode through run_script with wire-byte comparison",
+        task_calculator_run_script_conditional,
+    ),
     ("explorer-open-temp-folder", "Explorer opens temp folder and lists files", task_explorer_open_temp_folder),
     ("window-move-resize", "Move/resize exact window and verify with list_windows", task_window_move_resize),
     ("clipboard-round-trip", "Clipboard write/read round-trip when clipboard is empty", task_clipboard_round_trip),

@@ -45,7 +45,7 @@ Do not repeat a click just because the result says `effect:"unverifiable"`. Read
 }
 ```
 
-Use `run_script` when a loop, branch, or repeat-until would otherwise cost many round trips.
+Use `run_script` when a loop, branch, or repeat-until would otherwise cost many round trips. Keep `run_steps` as the default for a fixed sequence: it is simpler, deterministic, and exposes each step. In the Cua+ calculator conditional eval, one `run_script` episode collapsed two corrective `run_steps` round trips into one MCP call and used 45.7% of the direct wire bytes (3919 vs 8569 in that probe); treat this as evidence for conditional episodes, not as a reason to script fixed linear batches.
 
 ## Verify
 
