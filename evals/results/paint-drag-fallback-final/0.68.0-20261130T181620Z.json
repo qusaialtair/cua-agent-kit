@@ -1,0 +1,80 @@
+{
+  "driver_version": "0.68.0",
+  "driver_path": "C:\\Users\\Work\\Documents\\antigravity\\cua-work\\dist\\cua-driver-0.68.0-cua-plus.exe",
+  "started_at": "2026-11-30T18:15:53.844249+00:00",
+  "finished_at": "2026-11-30T18:16:20.150111+00:00",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "mcp_server": {
+    "name": "cua-driver",
+    "version": "0.68.0"
+  },
+  "session": "cua-agent-kit-eval-45ba714b",
+  "tasks": [
+    {
+      "task_id": "paint-canvas-drag-fallback",
+      "title": "Paint canvas drag refuses strict background and draws through foreground fallbacks",
+      "status": "pass",
+      "duration_s": 25.812,
+      "error": "",
+      "details": {
+        "independent_check": "exact PNG crop pixel deltas for strict/direct/batch lanes",
+        "strict_refusal_code": "background_unavailable",
+        "strict_metrics": {
+          "changed_pixels": 0,
+          "changed_fraction": 0.0,
+          "dark_pixels": 0,
+          "shape": [
+            477,
+            212
+          ]
+        },
+        "direct_metrics": {
+          "changed_pixels": 1307,
+          "changed_fraction": 0.012925,
+          "dark_pixels": 946,
+          "shape": [
+            477,
+            212
+          ]
+        },
+        "batch_metrics": {
+          "changed_pixels": 1304,
+          "changed_fraction": 0.012895,
+          "dark_pixels": 1876,
+          "shape": [
+            477,
+            212
+          ]
+        },
+        "direct_elapsed_s": 0.57,
+        "batch_elapsed_s": 0.571,
+        "direct_wire": {
+          "request_bytes": 270,
+          "response_bytes": 865,
+          "response_messages": 1,
+          "total_bytes": 1135
+        },
+        "batch_wire": {
+          "request_bytes": 337,
+          "response_bytes": 791,
+          "response_messages": 1,
+          "total_bytes": 1128
+        },
+        "batch_delivery_fallback": "foreground",
+        "coords": [
+          509,
+          450,
+          946,
+          622
+        ]
+      }
+    }
+  ],
+  "summary": {
+    "pass": 1,
+    "fail": 0,
+    "unknown": 0,
+    "total": 1,
+    "duration_s": 26.306
+  }
+}

@@ -145,7 +145,7 @@ uv run evals/run.py --list
 uv run evals/run.py --task browser-form-submit
 ```
 
-The harness starts a private `cua-driver mcp` stdio runtime. It does not use the shared daemon, does not use desktop-scope input, and does not request foreground input. It launches only the windows it needs, tracks exact `(pid, window_id)` ownership, writes temporary files under a temporary directory, and cleans up harness-created artifacts.
+The harness starts a private `cua-driver mcp` stdio runtime. It does not use the shared daemon or desktop-scope input. It launches only the windows it needs, tracks exact `(pid, window_id)` ownership, writes temporary files under a temporary directory, and cleans up harness-created artifacts. Foreground input is limited to explicit fallback-eval rows on harness-owned windows whose target has no background route.
 
 Current tasks cover:
 
@@ -154,7 +154,7 @@ Current tasks cover:
 - Explorer file listing;
 - window move/resize;
 - clipboard round-trip when the clipboard is provably empty;
-- Paint pixel clicking using screenshot-space coordinates;
+- Paint pixel clicking using screenshot-space coordinates, plus composition-XAML canvas drag fallback with exact pixel evidence;
 - Settings navigation;
 - isolated browser form filling/submission;
 - multi-window enumeration;

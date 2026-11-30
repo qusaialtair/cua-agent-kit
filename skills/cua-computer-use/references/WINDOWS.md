@@ -61,7 +61,9 @@ Windows scroll commonly uses posted scroll messages and may be `effect:"unverifi
 
 ## Input routing
 
-The default is background delivery. Foreground delivery is an explicit fallback requiring user authorization and driver permission; it can steal focus or move the pointer. On an active workstation, prefer an honest failure over escalating to foreground input.
+The default is background delivery. Foreground delivery is an explicit fallback requiring user authorization and driver permission; it can steal focus or move the pointer. On an active workstation, do not front merely on a guess.
+
+Composition-hosted XAML canvas drags are the one measured exception to "try the same posted input again": Windows 11 Paint exposes an `MSPaintApp` top-level window with a `Microsoft.UI.Content.DesktopChildSiteBridge` / `InputSiteWindowClass` input island. Posted `WM_*BUTTON`/`WM_MOUSEMOVE` sequences are accepted but never become a canvas stroke. Cua+ detects that structure and refuses strict background drags with `background_unavailable` instead of lying about success. When the task permits brief visible control, use `run_steps` with `foreground_fallback:true` (preferred; the driver retries only impossible steps inside one MCP call) or direct `drag` with `allow_foreground_fallback:true`. Do not report Paint drawing as impossible: the measured eval stroke drew 1307 changed/946 dark pixels in 0.570 s direct and 1304 changed pixels in 0.571 s through `run_steps`.
 
 ### Custom Qt toolbars and popup menus
 

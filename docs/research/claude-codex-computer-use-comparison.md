@@ -96,3 +96,22 @@ The next implementation slice should be small and evidence-backed:
 3. Add one eval demonstrating `run_script` collapsing a conditional multi-step episode.
 4. Fix the bounds rect mismatch.
 5. Update the kit skill so agents choose `run_steps` for deterministic sequences and `run_script` only when control flow is needed.
+
+## 2026-11-30 addendum: Codex Paint drag gap closed
+
+The remaining visible capability gap was not batching or screenshot encoding: it was real input delivery to composition-hosted XAML canvas surfaces. Reverse engineering Codex's Windows desktop lane showed that its helper does not make posted background input work either. It wins because full-desktop mode uses real system-queue input (`SendInput` through the Swift helper) with an explicit mouse-down/move/mouse-up drag protocol, plus lock-screen/secure-desktop refusal and physical-Escape interruption.
+
+Windows 11 Paint is not the exact `WinUIDesktopWin32WindowClass` shape the driver previously detected. Its top-level class is `MSPaintApp`, with a `Microsoft.UI.Content.DesktopChildSiteBridge` child and hidden `InputSiteWindowClass`. Posted `WM_*BUTTON`/`WM_MOUSEMOVE` sequences are accepted but never become canvas strokes. Cua+ now detects that composition input island structurally, refuses strict background drags instead of returning false success, supports direct `allow_foreground_fallback:true`, and works with the existing `run_steps foreground_fallback:true` retry lane. The SendInput drag path also gained lock/secure-desktop preflight and physical-Escape interruption.
+
+Measured Windows 11 Paint canvas proof (1456×819 screenshot, crop 477×212, drag `(509,450)→(946,622)`, 30 steps, 500 ms):
+
+| lane | result | wall time | MCP wire | pixel evidence |
+|---|---:|---:|---:|---:|
+| strict background | `background_unavailable`, nothing sent | 0.005 s | — | 0 changed / 0 dark px |
+| direct `allow_foreground_fallback` | drew stroke | 0.570 s | 1135 bytes | 1307 changed / 946 dark px |
+| `run_steps foreground_fallback` | drew stroke, internal retry | 0.571 s | 1128 bytes | 1304 changed px |
+| Codex Swift helper drag probe | drew stroke | 11.163 s for 32 sequential JSON-RPC input calls | — | 1362 changed / 999 dark px |
+
+The Codex wall-time comparison is not a claim that Codex's production agent always takes 11 seconds for every stroke; it is the measured cost of its shipped high-level drag protocol when driven directly: `desktop_mouse_down`, 30 awaited `desktop_move` calls, and `desktop_mouse_up`. Cua+ interpolates the stroke inside one driver call, so it is both simpler for the agent and much faster on this lane.
+
+Agent guidance consequence: do not report Paint drawing as impossible. Keep background-first behavior, but for a canvas drag use `run_steps foreground_fallback:true` (preferred) or direct `allow_foreground_fallback:true` when the user's task permits brief visible control. Strict `delivery_mode:"background"` remains the no-focus guarantee and now fails honestly.

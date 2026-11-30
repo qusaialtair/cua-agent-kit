@@ -3,8 +3,9 @@
 
 The harness is a "perfect agent": every task has a scripted action sequence and
 an independent postcondition. It uses a private ``cua-driver mcp`` stdio runtime
-rather than the shared daemon, never uses desktop-scope input, never requests
-foreground delivery, and only drives windows that the task itself opened.
+rather than the shared daemon, never uses desktop-scope input, and only drives
+windows that the task itself opened. Foreground delivery is limited to explicit
+fallback-eval rows on harness-owned windows whose target has no background route.
 """
 
 from __future__ import annotations
@@ -30,7 +31,7 @@ from pathlib import Path
 from typing import Any
 
 from cua_mcp import McpClient, content_text, structured, tool_error_text, tool_ok
-from pngdiff import PngDecodeError, compare_pngs
+from pngdiff import PngDecodeError, compare_pngs, decode_png
 
 
 class TaskFailure(RuntimeError):
@@ -388,7 +389,54 @@ def close_calculator(ctx: EvalContext, win: OwnedWindow) -> bool:
 
 
 def close_paint(ctx: EvalContext, win: OwnedWindow) -> bool:
-    return close_with_fallback(ctx, win, ["Close Paint", "Close"])
+    close_with_fallback(ctx, win, ["Close Paint", "Close"])
+    time.sleep(0.4)
+
+    def remaining_windows() -> list[dict[str, Any]]:
+        try:
+            return list_windows(ctx, pid=win.pid)
+        except Exception:
+            return []
+
+    if not remaining_windows():
+        return True
+
+    # A canvas edit opens Paint's unsaved-changes prompt. Current Windows 11
+    # builds label the negative button with a curly apostrophe ("Don’t save"),
+    # so include both apostrophe forms. The prompt normally remains inside the
+    # original window's UIA tree; if the original top-level has already gone,
+    # read whichever same-pid harness window remains.
+    try:
+        remaining = remaining_windows()
+        prompt_win = win
+        if remaining and not any(int(item.get("window_id") or 0) == win.window_id for item in remaining):
+            item = remaining[0]
+            prompt_win = OwnedWindow(
+                kind="paint-dialog",
+                pid=win.pid,
+                window_id=int(item["window_id"]),
+                title=str(item.get("title") or ""),
+            )
+        elements, _ = read_elements(
+            ctx,
+            prompt_win,
+            query="Don't save|Don’t save|Don't Save|Close",
+            max_elements=700,
+            timeout_ms=2500,
+        )
+        target = (
+            find_element(elements, role="Button", label="Don't save")
+            or find_element(elements, role="Button", label="Don’t save")
+            or find_element(elements, role="Button", label="Don't Save")
+        )
+        if target is not None:
+            click_element(ctx, prompt_win, target)
+            if wait_until(lambda: not remaining_windows(), 4.0, 0.25):
+                return True
+    except Exception:
+        pass
+    close_with_fallback(ctx, win, ["Close Paint", "Close"])
+    return wait_until(lambda: not remaining_windows(), 2.0, 0.25)
 
 
 def close_settings(ctx: EvalContext, win: OwnedWindow) -> bool:
@@ -1127,6 +1175,45 @@ def task_multi_window_list(ctx: EvalContext) -> dict[str, Any]:
         close_calculator(ctx, calc)
 
 
+def png_region_metrics(
+    before_path: Path,
+    after_path: Path,
+    box: tuple[int, int, int, int],
+) -> dict[str, int | float | list[int]]:
+    """Exact pixel metrics in a screenshot crop, without a Pillow dependency."""
+    w1, h1, bpp1, pix1 = decode_png(before_path)
+    w2, h2, bpp2, pix2 = decode_png(after_path)
+    if (w1, h1) != (w2, h2):
+        raise TaskFailure(f"screenshot size changed during paint drag eval: {(w1, h1)} -> {(w2, h2)}")
+    x1, y1, x2, y2 = box
+    x1 = max(0, min(x1, w1))
+    x2 = max(0, min(x2, w1))
+    y1 = max(0, min(y1, h1))
+    y2 = max(0, min(y2, h1))
+    changed = 0
+    dark = 0
+    total = 0
+    for y in range(y1, y2):
+        row = y * w1
+        for x in range(x1, x2):
+            i1 = (row + x) * bpp1
+            i2 = (row + x) * bpp2
+            deltas = [abs(pix1[i1 + channel] - pix2[i2 + channel]) for channel in range(3)]
+            if max(deltas) > 25:
+                changed += 1
+            if all(pix2[i2 + channel] < 140 for channel in range(3)):
+                dark += 1
+            total += 1
+    if total == 0:
+        raise TaskFailure("paint drag metric crop was empty")
+    return {
+        "changed_pixels": changed,
+        "changed_fraction": round(changed / total, 6),
+        "dark_pixels": dark,
+        "shape": [x2 - x1, y2 - y1],
+    }
+
+
 def task_paint_pixel_click(ctx: EvalContext) -> dict[str, Any]:
     win = launch_paint(ctx)
     screenshot = ctx.temp_root / "paint-state.png"
@@ -1173,6 +1260,162 @@ def task_paint_pixel_click(ctx: EvalContext) -> dict[str, Any]:
             screenshot.unlink(missing_ok=True)
         except OSError:
             pass
+        close_paint(ctx, win)
+
+
+def task_paint_canvas_drag_fallback(ctx: EvalContext) -> dict[str, Any]:
+    """Prove the composition-XAML canvas drag ladder end to end.
+
+    Strict background must now refuse instead of silently posting a no-op.
+    The direct per-call opt-in and the run_steps batch-level fallback must both
+    reach Paint's canvas through real SendInput and leave independently measured
+    pixels. The foreground/fallback input is confined to this harness-owned
+    Paint window; it is required because the composition input island has no
+    background drag route.
+    """
+    win = launch_paint(ctx)
+    before = ctx.temp_root / "paint-drag-before.png"
+    strict_capture = ctx.temp_root / "paint-drag-strict.png"
+    direct_capture = ctx.temp_root / "paint-drag-direct.png"
+    batch_capture = ctx.temp_root / "paint-drag-batch.png"
+    try:
+        def capture(path: Path) -> dict[str, Any]:
+            result = ctx.call(
+                "get_window_state",
+                {
+                    "pid": win.pid,
+                    "window_id": win.window_id,
+                    "include_accessibility_tree": False,
+                    "include_screenshot": True,
+                    "format": "png",
+                    "screenshot_out_file": str(path),
+                    "timeout_ms": 5000,
+                },
+                timeout=15,
+            )
+            require_ok(result, "capture Paint canvas")
+            return structured(result)
+
+        first = capture(before)
+        width = int(first.get("screenshot_width") or decode_png(before)[0])
+        height = int(first.get("screenshot_height") or decode_png(before)[1])
+        x1 = int(width * 0.35)
+        y1 = int(height * 0.55)
+        x2 = int(width * 0.65)
+        y2 = int(height * 0.76)
+        base_args = {
+            "pid": win.pid,
+            "window_id": win.window_id,
+            "duration_ms": 500,
+            "steps": 30,
+        }
+
+        strict = ctx.call(
+            "drag",
+            {
+                **base_args,
+                "from_x": x1,
+                "from_y": y1,
+                "to_x": x2,
+                "to_y": y2,
+                "delivery_mode": "background",
+            },
+            timeout=15,
+        )
+        if tool_ok(strict):
+            raise TaskFailure("strict background Paint canvas drag was accepted instead of refused")
+        strict_sc = structured(strict)
+        if strict_sc.get("code") != "background_unavailable":
+            raise TaskFailure(f"strict background drag refusal had wrong code: {strict_sc!r}")
+        time.sleep(0.4)
+        capture(strict_capture)
+        pad = 20
+        box = (max(0, x1 - pad), max(0, y1 - pad), min(width, x2 + pad), min(height, y2 + pad))
+        strict_metrics = png_region_metrics(before, strict_capture, box)
+        if int(strict_metrics["changed_pixels"]) > 10:
+            raise TaskFailure(f"strict background refusal still changed the canvas: {strict_metrics!r}")
+
+        direct_args = {
+            **base_args,
+            "from_x": x1,
+            "from_y": y1,
+            "to_x": x2,
+            "to_y": y2,
+            "allow_foreground_fallback": True,
+        }
+        ctx.client.reset_wire_stats()
+        direct_started = time.monotonic()
+        direct = ctx.call("drag", direct_args, timeout=15)
+        direct_elapsed_s = time.monotonic() - direct_started
+        direct_wire = ctx.client.wire_stats()
+        require_ok(direct, "direct allow_foreground_fallback Paint canvas drag")
+        time.sleep(0.7)
+        capture(direct_capture)
+        direct_metrics = png_region_metrics(strict_capture, direct_capture, box)
+        if int(direct_metrics["changed_pixels"]) < 700 or int(direct_metrics["dark_pixels"]) < 400:
+            raise TaskFailure(f"direct fallback drag did not draw a measurable stroke: {direct_metrics!r}")
+        if "foreground_fallback" not in content_text(direct):
+            raise TaskFailure("direct drag result did not report the foreground_fallback route")
+
+        # A second, opposite-direction stroke proves the recommended agent path:
+        # run_steps receives a normal background-first drag, the driver refuses
+        # it honestly, and the batch-level foreground_fallback retries inside the
+        # same MCP call. No agent round trip or manual foreground guess is needed.
+        bx1, by1, bx2, by2 = x1, y2, x2, y1
+        batch_args = {
+            **base_args,
+            "from_x": bx1,
+            "from_y": by1,
+            "to_x": bx2,
+            "to_y": by2,
+        }
+        ctx.client.reset_wire_stats()
+        batch_started = time.monotonic()
+        batch = ctx.call(
+            "run_steps",
+            {
+                "pid": win.pid,
+                "window_id": win.window_id,
+                "steps": [{"tool": "drag", "args": batch_args}],
+                "foreground_fallback": True,
+            },
+            timeout=20,
+        )
+        batch_elapsed_s = time.monotonic() - batch_started
+        batch_wire = ctx.client.wire_stats()
+        require_ok(batch, "run_steps foreground_fallback Paint canvas drag")
+        batch_sc = structured(batch)
+        batch_steps = list(batch_sc.get("steps") or [])
+        if int(batch_sc.get("executed") or 0) != 1 or batch_sc.get("failed_step") is not None:
+            raise TaskFailure(f"run_steps drag fallback did not execute cleanly: {batch_sc!r}")
+        if not batch_steps or batch_steps[0].get("delivery_fallback") != "foreground":
+            raise TaskFailure(f"run_steps drag did not record its foreground fallback: {batch_steps!r}")
+        time.sleep(0.7)
+        capture(batch_capture)
+        batch_box = (max(0, bx1 - pad), max(0, by2 - pad), min(width, bx2 + pad), min(height, by1 + pad))
+        batch_metrics = png_region_metrics(direct_capture, batch_capture, batch_box)
+        if int(batch_metrics["changed_pixels"]) < 700 or int(batch_metrics["dark_pixels"]) < 400:
+            raise TaskFailure(f"run_steps fallback drag did not draw a measurable stroke: {batch_metrics!r}")
+
+        return {
+            "independent_check": "exact PNG crop pixel deltas for strict/direct/batch lanes",
+            "strict_refusal_code": strict_sc.get("code"),
+            "strict_metrics": strict_metrics,
+            "direct_metrics": direct_metrics,
+            "batch_metrics": batch_metrics,
+            "direct_elapsed_s": round(direct_elapsed_s, 3),
+            "batch_elapsed_s": round(batch_elapsed_s, 3),
+            "direct_wire": direct_wire,
+            "batch_wire": batch_wire,
+            "batch_delivery_fallback": batch_steps[0].get("delivery_fallback"),
+            "coords": [x1, y1, x2, y2],
+        }
+    finally:
+        for path in (before, strict_capture, direct_capture, batch_capture):
+            try:
+                path.unlink(missing_ok=True)
+            except OSError:
+                pass
         close_paint(ctx, win)
 
 
@@ -1404,6 +1647,11 @@ TASKS: list[tuple[str, str, TaskFunction]] = [
     ("notepad-press-key-enter", "Notepad press_key Return inserts newline", task_notepad_press_key_enter),
     ("notepad-scroll-long-document", "Scroll a long Notepad document", task_notepad_scroll_long_document),
     ("paint-pixel-click-tool", "Paint pixel click selects a tool", task_paint_pixel_click),
+    (
+        "paint-canvas-drag-fallback",
+        "Paint canvas drag refuses strict background and draws through foreground fallbacks",
+        task_paint_canvas_drag_fallback,
+    ),
     ("settings-navigation-read", "Settings navigation exposes System/Display text", task_settings_navigation_read),
     ("browser-form-submit", "Isolated browser fills and submits local HTML form", task_browser_form_submit),
     ("multi-window-list", "list_windows sees multiple harness app windows", task_multi_window_list),
@@ -1464,7 +1712,7 @@ def write_markdown(path: Path, payload: dict[str, Any]) -> None:
     lines.extend(
         [
             "",
-            "Safety notes: the harness used a private MCP stdio runtime, did not use desktop-scope input, did not request foreground delivery, and skipped tasks when a pre-existing user window or non-empty clipboard made ownership ambiguous.",
+            "Safety notes: the harness used a private MCP stdio runtime, did not use desktop-scope input, and skipped tasks when a pre-existing user window or non-empty clipboard made ownership ambiguous. Foreground delivery was limited to explicit fallback-eval rows on harness-owned windows whose target has no background route.",
         ]
     )
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
