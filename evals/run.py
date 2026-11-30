@@ -1419,6 +1419,25 @@ def task_paint_canvas_drag_fallback(ctx: EvalContext) -> dict[str, Any]:
         close_paint(ctx, win)
 
 
+def require_shape_match(visual: dict[str, Any], label: str) -> dict[str, Any]:
+    """Require bounded shape-aware evidence and return it for result details."""
+    shape = visual.get("shape_match")
+    if not isinstance(shape, dict):
+        raise TaskFailure(f"{label} visual verification omitted shape_match evidence: {visual!r}")
+    expected = int(shape.get("expected_samples") or 0)
+    covered = int(shape.get("covered_samples") or 0)
+    coverage = int(shape.get("coverage_permille") or 0)
+    unexpected_pixels = int(shape.get("unexpected_changed_pixels") or 0)
+    unexpected_permille = int(shape.get("unexpected_permille") or 0)
+    if expected <= 0 or covered > expected:
+        raise TaskFailure(f"{label} shape_match sample counts are incoherent: {shape!r}")
+    if coverage < 900:
+        raise TaskFailure(f"{label} shape_match centerline coverage is too low: {shape!r}")
+    if unexpected_pixels > 20 or unexpected_permille > 20:
+        raise TaskFailure(f"{label} shape_match reported too much unexpected ink: {shape!r}")
+    return shape
+
+
 def task_paint_canvas_polyline_drag(ctx: EvalContext) -> dict[str, Any]:
     """Prove a V-shaped polyline reaches the Paint canvas as a real path.
 
@@ -1492,6 +1511,7 @@ def task_paint_canvas_polyline_drag(ctx: EvalContext) -> dict[str, Any]:
             raise TaskFailure(f"polyline drag visual verification did not report changed pixels: {visual!r}")
         if not visual.get("region"):
             raise TaskFailure(f"polyline drag visual verification did not use a capture-pixel evidence region: {visual!r}")
+        shape = require_shape_match(visual, "polyline drag")
         time.sleep(0.7)
         capture(after)
 
@@ -1520,6 +1540,7 @@ def task_paint_canvas_polyline_drag(ctx: EvalContext) -> dict[str, Any]:
             "wire": wire,
             "visual_evidence": evidence,
             "visual_verification": visual,
+            "shape_match": shape,
             "path": [[point["x"], point["y"]] for point in path],
         }
     finally:
@@ -1599,6 +1620,7 @@ def task_paint_canvas_multi_stroke_drag(ctx: EvalContext) -> dict[str, Any]:
         region = visual.get("region") or {}
         if int(region.get("bottom") or 0) - int(region.get("top") or 0) < 100:
             raise TaskFailure(f"visual region does not span both disconnected strokes: {visual!r}")
+        shape = require_shape_match(visual, "multi-stroke drag")
         time.sleep(0.7)
         capture(after)
 
@@ -1639,6 +1661,7 @@ def task_paint_canvas_multi_stroke_drag(ctx: EvalContext) -> dict[str, Any]:
             "wire": wire,
             "visual_evidence": evidence,
             "visual_verification": visual,
+            "shape_match": shape,
             "strokes": [[[point["x"], point["y"]] for point in stroke] for stroke in strokes],
         }
     finally:
@@ -1716,6 +1739,7 @@ def task_paint_canvas_cat_face_strokes(ctx: EvalContext) -> dict[str, Any]:
         visual = structured(result).get("visual_verification") or {}
         if visual.get("effect") != "changed" or int(visual.get("changed_pixels") or 0) < 1000:
             raise TaskFailure(f"cat-face visual verification did not report substantial change: {visual!r}")
+        shape = require_shape_match(visual, "cat-face drag")
         time.sleep(0.8)
         capture(after)
 
@@ -1784,6 +1808,7 @@ def task_paint_canvas_cat_face_strokes(ctx: EvalContext) -> dict[str, Any]:
             "elapsed_s": round(elapsed_s, 3),
             "wire": wire,
             "visual_verification": visual,
+            "shape_match": shape,
             "stroke_count": len(strokes),
             "point_count": sum(len(stroke) for stroke in strokes),
             "center_size": [cx, cy, size],
