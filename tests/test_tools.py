@@ -118,5 +118,25 @@ class PixelActTests(unittest.TestCase):
         )
 
 
+class DrawingPrimitiveTests(unittest.TestCase):
+    def test_cat_face_matches_driver_stroke_contract(self) -> None:
+        drawing = _import_tool("drawing_primitives")
+        strokes = drawing.cat_face(700, 500, 180)
+        self.assertEqual(len(strokes), 14)
+        drawing.validate_strokes(strokes)
+        self.assertLessEqual(sum(len(stroke) for stroke in strokes), 256)
+        self.assertTrue(all(2 <= len(stroke) <= 64 for stroke in strokes))
+
+    def test_validate_strokes_rejects_connector_contract_violations(self) -> None:
+        drawing = _import_tool("drawing_primitives")
+        with self.assertRaises(ValueError):
+            drawing.validate_strokes([])
+        with self.assertRaises(ValueError):
+            drawing.validate_strokes([[{"x": 1, "y": 1}]])
+        with self.assertRaises(ValueError):
+            drawing.validate_strokes([[{"x": 1, "y": 1, "z": 2}, {"x": 2, "y": 2}]])
+
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
