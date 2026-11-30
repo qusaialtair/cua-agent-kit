@@ -339,13 +339,8 @@ def close_by_button(ctx: EvalContext, win: OwnedWindow, labels: list[str]) -> bo
         return False
 
 
-def close_by_pixel_chrome(ctx: EvalContext, win: OwnedWindow) -> bool:
-    """Click the close glyph in a harness-owned window using screenshot coordinates.
-
-    UWP frame windows sometimes do not expose their title-bar Close button as a
-    UIA element. This stays exact-window/background scoped and is used only as
-    a cleanup fallback after the accessibility close path failed.
-    """
+def click_pixel_chrome_once(ctx: EvalContext, win: OwnedWindow) -> bool:
+    """Click the close glyph once without waiting for window removal."""
     try:
         result = ctx.call(
             "get_window_state",
@@ -373,9 +368,21 @@ def close_by_pixel_chrome(ctx: EvalContext, win: OwnedWindow) -> bool:
             timeout=15,
         )
         require_ok(click, "pixel close click")
-        return wait_until(lambda: not exact_window_listed(ctx, win), 5.0, 0.25)
+        return True
     except Exception:
         return False
+
+
+def close_by_pixel_chrome(ctx: EvalContext, win: OwnedWindow) -> bool:
+    """Click the close glyph in a harness-owned window using screenshot coordinates.
+
+    UWP frame windows sometimes do not expose their title-bar Close button as a
+    UIA element. This stays exact-window/background scoped and is used only as
+    a cleanup fallback after the accessibility close path failed.
+    """
+    return click_pixel_chrome_once(ctx, win) and wait_until(
+        lambda: not exact_window_listed(ctx, win), 5.0, 0.25
+    )
 
 
 def close_with_fallback(ctx: EvalContext, win: OwnedWindow, labels: list[str]) -> bool:
@@ -389,8 +396,15 @@ def close_calculator(ctx: EvalContext, win: OwnedWindow) -> bool:
 
 
 def close_paint(ctx: EvalContext, win: OwnedWindow) -> bool:
-    close_with_fallback(ctx, win, ["Close Paint", "Close"])
-    time.sleep(0.4)
+    """Close harness-owned Paint, handling the unsaved-changes dialog exactly once.
+
+    The previous cleanup retried the window Close control while the modal prompt
+    was already open. Those retries could dismiss or re-arrange the prompt before
+    the later "Don't save" lookup ran, leaving the harness window behind. This
+    flow treats prompt appearance as a successful intermediate state: trigger
+    Close once, wait for either window removal or the prompt, then click the
+    negative button from a fresh full tree.
+    """
 
     def remaining_windows() -> list[dict[str, Any]]:
         try:
@@ -398,45 +412,75 @@ def close_paint(ctx: EvalContext, win: OwnedWindow) -> bool:
         except Exception:
             return []
 
-    if not remaining_windows():
-        return True
-
-    # A canvas edit opens Paint's unsaved-changes prompt. Current Windows 11
-    # builds label the negative button with a curly apostrophe ("Don’t save"),
-    # so include both apostrophe forms. The prompt normally remains inside the
-    # original window's UIA tree; if the original top-level has already gone,
-    # read whichever same-pid harness window remains.
-    try:
+    def prompt_window() -> OwnedWindow:
         remaining = remaining_windows()
-        prompt_win = win
         if remaining and not any(int(item.get("window_id") or 0) == win.window_id for item in remaining):
             item = remaining[0]
-            prompt_win = OwnedWindow(
+            return OwnedWindow(
                 kind="paint-dialog",
                 pid=win.pid,
                 window_id=int(item["window_id"]),
                 title=str(item.get("title") or ""),
             )
-        elements, _ = read_elements(
-            ctx,
-            prompt_win,
-            query="Don't save|Don’t save|Don't Save|Close",
-            max_elements=700,
-            timeout_ms=2500,
-        )
+        return win
+
+    def dont_save_button() -> tuple[OwnedWindow, dict[str, Any]] | None:
+        prompt_win = prompt_window()
+        try:
+            elements, _ = read_elements(ctx, prompt_win, max_elements=700, timeout_ms=2500)
+        except Exception:
+            return None
         target = (
             find_element(elements, role="Button", label="Don't save")
             or find_element(elements, role="Button", label="Don’t save")
             or find_element(elements, role="Button", label="Don't Save")
         )
-        if target is not None:
-            click_element(ctx, prompt_win, target)
-            if wait_until(lambda: not remaining_windows(), 4.0, 0.25):
+        return (prompt_win, target) if target is not None else None
+
+    def trigger_close_once() -> bool:
+        try:
+            elements, _ = read_elements(ctx, win, query="Close Paint|Close", max_elements=600, timeout_ms=2500)
+            chosen = find_element(elements, role="Button", label="Close Paint") or find_element(
+                elements, role="Button", label="Close"
+            )
+            if chosen is not None:
+                try:
+                    click_element(ctx, win, chosen)
+                except Exception:
+                    # A UIA timeout is ambiguous: the invoke may already have
+                    # reached Paint. Treat it as a close trigger and wait for
+                    # either window removal or the prompt instead of blindly
+                    # clicking the close glyph again while the modal is open.
+                    pass
                 return True
-    except Exception:
-        pass
-    close_with_fallback(ctx, win, ["Close Paint", "Close"])
-    return wait_until(lambda: not remaining_windows(), 2.0, 0.25)
+        except Exception:
+            pass
+        return click_pixel_chrome_once(ctx, win)
+
+    for _attempt in range(2):
+        if not remaining_windows():
+            return True
+        if not trigger_close_once():
+            continue
+        deadline = time.monotonic() + 5.0
+        prompt: tuple[OwnedWindow, dict[str, Any]] | None = None
+        while time.monotonic() < deadline:
+            if not remaining_windows():
+                return True
+            prompt = dont_save_button()
+            if prompt is not None:
+                break
+            time.sleep(0.3)
+        if prompt is None:
+            continue
+        prompt_win, target = prompt
+        try:
+            click_element(ctx, prompt_win, target)
+        except Exception:
+            continue
+        if wait_until(lambda: not remaining_windows(), 4.0, 0.25):
+            return True
+    return not remaining_windows()
 
 
 def close_settings(ctx: EvalContext, win: OwnedWindow) -> bool:
@@ -1741,9 +1785,11 @@ def task_paint_canvas_cat_face_strokes(ctx: EvalContext) -> dict[str, Any]:
             raise TaskFailure(f"cat-face visual verification did not report substantial change: {visual!r}")
         shape = require_shape_match(visual, "cat-face drag")
         # Performance regression oracle: before the per-stroke release-settle
-        # fix this same 1.4s/14-stroke drawing took 2.43s end-to-end. Keep a
-        # small amount of host slack while refusing a return to that overhead.
-        if elapsed_s > 2.25:
+        # fix this same 1.4s/14-stroke drawing took 2.43s end-to-end; with the
+        # fixed visual settle still present it took 1.93s. Adaptive visual
+        # verification completes it in about 1.67s on this host. Keep host slack
+        # while refusing a return to fixed-settle overhead.
+        if elapsed_s > 1.85:
             raise TaskFailure(f"cat-face multi-stroke latency regressed: {elapsed_s:.3f}s")
         time.sleep(0.8)
         capture(after)
