@@ -78,6 +78,47 @@ def cat_face(cx: float, cy: float, size: float) -> list[Stroke]:
     return strokes
 
 
+def _point_segment_distance(px: float, py: float, a: Point, b: Point) -> float:
+    ax, ay = a["x"], a["y"]
+    bx, by = b["x"], b["y"]
+    dx, dy = bx - ax, by - ay
+    denominator = dx * dx + dy * dy
+    if denominator == 0:
+        return math.hypot(px - ax, py - ay)
+    fraction = max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / denominator))
+    return math.hypot(px - (ax + fraction * dx), py - (ay + fraction * dy))
+
+
+def best_penlift_probe(strokes: list[Stroke]) -> dict[str, float | list[int]]:
+    """Find the clearest midpoint that a false inter-stroke connector would cross.
+
+    A useful negative pixel probe must not overlap legitimate ink. For every
+    consecutive stroke boundary, this scores the midpoint of the would-be
+    connector by its minimum distance to every legitimate segment and returns
+    the boundary with the largest clearance.
+    """
+    validate_strokes(strokes)
+    if len(strokes) < 2:
+        raise ValueError("a pen-lift probe requires at least two strokes")
+    best: tuple[float, int, float, float] | None = None
+    for index in range(len(strokes) - 1):
+        end = strokes[index][-1]
+        start = strokes[index + 1][0]
+        mx = (end["x"] + start["x"]) / 2
+        my = (end["y"] + start["y"]) / 2
+        clearance = min(
+            _point_segment_distance(mx, my, a, b)
+            for stroke in strokes
+            for a, b in zip(stroke, stroke[1:])
+        )
+        candidate = (clearance, index, mx, my)
+        if best is None or candidate[0] > best[0]:
+            best = candidate
+    assert best is not None
+    clearance, index, mx, my = best
+    return {"x": round(mx, 2), "y": round(my, 2), "clearance": round(clearance, 2), "between": [index, index + 1]}
+
+
 def validate_strokes(strokes: list[Stroke]) -> None:
     if not 1 <= len(strokes) <= 16:
         raise ValueError("strokes must contain between 1 and 16 polylines")

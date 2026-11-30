@@ -1650,6 +1650,153 @@ def task_paint_canvas_multi_stroke_drag(ctx: EvalContext) -> dict[str, Any]:
         close_paint(ctx, win)
 
 
+def task_paint_canvas_cat_face_strokes(ctx: EvalContext) -> dict[str, Any]:
+    """Draw a primitive cat face in one multi-stroke call and verify key regions.
+
+    This is a capability regression test for the agent-facing drawing primitive:
+    facial features prove that later short strokes execute, while the midpoint
+    between the end of the head stroke and the start of the first ear stroke
+    must stay blank because the pen lifts between disconnected strokes.
+    """
+    tools_dir = str(Path(__file__).resolve().parent.parent / "tools")
+    if tools_dir not in sys.path:
+        sys.path.insert(0, tools_dir)
+    import drawing_primitives
+
+    win = launch_paint(ctx)
+    before = ctx.temp_root / "paint-cat-before.png"
+    after = ctx.temp_root / "paint-cat-after.png"
+    try:
+        def capture(path: Path) -> dict[str, Any]:
+            result = ctx.call(
+                "get_window_state",
+                {
+                    "pid": win.pid,
+                    "window_id": win.window_id,
+                    "include_accessibility_tree": False,
+                    "include_screenshot": True,
+                    "format": "png",
+                    "screenshot_out_file": str(path),
+                    "timeout_ms": 5000,
+                },
+                timeout=15,
+            )
+            require_ok(result, "capture Paint cat canvas")
+            return structured(result)
+
+        first = capture(before)
+        width = int(first.get("screenshot_width") or decode_png(before)[0])
+        height = int(first.get("screenshot_height") or decode_png(before)[1])
+        cx = int(width * 0.50)
+        cy = int(height * 0.56)
+        size = max(150, min(220, int(min(width, height) * 0.28)))
+        strokes = drawing_primitives.cat_face(cx, cy, size)
+        drawing_primitives.validate_strokes(strokes)
+
+        ctx.client.reset_wire_stats()
+        started = time.monotonic()
+        result = ctx.call(
+            "drag",
+            {
+                "pid": win.pid,
+                "window_id": win.window_id,
+                "strokes": strokes,
+                "duration_ms": 1400,
+                "steps": 96,
+                "allow_foreground_fallback": True,
+                "visual_verify": True,
+            },
+            timeout=20,
+        )
+        elapsed_s = time.monotonic() - started
+        wire = ctx.client.wire_stats()
+        require_ok(result, "cat-face multi-stroke Paint drag")
+        if "foreground_fallback" not in content_text(result):
+            raise TaskFailure("cat-face drag did not report the foreground_fallback route")
+        visual = structured(result).get("visual_verification") or {}
+        if visual.get("effect") != "changed" or int(visual.get("changed_pixels") or 0) < 1000:
+            raise TaskFailure(f"cat-face visual verification did not report substantial change: {visual!r}")
+        time.sleep(0.8)
+        capture(after)
+
+        def crop_center(x: float, y: float, half_x: int, half_y: int) -> tuple[int, int, int, int]:
+            xi = int(round(x))
+            yi = int(round(y))
+            return (
+                max(0, xi - half_x),
+                max(0, yi - half_y),
+                min(width, xi + half_x),
+                min(height, yi + half_y),
+            )
+
+        r = size / 2
+        eye_y = cy - r * 0.18
+        left_eye_metrics = png_region_metrics(
+            before,
+            after,
+            crop_center(cx - r * 0.28, eye_y, 15, 17),
+        )
+        ear_tip = strokes[1][1]
+        ear_metrics = png_region_metrics(
+            before,
+            after,
+            crop_center(ear_tip["x"], ear_tip["y"], 15, 15),
+        )
+        right_whisker = strokes[11]
+        whisker_x = (right_whisker[0]["x"] + right_whisker[-1]["x"]) / 2
+        whisker_y = (right_whisker[0]["y"] + right_whisker[-1]["y"]) / 2
+        whisker_metrics = png_region_metrics(
+            before,
+            after,
+            crop_center(whisker_x, whisker_y, 24, 12),
+        )
+
+        # Choose the inter-stroke boundary whose midpoint is farthest from all
+        # legitimate ink. The original fixed head-to-ear probe was geometrically
+        # invalid because its crop overlapped the right eye; a negative control
+        # must measure only the would-be connector, not intended features.
+        probe = drawing_primitives.best_penlift_probe(strokes)
+        probe_half = max(6, min(14, int(float(probe["clearance"])) - 8))
+        connector_metrics = png_region_metrics(
+            before,
+            after,
+            crop_center(float(probe["x"]), float(probe["y"]), probe_half, probe_half),
+        )
+
+        for label, metrics in (
+            ("left eye", left_eye_metrics),
+            ("left ear tip", ear_metrics),
+            ("right whisker", whisker_metrics),
+        ):
+            if int(metrics["changed_pixels"]) < 15 or int(metrics["dark_pixels"]) < 8:
+                raise TaskFailure(f"cat-face {label} did not draw measurably: {metrics!r}")
+        if int(connector_metrics["changed_pixels"]) > 8:
+            raise TaskFailure(f"cat-face strokes were incorrectly connected: {connector_metrics!r}")
+
+        return {
+            "independent_check": "eye, ear, and whisker crops changed while the clearest pen-lift connector midpoint stayed unchanged",
+            "left_eye_metrics": left_eye_metrics,
+            "ear_metrics": ear_metrics,
+            "whisker_metrics": whisker_metrics,
+            "connector_metrics": connector_metrics,
+            "penlift_probe": probe,
+            "probe_half": probe_half,
+            "elapsed_s": round(elapsed_s, 3),
+            "wire": wire,
+            "visual_verification": visual,
+            "stroke_count": len(strokes),
+            "point_count": sum(len(stroke) for stroke in strokes),
+            "center_size": [cx, cy, size],
+        }
+    finally:
+        for path_file in (before, after):
+            try:
+                path_file.unlink(missing_ok=True)
+            except OSError:
+                pass
+        close_paint(ctx, win)
+
+
 def task_settings_navigation_read(ctx: EvalContext) -> dict[str, Any]:
     win = launch_settings(ctx)
     try:
@@ -1892,6 +2039,11 @@ TASKS: list[tuple[str, str, TaskFunction]] = [
         "paint-canvas-multi-stroke-drag",
         "Paint canvas disconnected strokes draw without a connector",
         task_paint_canvas_multi_stroke_drag,
+    ),
+    (
+        "paint-canvas-cat-face-strokes",
+        "Paint canvas cat-face primitive draws multi-stroke features without connectors",
+        task_paint_canvas_cat_face_strokes,
     ),
     ("settings-navigation-read", "Settings navigation exposes System/Display text", task_settings_navigation_read),
     ("browser-form-submit", "Isolated browser fills and submits local HTML form", task_browser_form_submit),

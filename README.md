@@ -154,7 +154,7 @@ Current tasks cover:
 - Explorer file listing;
 - window move/resize;
 - clipboard round-trip when the clipboard is provably empty;
-- Paint pixel clicking using screenshot-space coordinates, plus composition-XAML straight, polyline, and disconnected multi-stroke canvas drag fallback with exact pixel evidence plus opt-in driver-returned cropped screenshot-comparison evidence;
+- Paint pixel clicking using screenshot-space coordinates, plus composition-XAML straight, polyline, and disconnected multi-stroke and primitive cat-face canvas drag fallback with exact pixel evidence plus opt-in driver-returned cropped screenshot-comparison evidence;
 - Settings navigation;
 - isolated browser form filling/submission;
 - multi-window enumeration;

@@ -137,6 +137,13 @@ class DrawingPrimitiveTests(unittest.TestCase):
             drawing.validate_strokes([[{"x": 1, "y": 1, "z": 2}, {"x": 2, "y": 2}]])
 
 
+    def test_best_penlift_probe_avoids_legitimate_cat_ink(self) -> None:
+        drawing = _import_tool("drawing_primitives")
+        probe = drawing.best_penlift_probe(drawing.cat_face(700, 500, 180))
+        self.assertGreaterEqual(float(probe["clearance"]), 20.0)
+        self.assertEqual(probe["between"], [2, 3])
+
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
