@@ -16,6 +16,8 @@ Note that `detail:"skeleton"` and `drill` are Cua+ fork extensions — official 
 
 To capture pixels after a tree-only read without invalidating existing `element_token`s, call `get_window_state` with `include_accessibility_tree:false` and `screenshot_out_file`.
 
+Screenshot transport defaults to lossless PNG. On Cua+ fork builds, pass `format:"jpeg"` (optionally `quality:1..95`, default 85) when image bytes dominate latency or token/transport cost. Geometry, `capture_id`, and pixel coordinates are unchanged; check `screenshot_mime_type` rather than assuming PNG. Measured on a 1366px Explorer observation: JPEG was 50.7% of PNG bytes; local release-mode encode latency can be slightly higher, so use JPEG when transport/context size matters and PNG when lossless fidelity or minimal local encode cost matters.
+
 Use `since` for incremental work: `latest` means only what changed since your previous read of that exact window/session; a revision number resumes from a known revision. Empty or degraded trees can be transient in a newly opened packaged app: retry once after a short wait before falling back.
 
 ## Act
