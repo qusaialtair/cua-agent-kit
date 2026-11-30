@@ -1472,6 +1472,7 @@ def task_paint_canvas_polyline_drag(ctx: EvalContext) -> dict[str, Any]:
                 "duration_ms": 650,
                 "steps": 36,
                 "allow_foreground_fallback": True,
+                "visual_verify": True,
             },
             timeout=15,
         )
@@ -1480,6 +1481,17 @@ def task_paint_canvas_polyline_drag(ctx: EvalContext) -> dict[str, Any]:
         require_ok(result, "polyline Paint canvas drag")
         if "foreground_fallback" not in content_text(result):
             raise TaskFailure("polyline drag did not report the foreground_fallback route")
+        evidence = list(structured(result).get("evidence") or [])
+        if not any(
+            item.get("kind") == "screenshot_comparison" and "pixels changed" in str(item.get("detail"))
+            for item in evidence
+        ):
+            raise TaskFailure(f"polyline drag did not return screenshot-comparison evidence: {structured(result)!r}")
+        visual = structured(result).get("visual_verification") or {}
+        if visual.get("effect") != "changed" or not visual.get("changed_pixels"):
+            raise TaskFailure(f"polyline drag visual verification did not report changed pixels: {visual!r}")
+        if not visual.get("region"):
+            raise TaskFailure(f"polyline drag visual verification did not use a capture-pixel evidence region: {visual!r}")
         time.sleep(0.7)
         capture(after)
 
@@ -1506,6 +1518,8 @@ def task_paint_canvas_polyline_drag(ctx: EvalContext) -> dict[str, Any]:
             "chord_metrics": chord_metrics,
             "elapsed_s": round(elapsed_s, 3),
             "wire": wire,
+            "visual_evidence": evidence,
+            "visual_verification": visual,
             "path": [[point["x"], point["y"]] for point in path],
         }
     finally:
