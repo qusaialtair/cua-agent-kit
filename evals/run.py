@@ -1531,6 +1531,125 @@ def task_paint_canvas_polyline_drag(ctx: EvalContext) -> dict[str, Any]:
         close_paint(ctx, win)
 
 
+def task_paint_canvas_multi_stroke_drag(ctx: EvalContext) -> dict[str, Any]:
+    """Prove disconnected strokes draw independently without a connector.
+
+    The two strokes are parallel horizontal lines. If the implementation only
+    executes the first stroke, the second crop stays blank; if it incorrectly
+    treats the array as one continuous polyline, the connector crop between
+    the first end and second start gains pixels.
+    """
+    win = launch_paint(ctx)
+    before = ctx.temp_root / "paint-multi-stroke-before.png"
+    after = ctx.temp_root / "paint-multi-stroke-after.png"
+    try:
+        def capture(path: Path) -> dict[str, Any]:
+            result = ctx.call(
+                "get_window_state",
+                {
+                    "pid": win.pid,
+                    "window_id": win.window_id,
+                    "include_accessibility_tree": False,
+                    "include_screenshot": True,
+                    "format": "png",
+                    "screenshot_out_file": str(path),
+                    "timeout_ms": 5000,
+                },
+                timeout=15,
+            )
+            require_ok(result, "capture Paint multi-stroke canvas")
+            return structured(result)
+
+        first = capture(before)
+        width = int(first.get("screenshot_width") or decode_png(before)[0])
+        height = int(first.get("screenshot_height") or decode_png(before)[1])
+        x = int(width * 0.32)
+        y1 = int(height * 0.48)
+        y2 = int(height * 0.70)
+        strokes = [
+            [{"x": x, "y": y1}, {"x": x + 160, "y": y1}],
+            [{"x": x + 30, "y": y2}, {"x": x + 190, "y": y2}],
+        ]
+        ctx.client.reset_wire_stats()
+        started = time.monotonic()
+        result = ctx.call(
+            "drag",
+            {
+                "pid": win.pid,
+                "window_id": win.window_id,
+                "strokes": strokes,
+                "duration_ms": 700,
+                "steps": 32,
+                "allow_foreground_fallback": True,
+                "visual_verify": True,
+            },
+            timeout=15,
+        )
+        elapsed_s = time.monotonic() - started
+        wire = ctx.client.wire_stats()
+        require_ok(result, "multi-stroke Paint canvas drag")
+        if "foreground_fallback" not in content_text(result):
+            raise TaskFailure("multi-stroke drag did not report the foreground_fallback route")
+        evidence = list(structured(result).get("evidence") or [])
+        if not any(item.get("kind") == "screenshot_comparison" for item in evidence):
+            raise TaskFailure(f"multi-stroke drag did not return screenshot-comparison evidence: {structured(result)!r}")
+        visual = structured(result).get("visual_verification") or {}
+        if visual.get("effect") != "changed" or not visual.get("changed_pixels"):
+            raise TaskFailure(f"multi-stroke visual verification did not report changed pixels: {visual!r}")
+        region = visual.get("region") or {}
+        if int(region.get("bottom") or 0) - int(region.get("top") or 0) < 100:
+            raise TaskFailure(f"visual region does not span both disconnected strokes: {visual!r}")
+        time.sleep(0.7)
+        capture(after)
+
+        def line_crop(cx: int, cy: int, half_width: int = 95) -> tuple[int, int, int, int]:
+            return (
+                max(0, cx - half_width),
+                max(0, cy - 8),
+                min(width, cx + half_width),
+                min(height, cy + 8),
+            )
+
+        first_metrics = png_region_metrics(before, after, line_crop(x + 80, y1))
+        second_metrics = png_region_metrics(before, after, line_crop(x + 110, y2))
+        connector_x = (x + 160 + x + 30) // 2
+        connector_y = (y1 + y2) // 2
+        connector_metrics = png_region_metrics(
+            before,
+            after,
+            (
+                max(0, connector_x - 18),
+                max(0, connector_y - 14),
+                min(width, connector_x + 18),
+                min(height, connector_y + 14),
+            ),
+        )
+        if int(first_metrics["changed_pixels"]) < 120 or int(first_metrics["dark_pixels"]) < 60:
+            raise TaskFailure(f"first disconnected stroke did not draw measurably: {first_metrics!r}")
+        if int(second_metrics["changed_pixels"]) < 120 or int(second_metrics["dark_pixels"]) < 60:
+            raise TaskFailure(f"second disconnected stroke did not draw measurably: {second_metrics!r}")
+        if int(connector_metrics["changed_pixels"]) > 8:
+            raise TaskFailure(f"disconnected strokes were incorrectly connected: {connector_metrics!r}")
+        return {
+            "independent_check": "both separated line crops changed while the inter-stroke connector crop stayed unchanged",
+            "first_metrics": first_metrics,
+            "second_metrics": second_metrics,
+            "connector_metrics": connector_metrics,
+            "elapsed_s": round(elapsed_s, 3),
+            "wire": wire,
+            "visual_evidence": evidence,
+            "visual_verification": visual,
+            "strokes": [[[point["x"], point["y"]] for point in stroke] for stroke in strokes],
+        }
+    finally:
+        for path_file in (before, after):
+            try:
+                path_file.unlink(missing_ok=True)
+            except OSError:
+                pass
+        close_paint(ctx, win)
+
+
 def task_settings_navigation_read(ctx: EvalContext) -> dict[str, Any]:
     win = launch_settings(ctx)
     try:
@@ -1768,6 +1887,11 @@ TASKS: list[tuple[str, str, TaskFunction]] = [
         "paint-canvas-polyline-drag",
         "Paint canvas polyline drag preserves the interior waypoint",
         task_paint_canvas_polyline_drag,
+    ),
+    (
+        "paint-canvas-multi-stroke-drag",
+        "Paint canvas disconnected strokes draw without a connector",
+        task_paint_canvas_multi_stroke_drag,
     ),
     ("settings-navigation-read", "Settings navigation exposes System/Display text", task_settings_navigation_read),
     ("browser-form-submit", "Isolated browser fills and submits local HTML form", task_browser_form_submit),
