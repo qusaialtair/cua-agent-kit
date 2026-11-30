@@ -1029,7 +1029,10 @@ def task_window_move_resize(ctx: EvalContext) -> dict[str, Any]:
 
 def task_verify_state_window_bounds(ctx: EvalContext) -> dict[str, Any]:
     win = launch_calculator(ctx)
-    expected = {"x": 240.0, "y": 180.0, "width": 540.0, "height": 720.0}
+    # Calculator enforces a DPI-dependent minimum height (753 physical px on the
+    # reference 150%-scale host). 760 exercises exact visible-frame geometry
+    # without confusing that application constraint for a driver rect mismatch.
+    expected = {"x": 240.0, "y": 180.0, "width": 540.0, "height": 760.0}
     try:
         status = ""
         last_error = ""

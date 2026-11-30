@@ -26,7 +26,7 @@ Do not assume a launched process id owns the visible window. Explorer is especia
 
 ## UWP tree pitfalls
 
-- A newly launched UWP tree can be empty or `ax_tree_empty` for a short time. Retry once after a short wait.
+- A newly launched UWP tree can be empty or `ax_tree_empty` for a short time. Retry once with a bounded `timeout_ms` read or a `wait_for`/`verify_state` predicate rather than an arbitrary agent-side sleep.
 - A minimized UWP frame can produce iconic coordinates and an empty tree. Do not use `start_minimized` for visual driving.
 - Maximized UWP windows may have negative outer-frame coordinates or frames larger than the visible screenshot. Use `screenshot_frame` for pixel input.
 - Standard mode can produce fewer rows than full UIAccess mode. Do not silently treat fewer rows as application absence.
