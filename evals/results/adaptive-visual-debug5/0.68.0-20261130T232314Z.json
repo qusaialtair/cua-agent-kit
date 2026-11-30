@@ -1,0 +1,138 @@
+{
+  "driver_version": "0.68.0",
+  "driver_path": "C:\\Users\\Work\\Documents\\antigravity\\cua-work\\cua\\libs\\cua-driver\\rust\\target\\debug\\cua-driver.exe",
+  "started_at": "2026-11-30T23:22:18.058877+00:00",
+  "finished_at": "2026-11-30T23:23:14.497752+00:00",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "mcp_server": {
+    "name": "cua-driver",
+    "version": "0.68.0"
+  },
+  "session": "cua-agent-kit-eval-92f504e7",
+  "tasks": [
+    {
+      "task_id": "paint-canvas-multi-stroke-drag",
+      "title": "Paint canvas disconnected strokes draw without a connector",
+      "status": "pass",
+      "duration_s": 55.859,
+      "error": "",
+      "details": {
+        "independent_check": "both separated line crops changed while the inter-stroke connector crop stayed unchanged",
+        "first_metrics": {
+          "changed_pixels": 485,
+          "changed_fraction": 0.159539,
+          "dark_pixels": 323,
+          "shape": [
+            190,
+            16
+          ]
+        },
+        "second_metrics": {
+          "changed_pixels": 487,
+          "changed_fraction": 0.160197,
+          "dark_pixels": 322,
+          "shape": [
+            190,
+            16
+          ]
+        },
+        "connector_metrics": {
+          "changed_pixels": 0,
+          "changed_fraction": 0.0,
+          "dark_pixels": 0,
+          "shape": [
+            36,
+            28
+          ]
+        },
+        "elapsed_s": 0.804,
+        "wire": {
+          "request_bytes": 330,
+          "response_bytes": 1758,
+          "response_messages": 1,
+          "total_bytes": 2088
+        },
+        "visual_evidence": [
+          {
+            "detail": "window capture comparison: 1350/87567 pixels changed (1.5417%) in 303x289 capture-pixel evidence region [627,527,930,816], bounds [645,545,912,798], threshold 25, shape centerline coverage 448/448 samples (1000 permille), unexpected 0 pixels (0 permille), tolerance 8px",
+            "kind": "screenshot_comparison"
+          }
+        ],
+        "visual_verification": {
+          "changed_bounds": {
+            "bottom": 798,
+            "left": 645,
+            "right": 912,
+            "top": 545
+          },
+          "changed_pixels": 1350,
+          "effect": "changed",
+          "height": 289,
+          "max_channel_delta": 255,
+          "region": {
+            "bottom": 816,
+            "left": 627,
+            "right": 930,
+            "top": 527
+          },
+          "shape_match": {
+            "coverage_permille": 1000,
+            "covered_samples": 448,
+            "expected_samples": 448,
+            "tolerance_px": 8,
+            "unexpected_changed_pixels": 0,
+            "unexpected_permille": 0
+          },
+          "threshold": 25,
+          "total_pixels": 87567,
+          "width": 303
+        },
+        "shape_match": {
+          "coverage_permille": 1000,
+          "covered_samples": 448,
+          "expected_samples": 448,
+          "tolerance_px": 8,
+          "unexpected_changed_pixels": 0,
+          "unexpected_permille": 0
+        },
+        "strokes": [
+          [
+            [
+              465,
+              393
+            ],
+            [
+              625,
+              393
+            ]
+          ],
+          [
+            [
+              495,
+              573
+            ],
+            [
+              655,
+              573
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "task_id": "paint-canvas-cat-face-strokes",
+      "title": "Paint canvas cat-face primitive draws multi-stroke features without connectors",
+      "status": "unknown",
+      "duration_s": 0.02,
+      "error": "paint already has a window; refusing to drive a pre-existing window",
+      "details": {}
+    }
+  ],
+  "summary": {
+    "pass": 1,
+    "fail": 0,
+    "unknown": 1,
+    "total": 2,
+    "duration_s": 56.439
+  }
+}
