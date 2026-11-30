@@ -114,4 +114,6 @@ Measured Windows 11 Paint canvas proof (1456×819 screenshot, crop 477×212, dra
 
 The Codex wall-time comparison is not a claim that Codex's production agent always takes 11 seconds for every stroke; it is the measured cost of its shipped high-level drag protocol when driven directly: `desktop_mouse_down`, 30 awaited `desktop_move` calls, and `desktop_mouse_up`. Cua+ interpolates the stroke inside one driver call, so it is both simpler for the agent and much faster on this lane.
 
+Repeated final-binary trials (`evals/results/paint-drag-repeat-summary.json`, 4/4 pass) were stable: strict background changed exactly 0 pixels every time; direct fallback median 0.569 s (range 0.559–0.570), 1307 changed/946 dark pixels every trial, median 1135 wire bytes; `run_steps` fallback median 0.5665 s (range 0.563–0.571), 1304 changed/1876 dark pixels every trial, median 1128 wire bytes.
+
 Agent guidance consequence: do not report Paint drawing as impossible. Keep background-first behavior, but for a canvas drag use `run_steps foreground_fallback:true` (preferred) or direct `allow_foreground_fallback:true` when the user's task permits brief visible control. Strict `delivery_mode:"background"` remains the no-focus guarantee and now fails honestly.
