@@ -1740,6 +1740,11 @@ def task_paint_canvas_cat_face_strokes(ctx: EvalContext) -> dict[str, Any]:
         if visual.get("effect") != "changed" or int(visual.get("changed_pixels") or 0) < 1000:
             raise TaskFailure(f"cat-face visual verification did not report substantial change: {visual!r}")
         shape = require_shape_match(visual, "cat-face drag")
+        # Performance regression oracle: before the per-stroke release-settle
+        # fix this same 1.4s/14-stroke drawing took 2.43s end-to-end. Keep a
+        # small amount of host slack while refusing a return to that overhead.
+        if elapsed_s > 2.25:
+            raise TaskFailure(f"cat-face multi-stroke latency regressed: {elapsed_s:.3f}s")
         time.sleep(0.8)
         capture(after)
 
