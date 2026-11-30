@@ -116,4 +116,11 @@ The Codex wall-time comparison is not a claim that Codex's production agent alwa
 
 Repeated final-binary trials (`evals/results/paint-drag-repeat-summary.json`, 4/4 pass) were stable: strict background changed exactly 0 pixels every time; direct fallback median 0.569 s (range 0.559–0.570), 1307 changed/946 dark pixels every trial, median 1135 wire bytes; `run_steps` fallback median 0.5665 s (range 0.563–0.571), 1304 changed/1876 dark pixels every trial, median 1128 wire bytes.
 
+
+### Polyline/path follow-up (2026-11-30)
+
+The first interpolated-drag implementation had a hidden fidelity bug even though straight Paint strokes passed: the Windows foreground lane pre-positioned the cursor with `SetCursorPos` before every injected absolute `MOUSEEVENTF_MOVE`. That made each injected move a no-op, so composition canvas targets effectively observed the press/release chord. Straight lines could not expose the bug because their chord is the intended path. A V-shaped eval did expose it: the interior vertex initially changed 0 pixels while the endpoint chord drew.
+
+The fix removes the redundant per-sample `SetCursorPos`; the `SendInput` move itself owns cursor motion. Final Paint evidence (`evals/results/paint-path-final/0.68.0-20261130T203549Z.json`): legacy direct fallback 1305 changed/948 dark pixels in 0.553 s; `run_steps` fallback 1298 changed pixels in 0.568 s; polyline path `[(509,450),(727,638),(946,450)]` produced 170 changed/127 dark pixels at the bottom vertex while the horizontal chord-center crop changed exactly 0 pixels, in 0.727 s and 1142 MCP wire bytes. The driver now accepts a complete ordered `path` polyline (2–64 points) on `drag`; endpoints may be omitted or must match the path endpoints when supplied.
+
 Agent guidance consequence: do not report Paint drawing as impossible. Keep background-first behavior, but for a canvas drag use `run_steps foreground_fallback:true` (preferred) or direct `allow_foreground_fallback:true` when the user's task permits brief visible control. Strict `delivery_mode:"background"` remains the no-focus guarantee and now fails honestly.

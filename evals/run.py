@@ -1419,6 +1419,104 @@ def task_paint_canvas_drag_fallback(ctx: EvalContext) -> dict[str, Any]:
         close_paint(ctx, win)
 
 
+def task_paint_canvas_polyline_drag(ctx: EvalContext) -> dict[str, Any]:
+    """Prove a V-shaped polyline reaches the Paint canvas as a real path.
+
+    The endpoints are horizontally aligned, so the endpoint chord is a flat
+    line near the top of the crop. A measurable bottom vertex plus an unchanged
+    chord-center crop independently proves the stroke followed the interior
+    waypoint rather than collapsing to a straight endpoint interpolation.
+    """
+    win = launch_paint(ctx)
+    before = ctx.temp_root / "paint-polyline-before.png"
+    after = ctx.temp_root / "paint-polyline-after.png"
+    try:
+        def capture(path: Path) -> dict[str, Any]:
+            result = ctx.call(
+                "get_window_state",
+                {
+                    "pid": win.pid,
+                    "window_id": win.window_id,
+                    "include_accessibility_tree": False,
+                    "include_screenshot": True,
+                    "format": "png",
+                    "screenshot_out_file": str(path),
+                    "timeout_ms": 5000,
+                },
+                timeout=15,
+            )
+            require_ok(result, "capture Paint polyline canvas")
+            return structured(result)
+
+        first = capture(before)
+        width = int(first.get("screenshot_width") or decode_png(before)[0])
+        height = int(first.get("screenshot_height") or decode_png(before)[1])
+        x1 = int(width * 0.35)
+        y1 = int(height * 0.55)
+        x2 = int(width * 0.65)
+        mid_x = (x1 + x2) // 2
+        mid_y = int(height * 0.78)
+        path = [
+            {"x": x1, "y": y1},
+            {"x": mid_x, "y": mid_y},
+            {"x": x2, "y": y1},
+        ]
+        ctx.client.reset_wire_stats()
+        started = time.monotonic()
+        result = ctx.call(
+            "drag",
+            {
+                "pid": win.pid,
+                "window_id": win.window_id,
+                "path": path,
+                "duration_ms": 650,
+                "steps": 36,
+                "allow_foreground_fallback": True,
+            },
+            timeout=15,
+        )
+        elapsed_s = time.monotonic() - started
+        wire = ctx.client.wire_stats()
+        require_ok(result, "polyline Paint canvas drag")
+        if "foreground_fallback" not in content_text(result):
+            raise TaskFailure("polyline drag did not report the foreground_fallback route")
+        time.sleep(0.7)
+        capture(after)
+
+        vertex_metrics = png_region_metrics(
+            before,
+            after,
+            (max(0, mid_x - 24), max(0, mid_y - 24), min(width, mid_x + 24), min(height, mid_y + 24)),
+        )
+        chord_metrics = png_region_metrics(
+            before,
+            after,
+            (max(0, mid_x - 30), max(0, y1 - 8), min(width, mid_x + 30), min(height, y1 + 8)),
+        )
+        if int(vertex_metrics["changed_pixels"]) < 80 or int(vertex_metrics["dark_pixels"]) < 40:
+            raise TaskFailure(f"polyline vertex did not draw measurably: {vertex_metrics!r}")
+        if int(chord_metrics["changed_pixels"]) > 12:
+            raise TaskFailure(
+                "polyline collapsed toward the endpoint chord instead of following the V waypoint: "
+                f"{chord_metrics!r}"
+            )
+        return {
+            "independent_check": "bottom vertex changed while horizontal endpoint-chord center stayed unchanged",
+            "vertex_metrics": vertex_metrics,
+            "chord_metrics": chord_metrics,
+            "elapsed_s": round(elapsed_s, 3),
+            "wire": wire,
+            "path": [[point["x"], point["y"]] for point in path],
+        }
+    finally:
+        for path_file in (before, after):
+            try:
+                path_file.unlink(missing_ok=True)
+            except OSError:
+                pass
+        close_paint(ctx, win)
+
+
 def task_settings_navigation_read(ctx: EvalContext) -> dict[str, Any]:
     win = launch_settings(ctx)
     try:
@@ -1651,6 +1749,11 @@ TASKS: list[tuple[str, str, TaskFunction]] = [
         "paint-canvas-drag-fallback",
         "Paint canvas drag refuses strict background and draws through foreground fallbacks",
         task_paint_canvas_drag_fallback,
+    ),
+    (
+        "paint-canvas-polyline-drag",
+        "Paint canvas polyline drag preserves the interior waypoint",
+        task_paint_canvas_polyline_drag,
     ),
     ("settings-navigation-read", "Settings navigation exposes System/Display text", task_settings_navigation_read),
     ("browser-form-submit", "Isolated browser fills and submits local HTML form", task_browser_form_submit),
