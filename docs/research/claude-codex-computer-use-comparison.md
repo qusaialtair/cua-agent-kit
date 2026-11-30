@@ -1,0 +1,98 @@
+# Claude Code vs Codex computer use — best-of-both analysis (2026-11-30)
+
+## Evidence base
+
+Local shipped-artifact evidence, no live vendor traffic:
+
+- Codex desktop MSIX `OpenAI.Codex_26.1120.6357.0_x64__2p2nqsd0c76g0`:
+  - `app/resources/codex.exe` embedded model catalog, extracted to `D:\rea-work\codex-agent-prompts\embedded-model-catalog.pretty.json`.
+  - `app/resources/cua_node` / local mirror under `%LOCALAPPDATA%\OpenAI\Codex\runtimes\cua_node`, especially `@oai/cua/docs/tinysky-alt-core-cua-repl-windows.md` and `@oai/cua-repl/instructions/`.
+  - `.codex/plugins/cache/openai-bundled/computer-use/26.1120.50957/` and `unified-computer-use/26.1120.50957/.mcp.json`.
+- Claude Code npm `@anthropic-ai/claude-code` 2.1.309, `bin/claude.exe` SHA-256 `5441781f2b6bbd07354b4a74560ee88c68c9bf05d6db3c7e24c452c91673dc53`:
+  - extracted computer-use MCP instruction block at `D:\rea-work\claude-code\claude-computer-use-prompt.txt`.
+  - related binary strings at `D:\rea-work\claude-code\claude-computer-related-strings.txt`.
+  - retired installed skill copy at `.claude/skills/.trash/.../computer-use/SKILL.md`.
+
+## How the two harnesses actually work
+
+### Codex
+
+Codex's fast path is not a collection of one-shot MCP actions. It is:
+
+```text
+agent → cua_repl.js tool → persistent JavaScript runtime → cua/sky service → native Windows helper
+```
+
+The important hidden pieces are:
+
+1. **A generated tool prompt, not only a visible skill.** `@oai/cua-repl/dist/.../environment.js` composes modular Markdown files from `instructions/` into `NODE_REPL_TOOL_OVERRIDES`. The generated `js` description is the real operating manual the model sees. The installed unified plugin's `.mcp.json` contains the rendered version.
+2. **Programmatic episodes.** One `js` call can select a window, act, re-observe, branch, and return only distilled output. This is the largest architectural advantage over one-action-per-round-trip APIs.
+3. **State included at binding time.** `getApp`, `getTab`, and `createBrowserTab` return bindings plus initial UI state, so target selection and the first observation share a round trip.
+4. **Internal waits and diffed trees.** The core docs say `getAXState`, `getScreenshot`, and `getAXStateAndScreenshot` wait internally; agents are explicitly told not to insert `setTimeout`. Accessibility reads default to diffs, with full re-reads only when needed.
+5. **Actions and verification can share a call.** The current unified docs explicitly instruct batching deterministic actions plus the resulting `getAXState()` into one JavaScript call.
+6. **Policy is model-catalog infrastructure.** The embedded catalog in `codex.exe` carries per-model `confirmation_policies.browser_use` and `.computer_use` plus `guardian_v2.classifier_instructions`. Guardian classifies the current course of action using the previous five and likely next two actions. This is contextual risk review, not a static tool-name allowlist.
+7. **Completion is part of the control protocol.** The hidden instructions require an explicit completion summary after the observed final CUA outcome, which prevents open-ended browser/computer activities from leaking into later unrelated turns.
+
+### Claude Code / Claude desktop computer use
+
+Claude's computer-use design is more permission-centric:
+
+1. **Per-app access grants.** `request_access` or `computer_resolve_access` + `computer_request_access` precedes control. Apps are tiered: browsers are read-only, terminals/IDEs click-only, everything else full.
+2. **Background versus full-screen tool split.** Newer instructions distinguish `app_*` background tools from full-screen tools such as `computer_batch`, clipboard access, and raw screenshot/click/type. Background operation is preferred unless the user or a tool error requires full control.
+3. **Native batch actions exist.** The tool inventory includes `computer_batch` and `app_batch`, so Claude is not purely one-action-per-call either.
+4. **Actions are classified semantically.** Binary evidence shows categories `observe`, `access`, `press`, `mouse_hold`, `move`, `keyboard`, `clipboard`, `app`, and `batch`. Batch calls are reduced to `observe` when every nested action is observational. This is a good machine-readable risk model.
+5. **But the default interactive posture is heavier.** Binary evidence includes the rule that desktop-acting calls are reviewed per call and allow rules/hooks/plugins cannot approve them. Combined with frontmost-app tier enforcement and explicit grants, this makes Claude safer but operationally slower and more interruptive than Codex.
+6. **Routing guidance is unusually clear.** Claude's hidden instruction block uses the ladder dedicated app MCP → DOM-aware browser tools → computer use, and says not to fall through to pixels merely because no dedicated MCP exists. It also says to look at live state before asserting what an app can do.
+
+## What Codex is better at
+
+- Persistent programmable episodes (fewest model/tool round trips).
+- Documentation generated close to the runtime and returned when needed.
+- Internal waits, AX diffing, initial-state-on-bind, screenshot IDs for transient-window image sets.
+- Contextual guardian/auto-review rather than blanket per-action interruption.
+- Confirmation policy taxonomy embedded into model configuration.
+
+## What Claude is better at
+
+- Explicit background/full-screen modality separation.
+- Machine-readable action classes, including nested batch classification.
+- Per-app least-privilege tiers and explicit foreground/background consent semantics.
+- Clear anti-pixel routing guidance and live-state epistemics.
+- Rich small action vocabulary (`hover`, mouse down/up, zoom, scroll_to, batch).
+
+## Where cua-driver already stands
+
+The fork has already absorbed much of the Codex shape, so the old adaptation list needs correction:
+
+- `run_steps` already batches actions, `wait_for`/`expect` checks, named targets, and one terminal `observe` read.
+- `run_script` already exists and executes a JavaScript program against driver calls, the direct analogue of Codex's programmatic episode lane.
+- WGC capture sessions are persistent after commit `8bef9f3`.
+- Skeleton/drill-down, diff reads, bounded observations, machine-readable refusals, and batch nudges are already present.
+
+Therefore “copy Codex batching” is no longer the correct work item. The correct work is to **prove, measure, and finish the remaining gaps**.
+
+## Best-of-both adaptation list (updated)
+
+B1. **Finish screenshot encoding end-to-end.** Add `format:"png"|"jpeg"` and JPEG quality to window/desktop observations, update output contracts beyond PNG-only, and measure encode latency plus bytes. The implementation must avoid a hidden PNG-first transcode where possible; the win Codex gets is direct encode plus smaller transport, not merely smaller transport.
+
+B2. **Make `run_script` the measured conditional lane.** Keep `run_steps` as the deterministic default; use `run_script` when branching, loops, intermediate reads, or distilled return values are needed. Add one eval row that proves the round-trip and byte reduction against equivalent direct calls.
+
+B3. **Add Claude-style action classification to batch reports.** Classify steps as observe/access/input/clipboard/app/batch in structured output. This is useful independent of policy because evals and agents can price verification and risk without parsing prose.
+
+B4. **Preserve Codex-style internal waits.** Do not add arbitrary sleeps in agent guidance. Tune bounded pre-action and observation waits inside the driver, then measure them.
+
+B5. **Keep Claude's background-first modality, but without Claude's interactive tax.** cua-driver already prefers background delivery. Where a foreground escalation is needed, errors should carry machine-readable `next_call` guidance rather than requiring a separate user-visible choreography.
+
+B6. **Fix the rect semantics mismatch before optimization claims.** `set_window_frame` and `verify_state` must use the same visible-frame definition. Otherwise geometry eval rows measure a contract bug, not performance.
+
+B7. **Do not copy restrictive policy blindly.** Claude's per-app tiers and confirmation gates are evidence of a good safety model for a consumer product, but this fork is personal-use infrastructure. Reuse the taxonomy and machine-readable classification; do not import per-call interruption.
+
+## Immediate technical consequence
+
+The next implementation slice should be small and evidence-backed:
+
+1. Implement and test JPEG screenshot format support with explicit MIME output.
+2. Add a measurement probe comparing PNG/JPEG bytes and encode latency.
+3. Add one eval demonstrating `run_script` collapsing a conditional multi-step episode.
+4. Fix the bounds rect mismatch.
+5. Update the kit skill so agents choose `run_steps` for deterministic sequences and `run_script` only when control flow is needed.
