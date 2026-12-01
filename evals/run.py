@@ -2814,7 +2814,7 @@ def run_visual_canvas_click_matrix(
     ctx: EvalContext,
     script: Path,
     title_prefix: str,
-    latency_budget_s: float = 0.6,
+    latency_budget_s: float = 0.25,
     visual_verify: bool = False,
 ) -> dict[str, Any]:
     """Shared strict-background pixel-click matrix for visual canvas fixtures."""
