@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cua Driver canvas eval</title>
+  <style>
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #202020; }
+    canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; background: #fff; touch-action: none; }
+  </style>
+</head>
+<body>
+<canvas id="surface"></canvas>
+<script>
+(() => {
+  const canvas = document.getElementById('surface');
+  const context = canvas.getContext('2d');
+  let drawing = false;
+
+  function prepare() {
+    const ratio = window.devicePixelRatio || 1;
+    canvas.width = Math.max(1, Math.round(window.innerWidth * ratio));
+    canvas.height = Math.max(1, Math.round(window.innerHeight * ratio));
+    context.setTransform(ratio, 0, 0, ratio, 0, 0);
+    context.fillStyle = '#fff';
+    context.fillRect(0, 0, window.innerWidth, window.innerHeight);
+    // Deterministic origin marker used by the native-window eval harness.
+    context.fillStyle = '#ff00ff';
+    context.fillRect(8, 8, 8, 8);
+    context.strokeStyle = '#111';
+    context.lineWidth = 3;
+    context.lineCap = 'round';
+    context.lineJoin = 'round';
+  }
+
+  function point(event) {
+    return [event.clientX, event.clientY];
+  }
+
+  canvas.addEventListener('pointerdown', (event) => {
+    drawing = true;
+    canvas.setPointerCapture(event.pointerId);
+    const [x, y] = point(event);
+    context.beginPath();
+    context.moveTo(x, y);
+    context.lineTo(x + 0.01, y + 0.01);
+    context.stroke();
+    event.preventDefault();
+  });
+  canvas.addEventListener('pointermove', (event) => {
+    if (!drawing) return;
+    const [x, y] = point(event);
+    context.lineTo(x, y);
+    context.stroke();
+    event.preventDefault();
+  });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    canvas.addEventListener(type, () => { drawing = false; });
+  }
+  window.addEventListener('resize', prepare);
+  prepare();
+})();
+</script>
+</body>
+</html>

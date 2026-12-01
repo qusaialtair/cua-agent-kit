@@ -158,4 +158,24 @@ The earlier continued-activation experiment is deliberately not retained. It ski
 
 This wave also exposed a harness cleanup bug rather than a driver regression: the old Paint close helper retried Close while the unsaved-changes modal was already open and used an over-constrained element query that missed `Don’t save`. The eval now triggers Close once, treats prompt appearance as an intermediate state, reads the full dialog tree, and clicks the negative button from a fresh snapshot. That removed the intermittent 55-second teardown and leftover-Paint failures without hiding driver errors behind a sleep.
 
+
+### Input-surface compatibility matrix: first expansion beyond Paint (2026-11-30)
+
+The matrix now has a measured Chromium HTML canvas entry. This is deliberately different from Paint: Chromium silently drops posted input, but Cua+ can use coordinate-routed synthetic pen/touch injection without foreground escalation because Chromium is pointer-aware. The new eval fixture (`evals/fixtures/canvas.html`) is a full-viewport canvas with a deterministic magenta origin marker; the eval draws two disconnected horizontal strokes with strict default background delivery, no `allow_foreground_fallback`, and independent before/after PNG crops.
+
+Focused evidence (`evals/results/browser-canvas-placement-fix/0.68.0-20261201T000934Z.json`): pass in 0.711 s, one MCP call, 322/322 centerline samples covered, zero unexpected pixels. Both stroke crops changed 652 pixels (649 dark), the pen-lift connector crop changed exactly 0 pixels, and the active foreground owner pid remained 1972 before and after the stroke while the browser pid was 32832. Three pre-foreground-proof repeats also passed with stable drag times 0.697–0.700 s and identical pixel metrics (`evals/results/browser-canvas-repeat/`).
+
+The first broad-matrix attempts also exposed an eval scene bug, not a driver regression: an earlier calculator frame row left Calculator positioned at visible x=180/y=140, whose real `ApplicationFrameWindow` root rect began at x=173 and covered the canvas start point (175,245). The driver's occlusion refusal was correct. `WindowFromPoint` evidence identified Calculator as the occluder; the eval now arranges browser z-order explicitly and moves Calculator deterministically to the primary monitor's lower-right before measuring strict-background input.
+
+Current measured canvas matrix:
+
+| Surface | Strict background result | Escalation path | Evidence |
+|---|---|---|---|
+| Windows 11 Paint composition-XAML canvas | Honest `background_unavailable`; posted input produces exactly 0 changed pixels | Explicit foreground fallback draws correctly | Paint eval rows above |
+| Chromium HTML canvas | Works through synthetic pen/touch injection; foreground owner preserved in measured proof | Foreground not needed merely because target is a canvas | `browser-canvas-multi-stroke-drag` |
+| WPF canvas/stylus surface | Driver documents/refuses background drag because the Wisp stylus stack only processes injection while foreground | Explicit foreground delivery | implementation contract; fresh matrix eval still pending |
+| Qt, Electron, accelerated/game surfaces | Not yet matrixed | Unknown | pending |
+
+Broad final evidence (`evals/results/broad-canvas-matrix-final3/0.68.0-20261201T001350Z.json`): **20 pass / 0 fail / 2 unknown of 22**. The browser-canvas row passed inside the full suite with perfect shape evidence and unchanged foreground ownership; the two unknowns remain deliberate active-machine clipboard/Settings safety refusals. Focused repeat evidence remains in `evals/results/browser-canvas-repeat/`; the final focused placement-fixed row is `evals/results/browser-canvas-placement-fix/0.68.0-20261201T000934Z.json`.
+
 Agent guidance consequence: do not report Paint drawing as impossible. Keep background-first behavior, but for a canvas drag use `run_steps foreground_fallback:true` (preferred) or direct `allow_foreground_fallback:true` when the user's task permits brief visible control. Strict `delivery_mode:"background"` remains the no-focus guarantee and now fails honestly.

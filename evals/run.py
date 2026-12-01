@@ -11,6 +11,8 @@ fallback-eval rows on harness-owned windows whose target has no background route
 from __future__ import annotations
 
 import argparse
+import ctypes
+from ctypes import wintypes
 import functools
 import http.server
 import json
@@ -1873,6 +1875,339 @@ def task_paint_canvas_cat_face_strokes(ctx: EvalContext) -> dict[str, Any]:
         close_paint(ctx, win)
 
 
+def task_browser_canvas_multi_stroke_drag(ctx: EvalContext) -> dict[str, Any]:
+    """Prove strict-background multi-stroke drawing on a Chromium HTML canvas.
+
+    Chromium renderer input is composition-backed, but unlike Paint's XAML input
+    island the driver has a synthetic-pen background route. This row exercises
+    that route without `allow_foreground_fallback` and independently verifies
+    both separated strokes plus the blank pen-lift connector.
+    """
+    fixtures = Path(__file__).resolve().parent / "fixtures"
+    if not (fixtures / "canvas.html").exists():
+        raise TaskFailure("evals/fixtures/canvas.html is missing")
+    server = ReusableThreadingServer(("127.0.0.1", 0), functools.partial(QuietHttpHandler, directory=str(fixtures)))
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    browser_session = f"{ctx.session}-browser-canvas"
+    prepared_pid: int | None = None
+    foreground_owner: OwnedWindow | None = None
+    before = ctx.temp_root / "browser-canvas-before.png"
+    after = ctx.temp_root / "browser-canvas-after.png"
+    try:
+        prepare = ctx.call(
+            "browser_prepare",
+            {"allow_launch": True, "profile": {"mode": "isolated_new"}},
+            timeout=70,
+            session=browser_session,
+        )
+        require_ok(prepare, "browser_prepare isolated profile for canvas")
+        prepared_pid = int(structured(prepare).get("prepared_pid") or 0) or None
+        if prepared_pid is None:
+            raise TaskFailure("browser_prepare did not return prepared_pid")
+
+        def browser_window() -> dict[str, Any] | None:
+            wins = list_windows(ctx, pid=prepared_pid)
+            return wins[0] if wins else None
+
+        if not wait_until(lambda: browser_window() is not None, 8.0, 0.3):
+            raise TaskFailure("isolated browser window did not appear for canvas eval")
+        native = browser_window()
+        assert native is not None
+        window_id = int(native["window_id"])
+        bind = ctx.call(
+            "get_browser_state",
+            {"pid": prepared_pid, "window_id": window_id},
+            timeout=30,
+            session=browser_session,
+        )
+        require_ok(bind, "bind isolated browser canvas window")
+        bind_sc = structured(bind)
+        target_id = str(bind_sc.get("target_id") or "")
+        tabs = bind_sc.get("tabs") or []
+        tab_id = str((tabs[0] or {}).get("tab_id") or "") if tabs else ""
+        if not target_id or not tab_id:
+            raise TaskFailure("browser canvas bind did not return target_id/tab_id")
+        port = int(server.server_address[1])
+        navigate = ctx.call(
+            "browser_navigate",
+            {"target_id": target_id, "tab_id": tab_id, "url": f"http://127.0.0.1:{port}/canvas.html"},
+            timeout=30,
+            session=browser_session,
+        )
+        require_ok(navigate, "browser_navigate canvas fixture")
+        time.sleep(1.0)
+
+        # Scene arrangement is separate from input delivery: make the browser the
+        # top normal window once, then put Calculator in front as the foreground
+        # control. Without this, browser launch focus-restoration timing can leave
+        # the browser underneath a pre-existing full-screen user window; the strict
+        # background injection then correctly refuses because the canvas start point
+        # is occluded. The measured drag itself still happens while Calculator owns
+        # foreground and must not change foreground ownership.
+        front_browser = ctx.call(
+            "bring_to_front",
+            {"pid": prepared_pid, "window_id": window_id},
+            timeout=15,
+        )
+        require_ok(front_browser, "arrange isolated browser at top before canvas eval")
+        time.sleep(0.3)
+
+        def capture(path: Path) -> dict[str, Any]:
+            result = ctx.call(
+                "get_window_state",
+                {
+                    "pid": prepared_pid,
+                    "window_id": window_id,
+                    "include_accessibility_tree": False,
+                    "include_screenshot": True,
+                    "format": "png",
+                    "screenshot_out_file": str(path),
+                    "timeout_ms": 5000,
+                },
+                timeout=15,
+            )
+            require_ok(result, "capture browser canvas window")
+            return structured(result)
+
+        capture(before)
+
+        # Put a different harness-owned app in front before the strict-background
+        # drag. Calculator is small enough to leave the upper-left canvas stroke
+        # area visible; moving it bottom-right makes that explicit on large
+        # browser windows. The proof is foreground *preservation* (same active
+        # pid before/after), not a particular calculator pid identity.
+        foreground_owner = launch_calculator(ctx)
+        front = ctx.call(
+            "bring_to_front",
+            {"pid": foreground_owner.pid, "window_id": foreground_owner.window_id},
+            timeout=15,
+        )
+        require_ok(front, "bring Calculator forward as canvas foreground control")
+        time.sleep(0.3)
+        # Calculator placement must be deterministic: the default browser window
+        # is only ~633 px tall, so basing the move on browser bottom-right often
+        # skips it and leaves the foreground control wherever the shell put it.
+        # Put it at the primary monitor's lower-right instead, far from the
+        # upper-left canvas strokes, and fail the harness if that setup fails.
+        user32 = ctypes.windll.user32
+        screen_w = int(user32.GetSystemMetrics(0))
+        screen_h = int(user32.GetSystemMetrics(1))
+        move_calculator_window(
+            ctx,
+            foreground_owner,
+            {
+                "x": float(max(0, screen_w - 560)),
+                "y": float(max(0, screen_h - 790)),
+                "width": 520.0,
+                "height": 760.0,
+            },
+        )
+        time.sleep(0.4)
+
+        def active_foreground_pid() -> int:
+            apps_result = ctx.call("list_apps", {}, timeout=10)
+            require_ok(apps_result, "list_apps foreground probe")
+            for app in structured(apps_result).get("apps") or []:
+                if app.get("active") is True:
+                    return int(app.get("pid") or 0)
+            return 0
+
+        foreground_before = active_foreground_pid()
+        if foreground_before == 0 or foreground_before == prepared_pid:
+            raise TaskFailure(f"canvas eval could not place a non-browser foreground owner: {foreground_before}")
+
+        width, height, bpp, pixels = decode_png(before)
+        magenta: list[tuple[int, int]] = []
+        for y in range(height):
+            row = y * width
+            for x in range(width):
+                index = (row + x) * bpp
+                if pixels[index] > 200 and pixels[index + 1] < 100 and pixels[index + 2] > 200:
+                    magenta.append((x, y))
+        if not magenta:
+            raise TaskFailure("browser canvas origin marker was not visible in the native capture")
+        # The fixture draws one small magenta square at CSS (8,8). Browser UI is
+        # not magenta, so the top-leftmost cluster member is a stable canvas-origin
+        # reference even when device-pixel scaling enlarges the square.
+        marker_x = min(x for x, _y in magenta)
+        marker_y = min(y for _x, y in magenta)
+        x = marker_x + 120
+        y1 = marker_y + 110
+        y2 = y1 + 95
+        if x + 230 >= width or y2 + 30 >= height:
+            raise TaskFailure(f"browser canvas capture too small for stroke fixture: {(width, height)}")
+        strokes = [
+            [{"x": x, "y": y1}, {"x": x + 160, "y": y1}],
+            [{"x": x + 30, "y": y2}, {"x": x + 190, "y": y2}],
+        ]
+        native_bounds = native.get("bounds") or {}
+        scale_x = float(native_bounds.get("width") or width) / float(width)
+        scale_y = float(native_bounds.get("height") or height) / float(height)
+        screen_start = (
+            int(round(float(native_bounds.get("x") or 0) + x * scale_x)),
+            int(round(float(native_bounds.get("y") or 0) + y1 * scale_y)),
+        )
+
+        def window_from_point_probe(point_xy: tuple[int, int]) -> dict[str, Any]:
+            try:
+                user32 = ctypes.windll.user32
+                point = wintypes.POINT(int(point_xy[0]), int(point_xy[1]))
+                raw = user32.WindowFromPoint(point)
+                if not raw:
+                    return {"raw_hwnd": 0}
+                root = user32.GetAncestor(raw, 2)  # GA_ROOT
+                pid = wintypes.DWORD(0)
+                user32.GetWindowThreadProcessId(root, ctypes.byref(pid))
+                title_buffer = ctypes.create_unicode_buffer(256)
+                class_buffer = ctypes.create_unicode_buffer(256)
+                user32.GetWindowTextW(root, title_buffer, len(title_buffer))
+                user32.GetClassNameW(root, class_buffer, len(class_buffer))
+                rect = wintypes.RECT()
+                user32.GetWindowRect(root, ctypes.byref(rect))
+                return {
+                    "raw_hwnd": int(raw),
+                    "root_hwnd": int(root),
+                    "root_pid": int(pid.value),
+                    "root_title": title_buffer.value,
+                    "root_class": class_buffer.value,
+                    "root_rect": [rect.left, rect.top, rect.right, rect.bottom],
+                    "matches_target_root": int(root) == int(window_id),
+                }
+            except Exception as exc:
+                return {"probe_error": str(exc)}
+
+        def pre_drag_scene() -> dict[str, Any]:
+            covering: list[dict[str, Any]] = []
+            browser_z: int | None = None
+            foreground_z: int | None = None
+            foreground_bounds: dict[str, Any] | None = None
+            try:
+                for item in list_windows(ctx):
+                    if int(item.get("window_id") or 0) == window_id:
+                        browser_z = item.get("z_index")
+                    if foreground_owner is not None and int(item.get("window_id") or 0) == foreground_owner.window_id:
+                        foreground_z = item.get("z_index")
+                        foreground_bounds = dict(item.get("bounds") or {})
+                    bounds = item.get("bounds") or {}
+                    bx = float(bounds.get("x") or 0)
+                    by = float(bounds.get("y") or 0)
+                    bw = float(bounds.get("width") or 0)
+                    bh = float(bounds.get("height") or 0)
+                    if (
+                        item.get("is_on_screen") is True
+                        and not item.get("minimized")
+                        and bx <= screen_start[0] < bx + bw
+                        and by <= screen_start[1] < by + bh
+                    ):
+                        covering.append(
+                            {
+                                "pid": item.get("pid"),
+                                "window_id": item.get("window_id"),
+                                "title": str(item.get("title") or "")[:90],
+                                "z_index": item.get("z_index"),
+                                "bounds": bounds,
+                            }
+                        )
+            except Exception as exc:
+                return {"diagnostic_error": str(exc)}
+            covering.sort(key=lambda item: int(item.get("z_index") or 0), reverse=True)
+            return {
+                "screen_start": list(screen_start),
+                "drag_request": {"x": x, "y1": y1, "y2": y2, "capture_size": [width, height], "native_bounds": native_bounds},
+                "window_from_point": window_from_point_probe(screen_start),
+                "browser_z": browser_z,
+                "foreground_owner_z": foreground_z,
+                "foreground_owner_bounds": foreground_bounds,
+                "covering_windows": covering[:8],
+            }
+
+        scene_before_drag = pre_drag_scene()
+        ctx.client.reset_wire_stats()
+        started = time.monotonic()
+        result = ctx.call(
+            "drag",
+            {
+                "pid": prepared_pid,
+                "window_id": window_id,
+                "strokes": strokes,
+                "duration_ms": 700,
+                "steps": 32,
+                "visual_verify": True,
+            },
+            timeout=15,
+        )
+        elapsed_s = time.monotonic() - started
+        wire = ctx.client.wire_stats()
+        if not tool_ok(result):
+            raise TaskFailure(
+                "strict-background browser canvas multi-stroke drag: "
+                + tool_error_text(result)
+                + "; pre_drag_scene="
+                + json.dumps(scene_before_drag, sort_keys=True)
+            )
+        text = content_text(result)
+        if "synthetic-pen injection" not in text and "Posted drag" not in text:
+            raise TaskFailure(f"browser canvas drag used an unexpected input route: {text}")
+        visual = structured(result).get("visual_verification") or {}
+        shape = require_shape_match(visual, "browser canvas drag")
+        time.sleep(0.5)
+        capture(after)
+
+        def line_crop(cx: float, cy: float) -> tuple[int, int, int, int]:
+            return (int(cx) - 95, int(cy) - 8, int(cx) + 95, int(cy) + 8)
+
+        first_metrics = png_region_metrics(before, after, line_crop(x + 80, y1))
+        second_metrics = png_region_metrics(before, after, line_crop(x + 110, y2))
+        connector_x = int(round((x + 160 + x + 30) / 2))
+        connector_y = int(round((y1 + y2) / 2))
+        connector_metrics = png_region_metrics(
+            before,
+            after,
+            (connector_x - 18, connector_y - 14, connector_x + 18, connector_y + 14),
+        )
+        if int(first_metrics["changed_pixels"]) < 120 or int(first_metrics["dark_pixels"]) < 60:
+            raise TaskFailure(f"first browser canvas stroke did not draw measurably: {first_metrics!r}")
+        if int(second_metrics["changed_pixels"]) < 120 or int(second_metrics["dark_pixels"]) < 60:
+            raise TaskFailure(f"second browser canvas stroke did not draw measurably: {second_metrics!r}")
+        if int(connector_metrics["changed_pixels"]) > 8:
+            raise TaskFailure(f"browser canvas disconnected strokes were incorrectly connected: {connector_metrics!r}")
+        foreground_after = active_foreground_pid()
+        if foreground_after != foreground_before:
+            raise TaskFailure(
+                f"strict-background browser canvas drag changed foreground ownership: {foreground_before} -> {foreground_after}"
+            )
+        return {
+            "independent_check": "both browser canvas strokes changed while the pen-lift connector stayed unchanged",
+            "first_metrics": first_metrics,
+            "second_metrics": second_metrics,
+            "connector_metrics": connector_metrics,
+            "marker": [marker_x, marker_y],
+            "elapsed_s": round(elapsed_s, 3),
+            "wire": wire,
+            "visual_verification": visual,
+            "shape_match": shape,
+            "route_text": text.splitlines()[0] if text else "",
+            "foreground_preservation": {"before": foreground_before, "after": foreground_after, "browser_pid": prepared_pid},
+            "pre_drag_scene": scene_before_drag,
+        }
+    finally:
+        if foreground_owner is not None:
+            close_calculator(ctx, foreground_owner)
+        try:
+            ctx.call("end_session", {"session": browser_session}, timeout=15, session=browser_session)
+        except Exception:
+            pass
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=3)
+        for path_file in (before, after):
+            try:
+                path_file.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+
 def task_settings_navigation_read(ctx: EvalContext) -> dict[str, Any]:
     win = launch_settings(ctx)
     try:
@@ -2120,6 +2455,11 @@ TASKS: list[tuple[str, str, TaskFunction]] = [
         "paint-canvas-cat-face-strokes",
         "Paint canvas cat-face primitive draws multi-stroke features without connectors",
         task_paint_canvas_cat_face_strokes,
+    ),
+    (
+        "browser-canvas-multi-stroke-drag",
+        "Isolated Chromium canvas draws disconnected strokes through strict background input",
+        task_browser_canvas_multi_stroke_drag,
     ),
     ("settings-navigation-read", "Settings navigation exposes System/Display text", task_settings_navigation_read),
     ("browser-form-submit", "Isolated browser fills and submits local HTML form", task_browser_form_submit),
