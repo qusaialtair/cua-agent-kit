@@ -2795,7 +2795,13 @@ def task_electron_embedded_drag(ctx: EvalContext) -> dict[str, Any]:
                 pass
 
 
-def run_visual_canvas_click_matrix(ctx: EvalContext, script: Path, title_prefix: str, latency_budget_s: float = 0.6) -> dict[str, Any]:
+def run_visual_canvas_click_matrix(
+    ctx: EvalContext,
+    script: Path,
+    title_prefix: str,
+    latency_budget_s: float = 0.6,
+    visual_verify: bool = False,
+) -> dict[str, Any]:
     """Shared strict-background pixel-click matrix for visual canvas fixtures."""
 
     class OracleHandler(http.server.BaseHTTPRequestHandler):
@@ -2914,9 +2920,12 @@ def run_visual_canvas_click_matrix(ctx: EvalContext, script: Path, title_prefix:
             raise TaskFailure(f"visual-canvas eval could not place a non-fixture foreground owner: {foreground_before}")
         ctx.client.reset_wire_stats()
         started = time.monotonic()
+        click_args: dict[str, Any] = {"pid": win.pid, "window_id": win.window_id, "x": send_center[0], "y": send_center[1]}
+        if visual_verify:
+            click_args["visual_verify"] = True
         result = ctx.call(
             "click",
-            {"pid": win.pid, "window_id": win.window_id, "x": send_center[0], "y": send_center[1]},
+            click_args,
             timeout=15,
         )
         elapsed_s = time.monotonic() - started
@@ -2927,6 +2936,12 @@ def run_visual_canvas_click_matrix(ctx: EvalContext, script: Path, title_prefix:
         text = content_text(result)
         if "foreground" in text and "no foreground swap" not in text:
             raise TaskFailure(f"visual canvas click did not stay on the background route: {text}")
+        if visual_verify:
+            visual = structured(result).get("visual_verification")
+            if not isinstance(visual, dict):
+                raise TaskFailure(f"visual canvas click omitted visual verification evidence: {structured(result)!r}")
+            if visual.get("effect") != "changed" or int(visual.get("changed_pixels") or 0) <= 0:
+                raise TaskFailure(f"visual canvas click visual verification did not detect the repaint: {visual!r}")
         if not wait_until(lambda: (oracle() or {}).get("selected") == "send", 4.0, 0.2):
             raise TaskFailure(f"visual canvas oracle did not select send: {oracle()!r}")
         final_oracle = oracle() or {}
@@ -2962,6 +2977,7 @@ def run_visual_canvas_click_matrix(ctx: EvalContext, script: Path, title_prefix:
             "wire": wire,
             "route_text": text.splitlines()[0] if text else "",
             "foreground_preservation": {"before": foreground_before, "after": foreground_after, "fixture_pid": win.pid},
+            "visual_verification": structured(result).get("visual_verification") if visual_verify else None,
         }
     finally:
         if foreground_owner is not None:
@@ -2997,6 +3013,20 @@ def task_qt_visual_canvas_click(ctx: EvalContext) -> dict[str, Any]:
         raise TaskUnknown("PySide6 is not installed for the eval Python; skipping optional Qt matrix row")
     script = Path(__file__).resolve().parent / "fixtures" / "qt-canvas" / "main.py"
     return run_visual_canvas_click_matrix(ctx, script, "Cua Qt Visual Canvas Fixture")
+
+
+def task_qt_visual_canvas_click_visual_verify(ctx: EvalContext) -> dict[str, Any]:
+    """Prove opt-in click visual verification on the fast Qt posted-input row."""
+    if importlib.util.find_spec("PySide6") is None:
+        raise TaskUnknown("PySide6 is not installed for the eval Python; skipping optional Qt visual-verify row")
+    script = Path(__file__).resolve().parent / "fixtures" / "qt-canvas" / "main.py"
+    return run_visual_canvas_click_matrix(
+        ctx,
+        script,
+        "Cua Qt Visual Canvas Fixture",
+        latency_budget_s=1.0,
+        visual_verify=True,
+    )
 
 
 def task_sdl_game_canvas_click(ctx: EvalContext) -> dict[str, Any]:
@@ -3284,6 +3314,11 @@ TASKS: list[tuple[str, str, TaskFunction]] = [
         "qt-visual-canvas-click",
         "Qt custom-painted visual canvas accepts strict-background pixel click",
         task_qt_visual_canvas_click,
+    ),
+    (
+        "qt-visual-canvas-click-visual-verify",
+        "Qt visual canvas click returns changed-pixel visual verification evidence",
+        task_qt_visual_canvas_click_visual_verify,
     ),
     (
         "sdl-game-canvas-click",
