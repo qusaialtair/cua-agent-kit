@@ -2925,6 +2925,8 @@ def task_browser_canvas_click_variants(ctx: EvalContext) -> dict[str, Any]:
                 timeout=15,
             )
             require_ok(result, "capture browser click-variant window")
+            if not wait_until(lambda: path.exists() and path.stat().st_size > 0, 2.0, 0.05):
+                raise TaskFailure(f"browser click-variant capture reported success but did not materialize: {path}")
 
         def magenta_marker() -> tuple[int, int] | None:
             capture(before)

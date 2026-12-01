@@ -1,0 +1,17 @@
+   Compiling platform-windows v0.68.0 (C:\Users\Work\Documents\antigravity\cua-work\cua\libs\cua-driver\rust\crates\platform-windows)
+   Compiling cua-driver-sdk v0.68.0 (C:\Users\Work\Documents\antigravity\cua-work\cua\libs\cua-driver\rust\crates\cua-driver-sdk)
+   Compiling cua-driver-e2e v0.68.0 (C:\Users\Work\Documents\antigravity\cua-work\cua\libs\cua-driver\rust\crates\cua-driver-e2e)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 12.58s
+     Running tests\desktop_scope_windows_test.rs (target\debug\deps\desktop_scope_windows_test-f1a5e707b2ed6a87.exe)
+
+running 7 tests
+test desktop_scope_capture_returns_screen_dims ... ok
+test desktop_scope_hotkey_releases_modifiers ... ok
+test desktop_scope_wheel_preserves_later_cursor_movement ... ok
+test desktop_scope_windowless_click_lands_on_control ... ok
+test desktop_scope_windowless_modified_right_click_releases_modifiers ... ok
+test desktop_scope_windowless_scroll_lands_on_control ... ok
+test window_scope_rejects_windowless_click ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 13.35s
+

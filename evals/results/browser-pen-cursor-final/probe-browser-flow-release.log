@@ -1,0 +1,15 @@
+CALL id=1 method=initialize tool=
+DONE id=1 elapsed=0.12
+CALL id=2 method=tools/call tool=browser_prepare
+DONE id=2 elapsed=0.37
+prep status ok pid 63948
+CALL id=3 method=tools/call tool=list_windows
+DONE id=3 elapsed=0.03
+wins {'content': [{'text': '✅ Found 1 window(s) across 1 app(s); 1 on-screen.\n- chrome.exe (pid 63948) "about:blank - Google Chrome" [window_id: 21042504]', 'type': 'text'}], 'structuredContent': {'_legacy_windows': [{'height': 633, 'is_on_screen': True, 'minimized': False, 'pid': 63948, 'title': 'about
+CALL id=4 method=tools/call tool=get_browser_state
+DONE id=4 elapsed=0.03
+state keys dict_keys(['binding_quality', 'binding_route', 'endpoint_access_class', 'endpoint_transport', 'mode', 'mutation_allowed', 'native_title', 'status', 'tabs', 'target_id'])
+CALL id=5 method=tools/call tool=browser_navigate
+DONE id=5 elapsed=0.02
+nav {'content': [{'text': 'navigated tab-995b181f-d24a-4d80-9efb-6cb5930ab750 to about:blank', 'type': 'text'}], 'structuredContent': {'refs_invalidated': True, 'status': 'ok', 'tab_id': 'tab-995b181f-d24a-4d80-9efb-6cb5930ab750', 'target_id': 'bt-e4fc9847-bc02-4b1f-ad76-45b148feb5f3', 'url': 'about:blank'}}
+stderr 

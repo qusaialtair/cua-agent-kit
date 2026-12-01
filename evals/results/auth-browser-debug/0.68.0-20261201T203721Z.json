@@ -1,0 +1,29 @@
+{
+  "driver_version": "0.68.0",
+  "driver_path": "C:\\Users\\Work\\Documents\\antigravity\\cua-work\\cua\\libs\\cua-driver\\rust\\target\\debug\\cua-driver.exe",
+  "started_at": "2026-12-01T20:36:18.284712+00:00",
+  "finished_at": "2026-12-01T20:37:21.036550+00:00",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "mcp_server": {
+    "name": "cua-driver",
+    "version": "0.68.0"
+  },
+  "session": "cua-agent-kit-eval-119e2579",
+  "tasks": [
+    {
+      "task_id": "browser-canvas-click-variants",
+      "title": "Isolated Chromium canvas reaches DOM double-click and contextmenu oracles through strict background input",
+      "status": "fail",
+      "duration_s": 45.587,
+      "error": "harness exception McpTransportError: timed out waiting for MCP response id 5",
+      "details": {}
+    }
+  ],
+  "summary": {
+    "pass": 0,
+    "fail": 1,
+    "unknown": 0,
+    "total": 1,
+    "duration_s": 62.752
+  }
+}

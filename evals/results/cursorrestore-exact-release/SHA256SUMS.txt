@@ -1,0 +1,3 @@
+# exact binary hashes
+ca22c17f391a9921415be0533298a41c101cb63c41657338c9a94f42041941ec  target/release/cua-driver.exe
+ca22c17f391a9921415be0533298a41c101cb63c41657338c9a94f42041941ec  dist/cua-driver-0.68.0-cua-plus.exe

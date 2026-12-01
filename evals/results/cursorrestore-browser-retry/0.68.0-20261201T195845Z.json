@@ -1,0 +1,29 @@
+{
+  "driver_version": "0.68.0",
+  "driver_path": "C:\\Users\\Work\\Documents\\antigravity\\cua-work\\dist\\cua-driver-0.68.0-cua-plus.exe",
+  "started_at": "2026-12-01T19:58:33.853094+00:00",
+  "finished_at": "2026-12-01T19:58:45.182845+00:00",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "mcp_server": {
+    "name": "cua-driver",
+    "version": "0.68.0"
+  },
+  "session": "cua-agent-kit-eval-23d9d5a7",
+  "tasks": [
+    {
+      "task_id": "browser-canvas-click-variants",
+      "title": "Isolated Chromium canvas reaches DOM double-click and contextmenu oracles through strict background input",
+      "status": "fail",
+      "duration_s": 11.244,
+      "error": "harness exception FileNotFoundError: [Errno 2] No such file or directory: 'C:\\\\Users\\\\Work\\\\AppData\\\\Local\\\\Temp\\\\cua-agent-kit-eval-5gg3g5pn\\\\browser-click-variants-before.png'",
+      "details": {}
+    }
+  ],
+  "summary": {
+    "pass": 0,
+    "fail": 1,
+    "unknown": 0,
+    "total": 1,
+    "duration_s": 11.33
+  }
+}

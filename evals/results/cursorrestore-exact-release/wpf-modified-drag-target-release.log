@@ -1,0 +1,11 @@
+   Compiling cua-driver-e2e v0.68.0 (C:\Users\Work\Documents\antigravity\cua-work\cua\libs\cua-driver\rust\crates\cua-driver-e2e)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.48s
+     Running tests\harness_wpf_test.rs (target\debug\deps\harness_wpf_test-2ea5de4c6ebdd446.exe)
+
+running 1 test
+drag with ctrl observed: - Text "slider_value=75 modifiers=Control"
+✅ harness_wpf_slider_drag_holds_modifier: Ctrl held, then released
+test harness_wpf_slider_drag_holds_modifier ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 29 filtered out; finished in 3.93s
+
