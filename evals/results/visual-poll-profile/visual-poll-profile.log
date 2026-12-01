@@ -1,0 +1,20 @@
+action type_text before=66ms input=6ms idle=0ms
+adaptive capture=1 at=8ms capture=7ms diff=0ms changed=891 positive=true previous=false complete=false
+adaptive sleep capture=1 requested=50ms actual=51ms
+adaptive capture=2 at=64ms capture=3ms diff=0ms changed=1949 positive=true previous=true complete=true
+action type_text total=138ms
+action press_key before=22ms input=19ms idle=0ms
+adaptive capture=1 at=20ms capture=19ms diff=0ms changed=18 positive=true previous=false complete=false
+adaptive sleep capture=1 requested=50ms actual=51ms
+adaptive capture=2 at=79ms capture=5ms diff=0ms changed=54 positive=true previous=true complete=true
+action press_key total=122ms
+action scroll before=50ms input=67ms idle=0ms
+adaptive capture=1 at=13ms capture=12ms diff=0ms changed=77582 positive=true previous=false complete=false
+adaptive sleep capture=1 requested=50ms actual=51ms
+adaptive capture=2 at=79ms capture=11ms diff=1ms changed=103039 positive=true previous=true complete=true
+action scroll total=198ms
+action click before=8ms input=61ms idle=0ms
+adaptive capture=1 at=20ms capture=20ms diff=0ms changed=4447 positive=true previous=false complete=false
+adaptive sleep capture=1 requested=50ms actual=50ms
+adaptive capture=2 at=86ms capture=13ms diff=0ms changed=4447 positive=true previous=true complete=true
+action click total=157ms

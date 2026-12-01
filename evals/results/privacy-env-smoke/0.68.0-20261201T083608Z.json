@@ -1,0 +1,50 @@
+{
+  "driver_version": "0.68.0",
+  "driver_path": "C:\\Users\\Work\\Documents\\antigravity\\cua-work\\cua\\libs\\cua-driver\\rust\\target\\release\\cua-driver.exe",
+  "started_at": "2026-12-01T08:36:00.247932+00:00",
+  "finished_at": "2026-12-01T08:36:08.854205+00:00",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "mcp_server": {
+    "name": "cua-driver",
+    "version": "0.68.0"
+  },
+  "session": "cua-agent-kit-eval-5c340657",
+  "tasks": [
+    {
+      "task_id": "notepad-type-text-value",
+      "title": "Notepad new tab + type + verify UIA value",
+      "status": "pass",
+      "duration_s": 8.532,
+      "error": "",
+      "details": {
+        "effect": "confirmed",
+        "route": "accessibility",
+        "independent_check": "get_window_state Document value exact match",
+        "elapsed_s": 0.202,
+        "latency_budget_s": 0.3,
+        "visual_verification": {
+          "changed_bounds": {
+            "bottom": 1006,
+            "left": 16,
+            "right": 509,
+            "top": 20
+          },
+          "changed_pixels": 1914,
+          "effect": "changed",
+          "height": 1017,
+          "max_channel_delta": 249,
+          "threshold": 25,
+          "total_pixels": 1940436,
+          "width": 1908
+        }
+      }
+    }
+  ],
+  "summary": {
+    "pass": 1,
+    "fail": 0,
+    "unknown": 0,
+    "total": 1,
+    "duration_s": 8.606
+  }
+}

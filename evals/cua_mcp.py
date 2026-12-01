@@ -9,6 +9,7 @@ initialize, notifications/initialized, and tools/call.
 from __future__ import annotations
 
 import json
+import os
 import queue
 import subprocess
 import threading
@@ -47,6 +48,12 @@ class McpClient:
         if self.process is not None:
             return
         try:
+            env = dict(os.environ)
+            # The eval harness drives a forked local build, not upstream's
+            # release/telemetry channel. Both Hermes Agent and OpenBot make the
+            # same downstream privacy choice before spawning cua-driver.
+            env.setdefault("CUA_DRIVER_RS_TELEMETRY_ENABLED", "0")
+            env.setdefault("CUA_DRIVER_RS_UPDATE_CHECK", "0")
             self.process = subprocess.Popen(
                 [self.executable, "mcp"],
                 stdin=subprocess.PIPE,
@@ -54,6 +61,7 @@ class McpClient:
                 stderr=subprocess.PIPE,
                 text=True,
                 bufsize=1,
+                env=env,
             )
         except OSError as exc:
             raise McpTransportError(f"could not start {self.executable}: {exc}") from exc
