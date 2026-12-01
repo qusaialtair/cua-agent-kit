@@ -1,0 +1,72 @@
+{
+  "driver_version": "0.68.0",
+  "driver_path": "C:\\Users\\Work\\Documents\\antigravity\\cua-work\\dist\\cua-driver-0.68.0-cua-plus.exe",
+  "started_at": "2026-12-01T01:49:50.708347+00:00",
+  "finished_at": "2026-12-01T01:50:01.526359+00:00",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "mcp_server": {
+    "name": "cua-driver",
+    "version": "0.68.0"
+  },
+  "session": "cua-agent-kit-eval-9c20ccd4",
+  "tasks": [
+    {
+      "task_id": "qt-visual-canvas-click",
+      "title": "Qt custom-painted visual canvas accepts strict-background pixel click",
+      "status": "pass",
+      "duration_s": 10.342,
+      "error": "",
+      "details": {
+        "independent_check": "app-owned loopback oracle selected send exactly once and the Qt custom canvas repainted",
+        "initial_oracle": {
+          "fixture": "qt-visual-canvas/v1",
+          "pid": 56124,
+          "ready": true,
+          "selected": null,
+          "action_count": 0
+        },
+        "final_oracle": {
+          "fixture": "qt-visual-canvas/v1",
+          "pid": 56124,
+          "ready": true,
+          "selected": "send",
+          "action_count": 1
+        },
+        "send_center": [
+          393.5,
+          250.5
+        ],
+        "send_pixels": 35367,
+        "repaint_metrics": {
+          "changed_pixels": 554,
+          "changed_fraction": 0.025828,
+          "dark_pixels": 179,
+          "shape": [
+            330,
+            65
+          ]
+        },
+        "elapsed_s": 0.068,
+        "wire": {
+          "request_bytes": 206,
+          "response_bytes": 575,
+          "response_messages": 1,
+          "total_bytes": 781
+        },
+        "route_text": "Sent, effect not verified: Posted click to pid 56124.",
+        "foreground_preservation": {
+          "before": 1972,
+          "after": 1972,
+          "fixture_pid": 56124
+        }
+      }
+    }
+  ],
+  "summary": {
+    "pass": 1,
+    "fail": 0,
+    "unknown": 0,
+    "total": 1,
+    "duration_s": 10.818
+  }
+}
