@@ -802,6 +802,60 @@ def task_notepad_hotkey_ctrl_n(ctx: EvalContext) -> dict[str, Any]:
         cleanup_notepad_window(ctx, win, [marker])
 
 
+def task_notepad_screenshot_encoding_transport(ctx: EvalContext) -> dict[str, Any]:
+    """Measure exact MCP transport cost for PNG versus JPEG screenshots."""
+    win = launch_notepad_window(ctx)
+    try:
+        observations: dict[str, dict[str, Any]] = {}
+        for encoding in ("png", "jpeg"):
+            args = {
+                "pid": win.pid,
+                "window_id": win.window_id,
+                "include_accessibility_tree": False,
+                "include_screenshot": True,
+                "max_image_dimension": 1200,
+                "format": encoding,
+                **({"quality": 85} if encoding == "jpeg" else {}),
+            }
+            ctx.client.reset_wire_stats()
+            started = time.monotonic()
+            result = ctx.call("get_window_state", args, timeout=20)
+            elapsed_s = time.monotonic() - started
+            wire = ctx.client.wire_stats()
+            require_ok(result, f"get_window_state format={encoding}")
+            sc = structured(result)
+            expected_mime = f"image/{encoding}"
+            if sc.get("screenshot_mime_type") != expected_mime:
+                raise TaskFailure(f"{encoding} screenshot MIME mismatch: {sc.get('screenshot_mime_type')!r}")
+            image_parts = [item for item in result.get("content") or [] if isinstance(item, dict) and item.get("type") == "image"]
+            if not image_parts or image_parts[0].get("mimeType") != expected_mime:
+                raise TaskFailure(f"{encoding} image content part missing or wrong MIME")
+            observations[encoding] = {
+                "elapsed_s": round(elapsed_s, 3),
+                "wire": wire,
+                "width": sc.get("screenshot_width"),
+                "height": sc.get("screenshot_height"),
+                "mime_type": sc.get("screenshot_mime_type"),
+            }
+        png = observations["png"]
+        jpeg = observations["jpeg"]
+        if (png["width"], png["height"]) != (jpeg["width"], jpeg["height"]):
+            raise TaskFailure(f"PNG/JPEG screenshot geometry diverged: {observations!r}")
+        png_bytes = int(png["wire"]["total_bytes"])
+        jpeg_bytes = int(jpeg["wire"]["total_bytes"])
+        if png_bytes <= 0 or jpeg_bytes <= 0:
+            raise TaskFailure(f"screenshot wire byte measurements were empty: {observations!r}")
+        ratio = jpeg_bytes / png_bytes
+        return {
+            "independent_check": "both encodings returned image content with matching MIME and geometry; wire bytes measured exactly",
+            "png": png,
+            "jpeg": jpeg,
+            "jpeg_to_png_wire_ratio": round(ratio, 3),
+        }
+    finally:
+        cleanup_notepad_window(ctx, win, [])
+
+
 def task_notepad_scroll_long_document(ctx: EvalContext) -> dict[str, Any]:
     marker = unique_text("CUA-KIT-SCROLL")
     win = notepad_open_window_and_tab(ctx)
@@ -3326,6 +3380,11 @@ TASKS: list[tuple[str, str, TaskFunction]] = [
     ("notepad-hotkey-ctrl-n", "Notepad Ctrl+N hotkey creates a tab", task_notepad_hotkey_ctrl_n),
     ("notepad-press-key-enter", "Notepad press_key Return inserts newline", task_notepad_press_key_enter),
     ("notepad-scroll-long-document", "Scroll a long Notepad document", task_notepad_scroll_long_document),
+    (
+        "notepad-screenshot-encoding-transport",
+        "Notepad PNG/JPEG screenshot transport cost comparison",
+        task_notepad_screenshot_encoding_transport,
+    ),
     ("paint-pixel-click-tool", "Paint pixel click selects a tool", task_paint_pixel_click),
     (
         "paint-canvas-drag-fallback",

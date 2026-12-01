@@ -1,0 +1,56 @@
+{
+  "driver_version": "0.68.0",
+  "driver_path": "C:\\Users\\Work\\Documents\\antigravity\\cua-work\\dist\\cua-driver-0.68.0-cua-plus.exe",
+  "started_at": "2026-12-01T10:19:56.940582+00:00",
+  "finished_at": "2026-12-01T10:20:05.254864+00:00",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "mcp_server": {
+    "name": "cua-driver",
+    "version": "0.68.0"
+  },
+  "session": "cua-agent-kit-eval-9a4c19dc",
+  "tasks": [
+    {
+      "task_id": "notepad-screenshot-encoding-transport",
+      "title": "Notepad PNG/JPEG screenshot transport cost comparison",
+      "status": "pass",
+      "duration_s": 8.192,
+      "error": "",
+      "details": {
+        "independent_check": "both encodings returned image content with matching MIME and geometry; wire bytes measured exactly",
+        "png": {
+          "elapsed_s": 0.127,
+          "wire": {
+            "request_bytes": 273,
+            "response_bytes": 44842,
+            "response_messages": 1,
+            "total_bytes": 45115
+          },
+          "width": 1200,
+          "height": 640,
+          "mime_type": "image/png"
+        },
+        "jpeg": {
+          "elapsed_s": 0.114,
+          "wire": {
+            "request_bytes": 287,
+            "response_bytes": 44864,
+            "response_messages": 1,
+            "total_bytes": 45151
+          },
+          "width": 1200,
+          "height": 640,
+          "mime_type": "image/jpeg"
+        },
+        "jpeg_to_png_wire_ratio": 1.001
+      }
+    }
+  ],
+  "summary": {
+    "pass": 1,
+    "fail": 0,
+    "unknown": 0,
+    "total": 1,
+    "duration_s": 8.314
+  }
+}

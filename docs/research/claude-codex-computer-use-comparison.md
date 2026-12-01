@@ -305,3 +305,18 @@ Driver commit `b2446b9` makes the update checker read the same canonical `~/.cua
 
 Validation: full cua-driver binary unit suite **386/386**, targeted true/false config tests pass, and release build passed. Installed hash `7f5c33765539038d00a276b458a0982b2a9cdeeb5cdba63d76a78b6012127294` matches the exact target binary. GUI regression evidence remains `evals/results/broad-post-schema-config/0.68.0-20261201T100505Z.json` (**29 pass / 0 fail / 2 intentional unknown of 31**) because this change affects update-check configuration only, not input/capture paths.
 
+### Second-pass downstream ranking and screenshot transport measurement (2026-12-01)
+
+Second-pass ranking of the Grok/Hermes/OpenBot leads:
+
+1. **Privacy/update ownership** — highest confidence and already shipped (`f7776ee`, `9eac91c`, `b2446b9`).
+2. **Stable private embedded endpoints** — mostly already present in this fork through private runtime endpoints, first-instance reservation, and current-user ACLs. The remaining work is integrator documentation, not loosening fixed-pipe security.
+3. **Screenshot transport economics** — worth measuring before copying grokbot-cdp's JPEG default. Hermes deduplicates after receipt for model-token cost; grokbot-cdp uses JPEG because its websocket screenshot transport is reliability-sensitive. Those are related but different problems.
+4. **Cursor overlay ownership** — the fork already treats the cursor as cosmetic and input-independent; no driver change is indicated beyond the documentation already shipped.
+5. **Display-sleep ownership** — important for macOS OpenBot, not a Windows-specific gap in the current fork.
+6. **Approval/credential UX** — useful product lessons, but not primitive driver behavior: cua-driver should keep exact-window authorization and must not infer that arbitrary typed text is a shell command or secret.
+
+New measured evidence (`evals/results/encoding-transport/0.68.0-20261201T102005Z.json`): for a flat 1200x640 Notepad window, exact MCP wire cost was **45,115 bytes PNG** versus **45,151 bytes JPEG quality 85** (ratio **1.001**). JPEG is therefore not a universal smaller-screenshot default: flat UI/text often compresses at least as well as PNG and PNG remains exact. JPEG remains appropriate for large continuous-tone/photographic frames where lossy compression is acceptable. The new `notepad-screenshot-encoding-transport` eval row keeps this measurement executable rather than folklore.
+
+A driver-side screenshot-digest/deduplication feature was considered and deferred: capture identity already exists for action admission, while transcript-level image suppression is client policy (as Hermes implements) rather than driver semantics. Adding another hash to every screenshot response would cost driver time without solving the model-context policy problem.
+
