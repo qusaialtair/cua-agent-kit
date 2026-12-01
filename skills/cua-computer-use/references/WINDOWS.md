@@ -67,6 +67,8 @@ Composition-hosted XAML canvas drags are the one measured exception to "try the 
 
 Chromium/HTML canvas input has a different matrix entry. Posted input is still wrong, but strict background does **not** need foreground fallback: Cua+ detects the Chromium posted-input drop and uses coordinate-routed synthetic pen/touch injection while holding the target non-activatable. The isolated-browser canvas eval drew both disconnected strokes in 0.711 s with 322/322 shape-centerline coverage, zero unexpected pixels, exactly zero connector pixels, and the foreground owner pid unchanged before/after. Keep background-first behavior and use `visual_verify:true` for canvas evidence.
 
+WPF InkCanvas/stylus input is a third distinct matrix entry. Strict background drag refuses honestly with `background_unavailable`; this is correct because WPF's Wisp stylus stack only processes injection while foreground. The measured minimal InkCanvas fixture changed exactly 0 px on refusal, then explicit `delivery_mode:"foreground"` drew both disconnected strokes in 0.730–0.755 s with 322/322 shape-centerline coverage, zero unexpected pixels, and exactly zero connector pixels. Unlike Paint, do not frame this as composition-XAML fallback; use explicit foreground only with user authorization.
+
 ### Custom Qt toolbars and popup menus
 
 Custom-painted Qt toolbars (`QATToolBar-0`, `QTABTabBar-0`, `ToolbarFramework::QTView`) often expose only container `Group` nodes without child UIA buttons. When targeting them by pixel coordinates:

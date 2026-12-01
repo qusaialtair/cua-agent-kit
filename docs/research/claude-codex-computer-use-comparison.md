@@ -173,8 +173,12 @@ Current measured canvas matrix:
 |---|---|---|---|
 | Windows 11 Paint composition-XAML canvas | Honest `background_unavailable`; posted input produces exactly 0 changed pixels | Explicit foreground fallback draws correctly | Paint eval rows above |
 | Chromium HTML canvas | Works through synthetic pen/touch injection; foreground owner preserved in measured proof | Foreground not needed merely because target is a canvas | `browser-canvas-multi-stroke-drag` |
-| WPF canvas/stylus surface | Driver documents/refuses background drag because the Wisp stylus stack only processes injection while foreground | Explicit foreground delivery | implementation contract; fresh matrix eval still pending |
+| WPF InkCanvas/stylus surface | Honest `background_unavailable`; strict refusal changed exactly 0 px | Explicit `delivery_mode:"foreground"` draws correctly | `wpf-canvas-multi-stroke-drag` |
 | Qt, Electron, accelerated/game surfaces | Not yet matrixed | Unknown | pending |
+
+WPF matrix evidence (`evals/results/wpf-canvas-debug/0.68.0-20261201T001903Z.json` plus three repeats): the minimal InkCanvas fixture refuses strict background with `background_unavailable` and exactly 0 changed pixels, then explicit foreground SendInput draws both disconnected strokes in 0.730–0.755 s. Both stroke crops changed 652 px, the connector crop stayed exactly 0 px, and shape evidence was perfect (322/322 samples, zero unexpected pixels) in every repeat. This confirms the driver's documented WPF/Wisp background boundary while proving the foreground capability path.
+
+WPF broad evidence (`evals/results/broad-wpf-matrix-final/0.68.0-20261201T002353Z.json`): **21 pass / 0 fail / 2 unknown of 23**, with the WPF row passing inside the full suite; the two unknowns remain deliberate clipboard/Settings active-machine refusals.
 
 Broad final evidence (`evals/results/broad-canvas-matrix-final3/0.68.0-20261201T001350Z.json`): **20 pass / 0 fail / 2 unknown of 22**. The browser-canvas row passed inside the full suite with perfect shape evidence and unchanged foreground ownership; the two unknowns remain deliberate active-machine clipboard/Settings safety refusals. Focused repeat evidence remains in `evals/results/browser-canvas-repeat/`; the final focused placement-fixed row is `evals/results/browser-canvas-placement-fix/0.68.0-20261201T000934Z.json`.
 

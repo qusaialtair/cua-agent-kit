@@ -2208,6 +2208,183 @@ def task_browser_canvas_multi_stroke_drag(ctx: EvalContext) -> dict[str, Any]:
                 pass
 
 
+def ensure_wpf_canvas_exe() -> Path:
+    source_dir = Path(__file__).resolve().parent / "fixtures" / "wpf-canvas"
+    project = source_dir / "WpfCanvasEval.csproj"
+    exe = Path(__file__).resolve().parent / ".build" / "wpf-canvas" / "WpfCanvasEval.exe"
+    sources = [p for p in source_dir.iterdir() if p.is_file()]
+    if exe.exists() and sources and exe.stat().st_mtime >= max(p.stat().st_mtime for p in sources):
+        return exe
+    dotnet = shutil.which("dotnet")
+    if dotnet is None:
+        raise TaskUnknown("dotnet SDK is not installed; cannot build the WPF canvas fixture")
+    exe.parent.mkdir(parents=True, exist_ok=True)
+    build = subprocess.run(
+        [dotnet, "build", str(project), "-c", "Release", "-o", str(exe.parent), "--nologo"],
+        capture_output=True,
+        text=True,
+        timeout=90,
+    )
+    if build.returncode != 0 or not exe.exists():
+        raise TaskFailure(f"WPF canvas fixture build failed: {(build.stdout + build.stderr)[-1200:]}")
+    return exe
+
+
+def launch_wpf_canvas(ctx: EvalContext) -> tuple[subprocess.Popen[Any], OwnedWindow]:
+    exe = ensure_wpf_canvas_exe()
+    proc = subprocess.Popen([str(exe)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def find() -> OwnedWindow | None:
+        if proc.poll() is not None:
+            return None
+        for item in list_windows(ctx, pid=proc.pid):
+            if "Cua WPF canvas eval" in str(item.get("title") or ""):
+                return OwnedWindow(
+                    kind="wpf-canvas",
+                    pid=proc.pid,
+                    window_id=int(item["window_id"]),
+                    title=str(item.get("title") or ""),
+                )
+        return None
+
+    deadline = time.monotonic() + 8.0
+    win = None
+    while time.monotonic() < deadline and win is None:
+        win = find()
+        if win is None:
+            time.sleep(0.25)
+    if win is None:
+        if proc.poll() is None:
+            proc.terminate()
+        raise TaskFailure("WPF canvas fixture launched but its exact window did not appear")
+    return proc, win
+
+
+def task_wpf_canvas_multi_stroke_drag(ctx: EvalContext) -> dict[str, Any]:
+    """Matrix WPF InkCanvas input: strict background must refuse honestly; explicit foreground must draw."""
+    proc: subprocess.Popen[Any] | None = None
+    win: OwnedWindow | None = None
+    before = ctx.temp_root / "wpf-canvas-before.png"
+    strict_capture = ctx.temp_root / "wpf-canvas-strict.png"
+    after = ctx.temp_root / "wpf-canvas-after.png"
+    try:
+        proc, win = launch_wpf_canvas(ctx)
+
+        def capture(path: Path) -> None:
+            result = ctx.call(
+                "get_window_state",
+                {
+                    "pid": win.pid,
+                    "window_id": win.window_id,
+                    "include_accessibility_tree": False,
+                    "include_screenshot": True,
+                    "format": "png",
+                    "screenshot_out_file": str(path),
+                    "timeout_ms": 5000,
+                },
+                timeout=15,
+            )
+            require_ok(result, "capture WPF canvas window")
+
+        time.sleep(0.8)
+        capture(before)
+        width, height, bpp, pixels = decode_png(before)
+        magenta: list[tuple[int, int]] = []
+        for yy in range(height):
+            row = yy * width
+            for xx in range(width):
+                index = (row + xx) * bpp
+                if pixels[index] > 200 and pixels[index + 1] < 100 and pixels[index + 2] > 200:
+                    magenta.append((xx, yy))
+        if not magenta:
+            raise TaskFailure("WPF canvas origin marker was not visible in the native capture")
+        marker_x = min(x for x, _y in magenta)
+        marker_y = min(y for _x, y in magenta)
+        x = marker_x + 120
+        y1 = marker_y + 110
+        y2 = y1 + 95
+        if x + 230 >= width or y2 + 30 >= height:
+            raise TaskFailure(f"WPF canvas capture too small for stroke fixture: {(width, height)}")
+        strokes = [
+            [{"x": x, "y": y1}, {"x": x + 160, "y": y1}],
+            [{"x": x + 30, "y": y2}, {"x": x + 190, "y": y2}],
+        ]
+        base_args = {"pid": win.pid, "window_id": win.window_id, "strokes": strokes, "duration_ms": 700, "steps": 32}
+
+        strict = ctx.call("drag", base_args, timeout=15)
+        if tool_ok(strict):
+            raise TaskFailure("strict background WPF canvas drag was accepted instead of refused")
+        strict_sc = structured(strict)
+        if strict_sc.get("code") != "background_unavailable":
+            raise TaskFailure(f"strict WPF background refusal had wrong code: {strict_sc!r}")
+        time.sleep(0.4)
+        capture(strict_capture)
+        strict_box = (x - 20, y1 - 20, x + 220, y2 + 20)
+        strict_metrics = png_region_metrics(before, strict_capture, strict_box)
+        if int(strict_metrics["changed_pixels"]) > 10:
+            raise TaskFailure(f"strict WPF background refusal still changed the canvas: {strict_metrics!r}")
+
+        ctx.client.reset_wire_stats()
+        started = time.monotonic()
+        result = ctx.call(
+            "drag",
+            {**base_args, "delivery_mode": "foreground", "visual_verify": True},
+            timeout=15,
+        )
+        elapsed_s = time.monotonic() - started
+        wire = ctx.client.wire_stats()
+        require_ok(result, "explicit foreground WPF canvas multi-stroke drag")
+        text = content_text(result)
+        visual = structured(result).get("visual_verification") or {}
+        shape = require_shape_match(visual, "WPF canvas drag")
+        time.sleep(0.5)
+        capture(after)
+
+        def line_crop(cx: float, cy: float) -> tuple[int, int, int, int]:
+            return (int(cx) - 95, int(cy) - 8, int(cx) + 95, int(cy) + 8)
+
+        first_metrics = png_region_metrics(strict_capture, after, line_crop(x + 80, y1))
+        second_metrics = png_region_metrics(strict_capture, after, line_crop(x + 110, y2))
+        connector_x = int(round((x + 160 + x + 30) / 2))
+        connector_y = int(round((y1 + y2) / 2))
+        connector_metrics = png_region_metrics(
+            strict_capture,
+            after,
+            (connector_x - 18, connector_y - 14, connector_x + 18, connector_y + 14),
+        )
+        if int(first_metrics["changed_pixels"]) < 100 or int(first_metrics["dark_pixels"]) < 50:
+            raise TaskFailure(f"first WPF canvas stroke did not draw measurably: {first_metrics!r}")
+        if int(second_metrics["changed_pixels"]) < 100 or int(second_metrics["dark_pixels"]) < 50:
+            raise TaskFailure(f"second WPF canvas stroke did not draw measurably: {second_metrics!r}")
+        if int(connector_metrics["changed_pixels"]) > 8:
+            raise TaskFailure(f"WPF canvas disconnected strokes were incorrectly connected: {connector_metrics!r}")
+        return {
+            "independent_check": "strict WPF background refused with zero pixel change; explicit foreground drew both strokes without a connector",
+            "strict_refusal": {"code": strict_sc.get("code"), "text": tool_error_text(strict)[:300]},
+            "strict_metrics": strict_metrics,
+            "first_metrics": first_metrics,
+            "second_metrics": second_metrics,
+            "connector_metrics": connector_metrics,
+            "elapsed_s": round(elapsed_s, 3),
+            "wire": wire,
+            "visual_verification": visual,
+            "shape_match": shape,
+            "route_text": text.splitlines()[0] if text else "",
+        }
+    finally:
+        if proc is not None and proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=4)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+        for path_file in (before, strict_capture, after):
+            try:
+                path_file.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+
 def task_settings_navigation_read(ctx: EvalContext) -> dict[str, Any]:
     win = launch_settings(ctx)
     try:
@@ -2460,6 +2637,11 @@ TASKS: list[tuple[str, str, TaskFunction]] = [
         "browser-canvas-multi-stroke-drag",
         "Isolated Chromium canvas draws disconnected strokes through strict background input",
         task_browser_canvas_multi_stroke_drag,
+    ),
+    (
+        "wpf-canvas-multi-stroke-drag",
+        "WPF InkCanvas refuses strict background and draws disconnected strokes in explicit foreground",
+        task_wpf_canvas_multi_stroke_drag,
     ),
     ("settings-navigation-read", "Settings navigation exposes System/Display text", task_settings_navigation_read),
     ("browser-form-submit", "Isolated browser fills and submits local HTML form", task_browser_form_submit),

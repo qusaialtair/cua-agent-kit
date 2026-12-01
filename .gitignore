@@ -10,3 +10,4 @@ evals/results/tmp/
 # Timestamped local eval artifacts are ignored; curated baselines are committed.
 evals/results/[0-9]*.json
 evals/results/[0-9]*.md
+evals/.build/
