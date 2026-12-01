@@ -1,0 +1,116 @@
+{
+  "driver_version": "0.68.0",
+  "driver_path": "C:\\Users\\Work\\Documents\\antigravity\\cua-work\\dist\\cua-driver-0.68.0-cua-plus.exe",
+  "started_at": "2026-12-01T14:01:18.501535+00:00",
+  "finished_at": "2026-12-01T14:01:26.910694+00:00",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "mcp_server": {
+    "name": "cua-driver",
+    "version": "0.68.0"
+  },
+  "session": "cua-agent-kit-eval-3e486a71",
+  "tasks": [
+    {
+      "task_id": "wpf-canvas-multi-stroke-drag",
+      "title": "WPF InkCanvas refuses strict background and draws disconnected strokes through foreground fallback",
+      "status": "pass",
+      "duration_s": 8.321,
+      "error": "",
+      "details": {
+        "independent_check": "strict WPF background refused with zero pixel change; per-call foreground fallback drew both strokes without a connector",
+        "strict_refusal": {
+          "code": "background_unavailable",
+          "text": "background_unavailable; No background route for this action. Try an element action, invoke_menu, a shortcut or the browser tools first. Retry with delivery_mode:\"foreground\" only if the user allows the window to come forward. Otherwise report the step as blocked."
+        },
+        "strict_metrics": {
+          "changed_pixels": 0,
+          "changed_fraction": 0.0,
+          "dark_pixels": 0,
+          "shape": [
+            240,
+            135
+          ]
+        },
+        "first_metrics": {
+          "changed_pixels": 979,
+          "changed_fraction": 0.322039,
+          "dark_pixels": 655,
+          "shape": [
+            190,
+            16
+          ]
+        },
+        "second_metrics": {
+          "changed_pixels": 979,
+          "changed_fraction": 0.322039,
+          "dark_pixels": 655,
+          "shape": [
+            190,
+            16
+          ]
+        },
+        "connector_metrics": {
+          "changed_pixels": 0,
+          "changed_fraction": 0.0,
+          "dark_pixels": 0,
+          "shape": [
+            36,
+            28
+          ]
+        },
+        "elapsed_s": 0.746,
+        "wire": {
+          "request_bytes": 329,
+          "response_bytes": 1755,
+          "response_messages": 1,
+          "total_bytes": 2084
+        },
+        "visual_verification": {
+          "changed_bounds": {
+            "bottom": 264,
+            "left": 131,
+            "right": 326,
+            "top": 163
+          },
+          "changed_pixels": 1959,
+          "effect": "changed",
+          "height": 123,
+          "max_channel_delta": 238,
+          "region": {
+            "bottom": 275,
+            "left": 119,
+            "right": 337,
+            "top": 152
+          },
+          "shape_match": {
+            "coverage_permille": 1000,
+            "covered_samples": 322,
+            "expected_samples": 322,
+            "tolerance_px": 6,
+            "unexpected_changed_pixels": 0,
+            "unexpected_permille": 0
+          },
+          "threshold": 25,
+          "total_pixels": 26814,
+          "width": 218
+        },
+        "shape_match": {
+          "coverage_permille": 1000,
+          "covered_samples": 322,
+          "expected_samples": 322,
+          "tolerance_px": 6,
+          "unexpected_changed_pixels": 0,
+          "unexpected_permille": 0
+        },
+        "route_text": "Sent, effect not verified: Sent drag via SendInput on pid 31892 from screen (263,257) → (453,352) in 700ms / 32 steps (delivery_mode:foreground_fallback)."
+      }
+    }
+  ],
+  "summary": {
+    "pass": 1,
+    "fail": 0,
+    "unknown": 0,
+    "total": 1,
+    "duration_s": 8.409
+  }
+}

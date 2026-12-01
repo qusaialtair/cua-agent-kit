@@ -1,0 +1,29 @@
+{
+  "driver_version": "0.68.0",
+  "driver_path": "C:\\Users\\Work\\Documents\\antigravity\\cua-work\\dist\\cua-driver-0.68.0-cua-plus.exe",
+  "started_at": "2026-12-01T13:08:08.375002+00:00",
+  "finished_at": "2026-12-01T13:08:16.902103+00:00",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "mcp_server": {
+    "name": "cua-driver",
+    "version": "0.68.0"
+  },
+  "session": "cua-agent-kit-eval-e9dee612",
+  "tasks": [
+    {
+      "task_id": "visual-only-canvas-click",
+      "title": "Custom-painted visual canvas accepts strict-background pixel click",
+      "status": "fail",
+      "duration_s": 8.44,
+      "error": "strict-background visual canvas click: action_outcome_mismatch; The driver could not confirm its own result, so the action may have run. Read the window before repeating it.",
+      "details": {}
+    }
+  ],
+  "summary": {
+    "pass": 0,
+    "fail": 1,
+    "unknown": 0,
+    "total": 1,
+    "duration_s": 8.527
+  }
+}

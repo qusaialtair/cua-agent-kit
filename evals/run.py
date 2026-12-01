@@ -2166,6 +2166,27 @@ def task_browser_canvas_multi_stroke_drag(ctx: EvalContext) -> dict[str, Any]:
         require_ok(navigate, "browser_navigate canvas fixture")
         time.sleep(1.0)
 
+        # Chromium can defer the first accelerated-canvas composite indefinitely
+        # for a freshly navigated background window. A one-pixel deterministic
+        # frame change is arrangement-only, but it invalidates that first frame;
+        # without it the canvas backing store can already contain the marker while
+        # both the native capture and the visible compositor output remain blank.
+        initial_bounds = native.get("bounds") or {}
+        frame_result = ctx.call(
+            "set_window_frame",
+            {
+                "pid": prepared_pid,
+                "window_id": window_id,
+                "x": 40.0,
+                "y": 40.0,
+                "width": float(initial_bounds.get("width") or 900) + 1.0,
+                "height": float(initial_bounds.get("height") or 640) + 1.0,
+            },
+            timeout=10,
+        )
+        require_ok(frame_result, "invalidate first Chromium canvas composite")
+        time.sleep(0.5)
+
         # Scene arrangement is separate from input delivery: make the browser the
         # top normal window once, then put Calculator in front as the foreground
         # control. Without this, browser launch focus-restoration timing can leave
@@ -2548,6 +2569,18 @@ def task_wpf_canvas_multi_stroke_drag(ctx: EvalContext) -> dict[str, Any]:
 
         time.sleep(0.8)
         capture(before)
+
+        def capture_has_origin_marker(path: Path) -> bool:
+            width, height, bpp, pixels = decode_png(path)
+            return any(
+                pixels[index] > 200 and pixels[index + 1] < 100 and pixels[index + 2] > 200
+                for index in range(0, width * height * bpp, bpp)
+            )
+
+        marker_deadline = time.monotonic() + 8.0
+        while not capture_has_origin_marker(before) and time.monotonic() < marker_deadline:
+            time.sleep(0.35)
+            capture(before)
         width, height, bpp, pixels = decode_png(before)
         magenta: list[tuple[int, int]] = []
         for yy in range(height):
@@ -3180,6 +3213,14 @@ def run_visual_canvas_click_matrix(
         foreground_before = active_foreground_pid()
         if foreground_before == 0 or foreground_before == win.pid:
             raise TaskFailure(f"visual-canvas eval could not place a non-fixture foreground owner: {foreground_before}")
+
+        def cursor_position() -> tuple[int, int]:
+            point = wintypes.POINT()
+            if not user32.GetCursorPos(ctypes.byref(point)):
+                raise TaskFailure("could not read the physical cursor position for visual-canvas input evidence")
+            return int(point.x), int(point.y)
+
+        cursor_before = cursor_position()
         ctx.client.reset_wire_stats()
         started = time.monotonic()
         click_args: dict[str, Any] = {"pid": win.pid, "window_id": win.window_id, "x": send_center[0], "y": send_center[1]}
@@ -3237,8 +3278,13 @@ def run_visual_canvas_click_matrix(
             raise TaskFailure(
                 f"strict-background visual-only click changed foreground ownership: {foreground_before} -> {foreground_after}"
             )
+        cursor_after = cursor_position()
+        if abs(cursor_after[0] - cursor_before[0]) > 2 or abs(cursor_after[1] - cursor_before[1]) > 2:
+            raise TaskFailure(
+                f"strict-background visual-only click did not restore the physical cursor: {cursor_before} -> {cursor_after}"
+            )
         return {
-            "independent_check": f"app-owned loopback oracle selected send exactly once through {input_tool} and the custom canvas repainted",
+            "independent_check": f"app-owned loopback oracle selected send exactly once through {input_tool}, the custom canvas repainted, and the physical cursor was restored",
             "initial_oracle": initial_oracle,
             "final_oracle": final_oracle,
             "send_center": [round(send_center[0], 2), round(send_center[1], 2)],
@@ -3248,6 +3294,7 @@ def run_visual_canvas_click_matrix(
             "wire": wire,
             "route_text": text.splitlines()[0] if text else "",
             "foreground_preservation": {"before": foreground_before, "after": foreground_after, "fixture_pid": win.pid},
+            "cursor_preservation": {"before": cursor_before, "after": cursor_after},
             "visual_verification": structured(result).get("visual_verification") if visual_verify else None,
         }
     finally:

@@ -1,0 +1,213 @@
+{
+  "driver_version": "0.68.0",
+  "driver_path": "C:\\Users\\Work\\Documents\\antigravity\\cua-work\\dist\\cua-driver-0.68.0-cua-plus.exe",
+  "started_at": "2026-12-01T13:27:40.824476+00:00",
+  "finished_at": "2026-12-01T13:28:47.985818+00:00",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "mcp_server": {
+    "name": "cua-driver",
+    "version": "0.68.0"
+  },
+  "session": "cua-agent-kit-eval-4690cee6",
+  "tasks": [
+    {
+      "task_id": "browser-canvas-multi-stroke-drag",
+      "title": "Isolated Chromium canvas draws disconnected strokes through strict background input",
+      "status": "fail",
+      "duration_s": 20.503,
+      "error": "browser canvas origin marker was not visible in the native capture; size=(1330, 949) copy=C:\\Users\\Work\\Documents\\antigravity\\cua-work\\cua-agent-kit\\evals\\results\\browser-canvas-before-debug.png",
+      "details": {}
+    },
+    {
+      "task_id": "electron-embedded-drag",
+      "title": "Electron embedded Chromium accepts strict-background drag to the drop target",
+      "status": "fail",
+      "duration_s": 12.446,
+      "error": "Electron drag did not reach the drop target: 'drag_status=idle'",
+      "details": {}
+    },
+    {
+      "task_id": "visual-only-canvas-click",
+      "title": "Custom-painted visual canvas accepts strict-background pixel click",
+      "status": "pass",
+      "duration_s": 10.802,
+      "error": "",
+      "details": {
+        "independent_check": "app-owned loopback oracle selected send exactly once through click and the custom canvas repainted",
+        "initial_oracle": {
+          "fixture": "visual-only-canvas/v1",
+          "pid": 27008,
+          "ready": true,
+          "selected": null,
+          "action_count": 0,
+          "event_count": 0,
+          "last_event_pos": null
+        },
+        "final_oracle": {
+          "fixture": "visual-only-canvas/v1",
+          "pid": 27008,
+          "ready": true,
+          "selected": "send",
+          "action_count": 1,
+          "event_count": 1,
+          "last_event_pos": [
+            393,
+            219
+          ]
+        },
+        "send_center": [
+          394.38,
+          263.43
+        ],
+        "send_pixels": 29213,
+        "repaint_metrics": {
+          "changed_pixels": 4932,
+          "changed_fraction": 0.22993,
+          "dark_pixels": 2404,
+          "shape": [
+            330,
+            65
+          ]
+        },
+        "elapsed_s": 0.076,
+        "wire": {
+          "request_bytes": 205,
+          "response_bytes": 981,
+          "response_messages": 1,
+          "total_bytes": 1186
+        },
+        "route_text": "Sent, effect not verified: Sent click via non-activating SendInput to Tk pid 27008 at (475,344) (background, cursor restored).",
+        "foreground_preservation": {
+          "before": 1972,
+          "after": 1972,
+          "fixture_pid": 27008
+        },
+        "visual_verification": null
+      }
+    },
+    {
+      "task_id": "qt-visual-canvas-click",
+      "title": "Qt custom-painted visual canvas accepts strict-background pixel click",
+      "status": "pass",
+      "duration_s": 11.028,
+      "error": "",
+      "details": {
+        "independent_check": "app-owned loopback oracle selected send exactly once through click and the custom canvas repainted",
+        "initial_oracle": {
+          "fixture": "qt-visual-canvas/v1",
+          "pid": 33748,
+          "ready": true,
+          "selected": null,
+          "action_count": 0,
+          "last_button": null,
+          "double_count": 0,
+          "right_count": 0
+        },
+        "final_oracle": {
+          "fixture": "qt-visual-canvas/v1",
+          "pid": 33748,
+          "ready": true,
+          "selected": "send",
+          "action_count": 1,
+          "last_button": "left",
+          "double_count": 0,
+          "right_count": 0
+        },
+        "send_center": [
+          592.0,
+          375.5
+        ],
+        "send_pixels": 79731,
+        "repaint_metrics": {
+          "changed_pixels": 2389,
+          "changed_fraction": 0.111375,
+          "dark_pixels": 3420,
+          "shape": [
+            330,
+            65
+          ]
+        },
+        "elapsed_s": 0.07,
+        "wire": {
+          "request_bytes": 204,
+          "response_bytes": 839,
+          "response_messages": 1,
+          "total_bytes": 1043
+        },
+        "route_text": "Sent, effect not verified: Posted click to pid 33748.",
+        "foreground_preservation": {
+          "before": 1972,
+          "after": 1972,
+          "fixture_pid": 33748
+        },
+        "visual_verification": null
+      }
+    },
+    {
+      "task_id": "sdl-game-canvas-click",
+      "title": "SDL accelerated game canvas accepts strict-background pixel click",
+      "status": "pass",
+      "duration_s": 12.273,
+      "error": "",
+      "details": {
+        "independent_check": "app-owned loopback oracle selected send exactly once through click and the custom canvas repainted",
+        "initial_oracle": {
+          "fixture": "sdl-game-canvas/v1",
+          "pid": 55952,
+          "ready": true,
+          "render_driver": "direct3d11",
+          "selected": null,
+          "action_count": 0,
+          "last_event_pos": null
+        },
+        "final_oracle": {
+          "fixture": "sdl-game-canvas/v1",
+          "pid": 55952,
+          "ready": true,
+          "render_driver": "direct3d11",
+          "selected": "send",
+          "action_count": 1,
+          "last_event_pos": [
+            393,
+            220
+          ]
+        },
+        "send_center": [
+          394.5,
+          264.5
+        ],
+        "send_pixels": 36312,
+        "repaint_metrics": {
+          "changed_pixels": 9360,
+          "changed_fraction": 0.436364,
+          "dark_pixels": 0,
+          "shape": [
+            330,
+            65
+          ]
+        },
+        "elapsed_s": 0.103,
+        "wire": {
+          "request_bytes": 181,
+          "response_bytes": 839,
+          "response_messages": 1,
+          "total_bytes": 1020
+        },
+        "route_text": "Sent, effect not verified: Posted click to pid 55952.",
+        "foreground_preservation": {
+          "before": 1972,
+          "after": 1972,
+          "fixture_pid": 55952
+        },
+        "visual_verification": null
+      }
+    }
+  ],
+  "summary": {
+    "pass": 3,
+    "fail": 2,
+    "unknown": 0,
+    "total": 5,
+    "duration_s": 67.161
+  }
+}
