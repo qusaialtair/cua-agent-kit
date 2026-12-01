@@ -2387,6 +2387,182 @@ def task_wpf_canvas_multi_stroke_drag(ctx: EvalContext) -> dict[str, Any]:
                 pass
 
 
+def ensure_winui3_harness_exe() -> Path:
+    cua_work = Path(__file__).resolve().parents[2]
+    exe = cua_work / "cua" / "libs" / "cua-driver" / "rust" / "test-apps" / "harness-winui3" / "CuaTestHarness.WinUI3.exe"
+    if exe.exists():
+        return exe
+    script = cua_work / "cua" / "libs" / "cua-driver" / "tests" / "fixtures" / "build" / "windows.ps1"
+    powershell = shutil.which("powershell") or shutil.which("powershell.exe")
+    if not script.exists() or powershell is None:
+        raise TaskUnknown("WinUI3 harness is not built and its build script/powershell is unavailable")
+    build = subprocess.run(
+        [powershell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script), "-Targets", "winui3"],
+        capture_output=True,
+        text=True,
+        timeout=240,
+    )
+    if build.returncode != 0 or not exe.exists():
+        raise TaskFailure(f"WinUI3 harness build failed: {(build.stdout + build.stderr)[-1200:]}")
+    return exe
+
+
+def launch_winui3_harness(ctx: EvalContext) -> tuple[subprocess.Popen[Any], OwnedWindow]:
+    exe = ensure_winui3_harness_exe()
+    proc = subprocess.Popen([str(exe)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def find() -> OwnedWindow | None:
+        if proc.poll() is not None:
+            return None
+        for item in list_windows(ctx, pid=proc.pid):
+            if "CuaTestHarness WinUI3" in str(item.get("title") or ""):
+                return OwnedWindow(
+                    kind="winui3-harness",
+                    pid=proc.pid,
+                    window_id=int(item["window_id"]),
+                    title=str(item.get("title") or ""),
+                )
+        return None
+
+    deadline = time.monotonic() + 10.0
+    win = None
+    while time.monotonic() < deadline and win is None:
+        win = find()
+        if win is None:
+            time.sleep(0.3)
+    if win is None:
+        if proc.poll() is None:
+            proc.terminate()
+        raise TaskFailure("WinUI3 harness launched but its exact window did not appear")
+    return proc, win
+
+
+def winui3_slider_value(ctx: EvalContext, win: OwnedWindow) -> float:
+    elements, _ = read_elements(ctx, win, query="slider_value", max_elements=120)
+    label = find_element(elements, role="Text", label_contains="slider_value=")
+    if label is None:
+        raise TaskFailure("WinUI3 slider value label was not present")
+    text = str(label.get("label") or "")
+    try:
+        return float(text.split("slider_value=", 1)[1].strip())
+    except Exception as exc:
+        raise TaskFailure(f"could not parse WinUI3 slider value label {text!r}: {exc}")
+
+
+def task_winui3_slider_drag(ctx: EvalContext) -> dict[str, Any]:
+    """Matrix WinUI3 composition input: strict background refuses; fallback drags the Slider thumb."""
+    proc: subprocess.Popen[Any] | None = None
+    before = ctx.temp_root / "winui3-slider-before.png"
+    strict_capture = ctx.temp_root / "winui3-slider-strict.png"
+    after = ctx.temp_root / "winui3-slider-after.png"
+    try:
+        proc, win = launch_winui3_harness(ctx)
+        time.sleep(0.8)
+        frame_result = ctx.call(
+            "set_window_frame",
+            {"pid": win.pid, "window_id": win.window_id, "x": 100, "y": 80, "width": 1200, "height": 850},
+            timeout=10,
+        )
+        require_ok(frame_result, "set deterministic WinUI3 harness frame")
+        time.sleep(0.8)
+        elements, _ = read_elements(
+            ctx,
+            win,
+            query="sld-value",
+            max_elements=120,
+            include_screenshot=True,
+            screenshot_out_file=before,
+        )
+        slider = find_element(elements, role="Slider", label_contains="sld-value")
+        if slider is None:
+            raise TaskFailure("WinUI3 Slider element sld-value was not found")
+        frame = slider.get("screenshot_frame") or {}
+        fx = float(frame.get("x") or 0)
+        fy = float(frame.get("y") or 0)
+        fw = float(frame.get("w") or 0)
+        fh = float(frame.get("h") or 0)
+        if fw < 80 or fh < 8:
+            raise TaskFailure(f"WinUI3 Slider screenshot frame is unusable: {frame!r}")
+        y = fy + fh / 2.0
+        x1 = fx + min(12.0, fw * 0.08)
+        x2 = fx + fw * 0.78
+        initial_value = winui3_slider_value(ctx, win)
+        if initial_value != 0:
+            raise TaskFailure(f"WinUI3 Slider did not start at zero: {initial_value}")
+        base_args = {"pid": win.pid, "window_id": win.window_id, "from_x": x1, "from_y": y, "to_x": x2, "to_y": y, "duration_ms": 550, "steps": 24}
+
+        strict = ctx.call("drag", base_args, timeout=15)
+        if tool_ok(strict):
+            raise TaskFailure("strict background WinUI3 slider drag was accepted instead of refused")
+        strict_sc = structured(strict)
+        if strict_sc.get("code") != "background_unavailable":
+            raise TaskFailure(f"strict WinUI3 background refusal had wrong code: {strict_sc!r}")
+        time.sleep(0.35)
+        strict_value = winui3_slider_value(ctx, win)
+        strict_elements, _ = read_elements(
+            ctx,
+            win,
+            query="sld-value",
+            max_elements=120,
+            include_screenshot=True,
+            screenshot_out_file=strict_capture,
+        )
+        pad = 8
+        box = (int(fx) - pad, int(fy) - pad, int(fx + fw) + pad, int(fy + fh) + pad)
+        strict_metrics = png_region_metrics(before, strict_capture, box)
+        if strict_value != initial_value:
+            raise TaskFailure(f"strict WinUI3 refusal changed the slider value: {strict_value}")
+
+        ctx.client.reset_wire_stats()
+        started = time.monotonic()
+        result = ctx.call("drag", {**base_args, "allow_foreground_fallback": True}, timeout=15)
+        elapsed_s = time.monotonic() - started
+        wire = ctx.client.wire_stats()
+        require_ok(result, "allow_foreground_fallback WinUI3 slider drag")
+        text = content_text(result)
+        if "foreground_fallback" not in text:
+            raise TaskFailure(f"WinUI3 drag did not report the foreground_fallback route: {text}")
+        time.sleep(0.5)
+        final_value = winui3_slider_value(ctx, win)
+        read_elements(
+            ctx,
+            win,
+            query="sld-value",
+            max_elements=120,
+            include_screenshot=True,
+            screenshot_out_file=after,
+        )
+        fallback_metrics = png_region_metrics(strict_capture, after, box)
+        if final_value < 25:
+            raise TaskFailure(f"WinUI3 Slider value did not advance after foreground fallback: {final_value}")
+        return {
+            "independent_check": "strict WinUI3 refusal left slider_value unchanged; foreground fallback advanced slider_value (pixel metrics are supplementary because foreground-owner occlusion can hide the thumb)",
+            "strict_refusal": {"code": strict_sc.get("code"), "text": tool_error_text(strict)[:300]},
+            "initial_value": initial_value,
+            "strict_value": strict_value,
+            "final_value": final_value,
+            "strict_metrics": strict_metrics,
+            "fallback_metrics": fallback_metrics,
+            "slider_frame": frame,
+            "drag": {"from": [x1, y], "to": [x2, y]},
+            "elapsed_s": round(elapsed_s, 3),
+            "wire": wire,
+            "route_text": text.splitlines()[0] if text else "",
+        }
+    finally:
+        if proc is not None and proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=4)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+        for path_file in (before, strict_capture, after):
+            try:
+                path_file.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+
 def task_settings_navigation_read(ctx: EvalContext) -> dict[str, Any]:
     win = launch_settings(ctx)
     try:
@@ -2644,6 +2820,11 @@ TASKS: list[tuple[str, str, TaskFunction]] = [
         "wpf-canvas-multi-stroke-drag",
         "WPF InkCanvas refuses strict background and draws disconnected strokes through foreground fallback",
         task_wpf_canvas_multi_stroke_drag,
+    ),
+    (
+        "winui3-slider-drag",
+        "WinUI3 Slider refuses strict background drag and advances through foreground fallback",
+        task_winui3_slider_drag,
     ),
     ("settings-navigation-read", "Settings navigation exposes System/Display text", task_settings_navigation_read),
     ("browser-form-submit", "Isolated browser fills and submits local HTML form", task_browser_form_submit),

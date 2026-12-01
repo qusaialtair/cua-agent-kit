@@ -1,0 +1,80 @@
+{
+  "driver_version": "0.68.0",
+  "driver_path": "C:\\Users\\Work\\Documents\\antigravity\\cua-work\\dist\\cua-driver-0.68.0-cua-plus.exe",
+  "started_at": "2026-12-01T00:49:37.434444+00:00",
+  "finished_at": "2026-12-01T00:49:42.816093+00:00",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "mcp_server": {
+    "name": "cua-driver",
+    "version": "0.68.0"
+  },
+  "session": "cua-agent-kit-eval-fb808839",
+  "tasks": [
+    {
+      "task_id": "winui3-slider-drag",
+      "title": "WinUI3 Slider refuses strict background drag and advances through foreground fallback",
+      "status": "pass",
+      "duration_s": 4.884,
+      "error": "",
+      "details": {
+        "independent_check": "strict WinUI3 refusal left value/pixels unchanged; foreground fallback advanced slider_value and pixels",
+        "strict_refusal": {
+          "code": "background_unavailable",
+          "text": "background_unavailable; No background route for this action. Try an element action, invoke_menu, a shortcut or the browser tools first. Retry with delivery_mode:\"foreground\" only if the user allows the window to come forward. Otherwise report the step as blocked."
+        },
+        "initial_value": 0.0,
+        "strict_value": 0.0,
+        "final_value": 79.0,
+        "strict_metrics": {
+          "changed_pixels": 0,
+          "changed_fraction": 0.0,
+          "dark_pixels": 12,
+          "shape": [
+            338,
+            48
+          ]
+        },
+        "fallback_metrics": {
+          "changed_pixels": 310,
+          "changed_fraction": 0.019107,
+          "dark_pixels": 12,
+          "shape": [
+            338,
+            48
+          ]
+        },
+        "slider_frame": {
+          "h": 32,
+          "w": 322,
+          "x": 14,
+          "y": 380
+        },
+        "drag": {
+          "from": [
+            26.0,
+            396.0
+          ],
+          "to": [
+            265.15999999999997,
+            396.0
+          ]
+        },
+        "elapsed_s": 0.569,
+        "wire": {
+          "request_bytes": 290,
+          "response_bytes": 861,
+          "response_messages": 1,
+          "total_bytes": 1151
+        },
+        "route_text": "Sent, effect not verified: Sent drag via SendInput on pid 58688 from screen (127,477) → (366,477) in 550ms / 24 steps (delivery_mode:foreground_fallback)."
+      }
+    }
+  ],
+  "summary": {
+    "pass": 1,
+    "fail": 0,
+    "unknown": 0,
+    "total": 1,
+    "duration_s": 5.382
+  }
+}
