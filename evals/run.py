@@ -2795,7 +2795,7 @@ def task_electron_embedded_drag(ctx: EvalContext) -> dict[str, Any]:
                 pass
 
 
-def run_visual_canvas_click_matrix(ctx: EvalContext, script: Path, title_prefix: str) -> dict[str, Any]:
+def run_visual_canvas_click_matrix(ctx: EvalContext, script: Path, title_prefix: str, latency_budget_s: float = 0.6) -> dict[str, Any]:
     """Shared strict-background pixel-click matrix for visual canvas fixtures."""
 
     class OracleHandler(http.server.BaseHTTPRequestHandler):
@@ -2920,6 +2920,8 @@ def run_visual_canvas_click_matrix(ctx: EvalContext, script: Path, title_prefix:
             timeout=15,
         )
         elapsed_s = time.monotonic() - started
+        if elapsed_s > latency_budget_s:
+            raise TaskFailure(f"strict-background visual canvas click latency regressed: {elapsed_s:.3f}s")
         wire = ctx.client.wire_stats()
         require_ok(result, "strict-background visual canvas click")
         text = content_text(result)
