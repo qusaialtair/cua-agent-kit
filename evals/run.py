@@ -2166,6 +2166,17 @@ def task_browser_hotkey_foreground_fallback(ctx: EvalContext) -> dict[str, Any]:
             timeout=10,
         )
         require_ok(frame_result, "position browser hotkey window")
+        front_browser = ctx.call("bring_to_front", {"pid": prepared_pid, "window_id": window_id}, timeout=15)
+        require_ok(front_browser, "arrange isolated browser at top before hotkey eval")
+        make_window_topmost(
+            OwnedWindow(
+                kind="browser-hotkey",
+                pid=prepared_pid,
+                window_id=window_id,
+                title=str(native.get("title") or "browser-hotkey"),
+            )
+        )
+        time.sleep(0.3)
 
         foreground_owner = launch_calculator(ctx)
         front = ctx.call(
@@ -2174,6 +2185,14 @@ def task_browser_hotkey_foreground_fallback(ctx: EvalContext) -> dict[str, Any]:
             timeout=15,
         )
         require_ok(front, "bring Calculator forward as hotkey foreground control")
+        user32 = ctypes.windll.user32
+        screen_w = int(user32.GetSystemMetrics(0))
+        screen_h = int(user32.GetSystemMetrics(1))
+        move_calculator_window(
+            ctx,
+            foreground_owner,
+            {"x": float(max(0, screen_w - 560)), "y": float(max(0, screen_h - 790)), "width": 520.0, "height": 760.0},
+        )
         time.sleep(0.4)
 
         def active_foreground_pid() -> int:
@@ -2361,6 +2380,17 @@ def task_browser_keyboard_px_contract(ctx: EvalContext) -> dict[str, Any]:
             timeout=10,
         )
         require_ok(frame_result, "position browser keyboard window")
+        front_browser = ctx.call("bring_to_front", {"pid": prepared_pid, "window_id": window_id}, timeout=15)
+        require_ok(front_browser, "arrange isolated browser at top before keyboard px eval")
+        make_window_topmost(
+            OwnedWindow(
+                kind="browser-keyboard-px",
+                pid=prepared_pid,
+                window_id=window_id,
+                title=str(native.get("title") or "browser-keyboard-px"),
+            )
+        )
+        time.sleep(0.3)
 
         foreground_owner = launch_calculator(ctx)
         front = ctx.call(
@@ -2369,6 +2399,14 @@ def task_browser_keyboard_px_contract(ctx: EvalContext) -> dict[str, Any]:
             timeout=15,
         )
         require_ok(front, "bring Calculator forward as keyboard foreground control")
+        user32 = ctypes.windll.user32
+        screen_w = int(user32.GetSystemMetrics(0))
+        screen_h = int(user32.GetSystemMetrics(1))
+        move_calculator_window(
+            ctx,
+            foreground_owner,
+            {"x": float(max(0, screen_w - 560)), "y": float(max(0, screen_h - 790)), "width": 520.0, "height": 760.0},
+        )
         time.sleep(0.4)
 
         def active_foreground_pid() -> int:

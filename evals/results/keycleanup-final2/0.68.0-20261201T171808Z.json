@@ -1,0 +1,193 @@
+{
+  "driver_version": "0.68.0",
+  "driver_path": "C:\\Users\\Work\\Documents\\antigravity\\cua-work\\dist\\cua-driver-0.68.0-cua-plus.exe",
+  "started_at": "2026-12-01T17:16:53.319814+00:00",
+  "finished_at": "2026-12-01T17:18:08.447723+00:00",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "mcp_server": {
+    "name": "cua-driver",
+    "version": "0.68.0"
+  },
+  "session": "cua-agent-kit-eval-5fbedc57",
+  "tasks": [
+    {
+      "task_id": "notepad-type-text-value",
+      "title": "Notepad new tab + type + verify UIA value",
+      "status": "pass",
+      "duration_s": 8.822,
+      "error": "",
+      "details": {
+        "effect": "confirmed",
+        "route": "accessibility",
+        "independent_check": "get_window_state Document value exact match",
+        "elapsed_s": 0.235,
+        "latency_budget_s": 0.3,
+        "visual_verification": {
+          "changed_bounds": {
+            "bottom": 1509,
+            "left": 25,
+            "right": 764,
+            "top": 30
+          },
+          "changed_pixels": 4062,
+          "effect": "changed",
+          "height": 1527,
+          "max_channel_delta": 249,
+          "threshold": 25,
+          "total_pixels": 4373328,
+          "width": 2864
+        }
+      }
+    },
+    {
+      "task_id": "notepad-hotkey-ctrl-n",
+      "title": "Notepad Ctrl+N hotkey creates a tab",
+      "status": "pass",
+      "duration_s": 10.352,
+      "error": "",
+      "details": {
+        "tab_count_before": 2,
+        "tab_count_after": 3,
+        "foreground_escalation": true,
+        "elapsed_s": 0.263,
+        "visual_verification": {
+          "changed_bounds": {
+            "bottom": 29,
+            "left": 2681,
+            "right": 2836,
+            "top": 14
+          },
+          "changed_pixels": 200,
+          "effect": "changed",
+          "height": 1527,
+          "max_channel_delta": 139,
+          "threshold": 25,
+          "total_pixels": 4373328,
+          "width": 2864
+        }
+      }
+    },
+    {
+      "task_id": "notepad-press-key-enter",
+      "title": "Notepad press_key Return inserts newline",
+      "status": "pass",
+      "duration_s": 9.048,
+      "error": "",
+      "details": {
+        "independent_check": "document value gained a line break after the marker",
+        "elapsed_s": 0.134,
+        "visual_verification": {
+          "changed_bounds": {
+            "bottom": 1509,
+            "left": 25,
+            "right": 178,
+            "top": 135
+          },
+          "changed_pixels": 100,
+          "effect": "changed",
+          "height": 1527,
+          "max_channel_delta": 243,
+          "threshold": 25,
+          "total_pixels": 4373328,
+          "width": 2864
+        }
+      }
+    },
+    {
+      "task_id": "browser-hotkey-foreground-fallback",
+      "title": "Isolated Chromium hotkey refuses strict background and succeeds through per-call foreground fallback",
+      "status": "pass",
+      "duration_s": 15.97,
+      "error": "",
+      "details": {
+        "independent_check": "strict refusal leaked zero Ctrl+Shift+H DOM events; one per-call fallback reached the browser keydown oracle exactly once and restored foreground",
+        "strict_refusal": {
+          "code": "background_unavailable",
+          "event_kind": "key_combo",
+          "effect": "refused"
+        },
+        "fallback_route_text": "Sent, effect not verified: Pressed ctrl+shift+h on pid 63924 via SendInput (allow_foreground_fallback). Focus was borrowed for 23 ms; the previous foreground window was restored.",
+        "fallback_delivery": {
+          "mode": "foreground"
+        },
+        "hit_count": 1,
+        "foreground_preservation": {
+          "before": 1972,
+          "after": 1972,
+          "browser_pid": 63924
+        },
+        "cursor_preservation": {
+          "before": [
+            1767,
+            703
+          ],
+          "after": [
+            1767,
+            703
+          ]
+        }
+      }
+    },
+    {
+      "task_id": "browser-keyboard-px-contract",
+      "title": "Isolated Chromium pixel keyboard actions refuse atomically in strict background and deliver through per-call fallback",
+      "status": "pass",
+      "duration_s": 30.846,
+      "error": "",
+      "details": {
+        "independent_check": "strict px keyboard refusals leaked zero DOM click/focus/input/key events; fallback typing reached the input value and fallback Enter reached the keydown oracle exactly once",
+        "strict_type_refusal": {
+          "code": "background_unavailable",
+          "effect": "refused"
+        },
+        "strict_press_refusal": {
+          "code": "background_unavailable",
+          "effect": "refused"
+        },
+        "type_fallback_delta": {
+          "c": 1,
+          "e": 0,
+          "f": 2,
+          "i": 3,
+          "v": 3
+        },
+        "press_fallback_delta": {
+          "c": 1,
+          "e": 1,
+          "f": 2,
+          "i": 0,
+          "v": 0
+        },
+        "final_counts": {
+          "c": 2,
+          "f": 4,
+          "i": 3,
+          "e": 1,
+          "v": 3
+        },
+        "foreground_preservation": {
+          "before": 1972,
+          "after": 1972,
+          "browser_pid": 58748
+        },
+        "cursor_preservation": {
+          "before": [
+            1767,
+            703
+          ],
+          "after": [
+            1767,
+            703
+          ]
+        }
+      }
+    }
+  ],
+  "summary": {
+    "pass": 5,
+    "fail": 0,
+    "unknown": 0,
+    "total": 5,
+    "duration_s": 75.128
+  }
+}
