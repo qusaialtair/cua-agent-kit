@@ -792,10 +792,13 @@ def task_notepad_scroll_long_document(ctx: EvalContext) -> dict[str, Any]:
         capture_window_png(ctx, win, before_png)
         result = ctx.call(
             "scroll",
-            {"pid": win.pid, "window_id": win.window_id, "direction": "down", "by": "page", "amount": 5},
+            {"pid": win.pid, "window_id": win.window_id, "direction": "down", "by": "page", "amount": 5, "visual_verify": True},
             timeout=15,
         )
         require_ok(result, "scroll Notepad document")
+        visual = structured(result).get("visual_verification")
+        if not isinstance(visual, dict) or visual.get("effect") != "changed" or int(visual.get("changed_pixels") or 0) <= 0:
+            raise TaskFailure(f"scroll omitted positive visual verification evidence: {visual!r}")
         time.sleep(0.8)
         capture_window_png(ctx, win, after_png)
         try:
@@ -804,7 +807,7 @@ def task_notepad_scroll_long_document(ctx: EvalContext) -> dict[str, Any]:
             raise TaskUnknown(f"could not decode screenshot evidence: {exc}") from exc
         if float(diff["mean_abs_delta"]) < 2.0 and float(diff["changed_fraction"]) < 0.02:
             raise TaskFailure(f"screenshot did not change after scroll: {diff}")
-        return {"independent_check": "window PNG changed after scroll", **diff}
+        return {"independent_check": "window PNG changed after scroll", "visual_verification": visual, **diff}
     finally:
         for path in (before_png, after_png):
             try:
