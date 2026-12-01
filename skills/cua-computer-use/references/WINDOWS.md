@@ -31,6 +31,10 @@ Do not assume a launched process id owns the visible window. Explorer is especia
 - Maximized UWP windows may have negative outer-frame coordinates or frames larger than the visible screenshot. Use `screenshot_frame` for pixel input.
 - Standard mode can produce fewer rows than full UIAccess mode. Do not silently treat fewer rows as application absence.
 
+## Screenshot encoding
+
+`format:"png"` remains the safe default for text/flat UI and exact pixel evidence. Measured MCP wire cost was near parity for a flat 1200x640 Notepad window, but JPEG q85 was about 11.5x smaller on a visibly rendered continuous-tone 1200x856 browser canvas. Use `format:"jpeg"` only when lossy continuous-tone compression is acceptable; use `screenshot_out_file` when embedded base64 transport is unnecessary.
+
 ## App-specific notes
 
 ### Windows 11 Notepad

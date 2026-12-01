@@ -1,0 +1,91 @@
+{
+  "driver_version": "0.68.0",
+  "driver_path": "C:\\Users\\Work\\Documents\\antigravity\\cua-work\\dist\\cua-driver-0.68.0-cua-plus.exe",
+  "started_at": "2026-12-01T11:25:05.192807+00:00",
+  "finished_at": "2026-12-01T11:25:15.345282+00:00",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "mcp_server": {
+    "name": "cua-driver",
+    "version": "0.68.0"
+  },
+  "session": "cua-agent-kit-eval-32b05dc9",
+  "tasks": [
+    {
+      "task_id": "notepad-screenshot-encoding-transport",
+      "title": "Notepad PNG/JPEG screenshot transport cost comparison",
+      "status": "pass",
+      "duration_s": 6.196,
+      "error": "",
+      "details": {
+        "independent_check": "both encodings returned image content with matching MIME and geometry; wire bytes measured exactly",
+        "png": {
+          "elapsed_s": 0.125,
+          "wire": {
+            "request_bytes": 273,
+            "response_bytes": 48626,
+            "response_messages": 1,
+            "total_bytes": 48899
+          },
+          "width": 1200,
+          "height": 640,
+          "mime_type": "image/png"
+        },
+        "jpeg": {
+          "elapsed_s": 0.119,
+          "wire": {
+            "request_bytes": 287,
+            "response_bytes": 46148,
+            "response_messages": 1,
+            "total_bytes": 46435
+          },
+          "width": 1200,
+          "height": 640,
+          "mime_type": "image/jpeg"
+        },
+        "jpeg_to_png_wire_ratio": 0.95
+      }
+    },
+    {
+      "task_id": "browser-screenshot-encoding-transport",
+      "title": "Continuous-tone browser PNG/JPEG screenshot transport cost comparison",
+      "status": "pass",
+      "duration_s": 3.869,
+      "error": "",
+      "details": {
+        "independent_check": "continuous-tone PNG/JPEG returned matching geometry and MIME; exact wire cost measured",
+        "png": {
+          "elapsed_s": 0.086,
+          "wire": {
+            "request_bytes": 273,
+            "response_bytes": 2464341,
+            "response_messages": 1,
+            "total_bytes": 2464614
+          },
+          "width": 1200,
+          "height": 856,
+          "mime_type": "image/png"
+        },
+        "jpeg": {
+          "elapsed_s": 0.076,
+          "wire": {
+            "request_bytes": 287,
+            "response_bytes": 214542,
+            "response_messages": 1,
+            "total_bytes": 214829
+          },
+          "width": 1200,
+          "height": 856,
+          "mime_type": "image/jpeg"
+        },
+        "jpeg_to_png_wire_ratio": 0.087
+      }
+    }
+  ],
+  "summary": {
+    "pass": 2,
+    "fail": 0,
+    "unknown": 0,
+    "total": 2,
+    "duration_s": 10.152
+  }
+}
