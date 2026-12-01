@@ -569,7 +569,7 @@ def notepad_open_window_and_tab(ctx: EvalContext) -> OwnedWindow:
     return win
 
 
-def notepad_write_text(ctx: EvalContext, win: OwnedWindow, text: str) -> dict[str, Any]:
+def notepad_write_text(ctx: EvalContext, win: OwnedWindow, text: str, visual_verify: bool = False) -> dict[str, Any]:
     document = notepad_document(ctx, win)
     result = ctx.call(
         "type_text",
@@ -578,6 +578,7 @@ def notepad_write_text(ctx: EvalContext, win: OwnedWindow, text: str) -> dict[st
             "window_id": win.window_id,
             "element_token": document["element_token"],
             "text": text,
+            **({"visual_verify": True} if visual_verify else {}),
         },
         timeout=20,
     )
@@ -690,15 +691,19 @@ def task_notepad_type_text_value(ctx: EvalContext) -> dict[str, Any]:
     win = notepad_open_window_and_tab(ctx)
     cleanup_ok = False
     try:
-        write_result = notepad_write_text(ctx, win, marker)
+        write_result = notepad_write_text(ctx, win, marker, visual_verify=True)
         time.sleep(0.7)
         value = notepad_document_value(ctx, win)
         if value != marker:
             raise TaskFailure("Notepad document value did not equal the typed marker")
+        visual = structured(write_result).get("visual_verification")
+        if not isinstance(visual, dict) or visual.get("effect") != "changed" or int(visual.get("changed_pixels") or 0) <= 0:
+            raise TaskFailure(f"type_text omitted positive visual verification evidence: {visual!r}")
         return {
             "effect": structured(write_result).get("effect"),
             "route": structured(write_result).get("route"),
             "independent_check": "get_window_state Document value exact match",
+            "visual_verification": visual,
         }
     finally:
         cleanup_ok = cleanup_notepad_window(ctx, win, [marker])
