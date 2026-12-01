@@ -2328,13 +2328,15 @@ def task_wpf_canvas_multi_stroke_drag(ctx: EvalContext) -> dict[str, Any]:
         started = time.monotonic()
         result = ctx.call(
             "drag",
-            {**base_args, "delivery_mode": "foreground", "visual_verify": True},
+            {**base_args, "allow_foreground_fallback": True, "visual_verify": True},
             timeout=15,
         )
         elapsed_s = time.monotonic() - started
         wire = ctx.client.wire_stats()
-        require_ok(result, "explicit foreground WPF canvas multi-stroke drag")
+        require_ok(result, "allow_foreground_fallback WPF canvas multi-stroke drag")
         text = content_text(result)
+        if "foreground_fallback" not in text:
+            raise TaskFailure(f"WPF drag did not report the foreground_fallback route: {text}")
         visual = structured(result).get("visual_verification") or {}
         shape = require_shape_match(visual, "WPF canvas drag")
         time.sleep(0.5)
@@ -2359,7 +2361,7 @@ def task_wpf_canvas_multi_stroke_drag(ctx: EvalContext) -> dict[str, Any]:
         if int(connector_metrics["changed_pixels"]) > 8:
             raise TaskFailure(f"WPF canvas disconnected strokes were incorrectly connected: {connector_metrics!r}")
         return {
-            "independent_check": "strict WPF background refused with zero pixel change; explicit foreground drew both strokes without a connector",
+            "independent_check": "strict WPF background refused with zero pixel change; per-call foreground fallback drew both strokes without a connector",
             "strict_refusal": {"code": strict_sc.get("code"), "text": tool_error_text(strict)[:300]},
             "strict_metrics": strict_metrics,
             "first_metrics": first_metrics,
@@ -2640,7 +2642,7 @@ TASKS: list[tuple[str, str, TaskFunction]] = [
     ),
     (
         "wpf-canvas-multi-stroke-drag",
-        "WPF InkCanvas refuses strict background and draws disconnected strokes in explicit foreground",
+        "WPF InkCanvas refuses strict background and draws disconnected strokes through foreground fallback",
         task_wpf_canvas_multi_stroke_drag,
     ),
     ("settings-navigation-read", "Settings navigation exposes System/Display text", task_settings_navigation_read),
