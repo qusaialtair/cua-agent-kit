@@ -691,7 +691,9 @@ def task_notepad_type_text_value(ctx: EvalContext) -> dict[str, Any]:
     win = notepad_open_window_and_tab(ctx)
     cleanup_ok = False
     try:
+        started = time.monotonic()
         write_result = notepad_write_text(ctx, win, marker, visual_verify=True)
+        elapsed_s = time.monotonic() - started
         time.sleep(0.7)
         value = notepad_document_value(ctx, win)
         if value != marker:
@@ -703,6 +705,7 @@ def task_notepad_type_text_value(ctx: EvalContext) -> dict[str, Any]:
             "effect": structured(write_result).get("effect"),
             "route": structured(write_result).get("route"),
             "independent_check": "get_window_state Document value exact match",
+            "elapsed_s": round(elapsed_s, 3),
             "visual_verification": visual,
         }
     finally:
@@ -718,6 +721,7 @@ def task_notepad_press_key_enter(ctx: EvalContext) -> dict[str, Any]:
         notepad_write_text(ctx, win, marker)
         time.sleep(0.5)
         document = notepad_document(ctx, win)
+        started = time.monotonic()
         result = ctx.call(
             "press_key",
             {
@@ -729,6 +733,7 @@ def task_notepad_press_key_enter(ctx: EvalContext) -> dict[str, Any]:
             },
             timeout=15,
         )
+        elapsed_s = time.monotonic() - started
         require_ok(result, "press_key Return")
         visual = structured(result).get("visual_verification")
         if not isinstance(visual, dict) or visual.get("effect") != "changed" or int(visual.get("changed_pixels") or 0) <= 0:
@@ -741,7 +746,7 @@ def task_notepad_press_key_enter(ctx: EvalContext) -> dict[str, Any]:
             or not any(ch in value[len(marker) :] for ch in "\r\n")
         ):
             raise TaskFailure("Return key did not append a newline to the document value")
-        return {"independent_check": "document value gained a line break after the marker", "visual_verification": visual}
+        return {"independent_check": "document value gained a line break after the marker", "elapsed_s": round(elapsed_s, 3), "visual_verification": visual}
     finally:
         cleanup_notepad_window(ctx, win, [marker])
 
@@ -751,6 +756,7 @@ def task_notepad_hotkey_ctrl_n(ctx: EvalContext) -> dict[str, Any]:
     win = notepad_open_window_and_tab(ctx)
     try:
         before = notepad_tab_count(ctx, win)
+        started = time.monotonic()
         result = ctx.call(
             "hotkey",
             {"pid": win.pid, "window_id": win.window_id, "keys": ["ctrl", "n"], "visual_verify": True},
@@ -769,6 +775,7 @@ def task_notepad_hotkey_ctrl_n(ctx: EvalContext) -> dict[str, Any]:
                 {"pid": win.pid, "window_id": win.window_id, "keys": ["ctrl", "n"], "allow_foreground_fallback": True, "visual_verify": True},
                 timeout=15,
             )
+        elapsed_s = time.monotonic() - started
         hotkey_error = tool_error_text(result) if not tool_ok(result) else ""
         visual = structured(result).get("visual_verification") if tool_ok(result) else None
         if tool_ok(result) and (not isinstance(visual, dict) or visual.get("effect") != "changed" or int(visual.get("changed_pixels") or 0) <= 0):
@@ -787,7 +794,7 @@ def task_notepad_hotkey_ctrl_n(ctx: EvalContext) -> dict[str, Any]:
             if hotkey_error:
                 raise TaskFailure(f"Ctrl+N did not create a tab; hotkey error: {hotkey_error}")
             raise TaskFailure("Ctrl+N completed but the Notepad tab count did not increase")
-        return {"tab_count_before": before, "tab_count_after": after, "foreground_escalation": escalated, "visual_verification": visual}
+        return {"tab_count_before": before, "tab_count_after": after, "foreground_escalation": escalated, "elapsed_s": round(elapsed_s, 3), "visual_verification": visual}
     finally:
         cleanup_notepad_window(ctx, win, [marker])
 
@@ -802,11 +809,13 @@ def task_notepad_scroll_long_document(ctx: EvalContext) -> dict[str, Any]:
         notepad_write_text(ctx, win, long_text)
         time.sleep(0.9)
         capture_window_png(ctx, win, before_png)
+        started = time.monotonic()
         result = ctx.call(
             "scroll",
             {"pid": win.pid, "window_id": win.window_id, "direction": "down", "by": "page", "amount": 5, "visual_verify": True},
             timeout=15,
         )
+        elapsed_s = time.monotonic() - started
         require_ok(result, "scroll Notepad document")
         visual = structured(result).get("visual_verification")
         if not isinstance(visual, dict) or visual.get("effect") != "changed" or int(visual.get("changed_pixels") or 0) <= 0:
@@ -819,7 +828,7 @@ def task_notepad_scroll_long_document(ctx: EvalContext) -> dict[str, Any]:
             raise TaskUnknown(f"could not decode screenshot evidence: {exc}") from exc
         if float(diff["mean_abs_delta"]) < 2.0 and float(diff["changed_fraction"]) < 0.02:
             raise TaskFailure(f"screenshot did not change after scroll: {diff}")
-        return {"independent_check": "window PNG changed after scroll", "visual_verification": visual, **diff}
+        return {"independent_check": "window PNG changed after scroll", "elapsed_s": round(elapsed_s, 3), "visual_verification": visual, **diff}
     finally:
         for path in (before_png, after_png):
             try:
