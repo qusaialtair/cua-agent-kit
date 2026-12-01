@@ -1,0 +1,2 @@
+8f3c0ce578c40b52f5b62a35faa9dd9d4605af952412afb5878dbe02a4a475c7 *cua/libs/cua-driver/rust/target/release/cua-driver.exe
+8f3c0ce578c40b52f5b62a35faa9dd9d4605af952412afb5878dbe02a4a475c7 *dist/cua-driver-0.68.0-cua-plus.exe

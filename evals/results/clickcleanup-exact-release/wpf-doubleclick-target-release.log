@@ -1,0 +1,10 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.61s
+     Running tests\harness_wpf_test.rs (target\debug\deps\harness_wpf_test-2ea5de4c6ebdd446.exe)
+
+running 1 test
+test harness_wpf_double_click ... double_click: Sent, effect not verified: Sent double-click via SendInput on [12] at screen (1000,713) (delivery_mode:foreground).
+✅ harness_wpf_double_click: last_action=double_click
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 29 filtered out; finished in 3.36s
+
