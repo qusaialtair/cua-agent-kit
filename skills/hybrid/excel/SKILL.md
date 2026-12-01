@@ -146,7 +146,7 @@ Explicit CU cannot-do/not-proven:
    - formulas, exact values, bulk writes, formatting, hidden/off-screen data: COM;
    - dialogs, protected-view/user-consent surfaces, visual checks, exact-window presentation: CU;
    - small visible cell edit only when GUI behavior itself matters: CU click+type, never `set_value` as proof;
-   - keyboard-first CU for visible navigation/editing when COM is unavailable or inappropriate: prefer verified Excel shortcuts (for example Ctrl+Arrow navigation, Ctrl+PgDn/PgUp sheet switching, F2 edit, Enter commit, F4 repeat, Ctrl+1 Format Cells, and version-correct Alt/KeyTip ribbon sequences) over scrolling and pixel hunting. Treat shortcut maps as version/localization-dependent and verify the effect through COM or fresh visible state.
+   - keyboard-first CU for visible navigation/editing when COM is unavailable or inappropriate: prefer verified Excel shortcuts or `get_window_state` `accelerator_key`/`access_key` metadata (for example Ctrl+Arrow navigation, Ctrl+PgDn/PgUp sheet switching, F2 edit, Enter commit, F4 repeat, Ctrl+1 Format Cells, and version-correct Alt/KeyTip ribbon sequences) over scrolling and pixel hunting. Treat shortcut maps as version/localization-dependent and verify the effect through COM or fresh visible state.
 3. **Read back in the mutation channel:** COM `Formula`/`Value2`/`Text` or fresh CU visible state.
 4. **Verify in the opposite channel:** CU presentation for COM mutations; COM committed state for CU mutations.
 5. **Reconcile before retrying:** wrong sheet/workbook, formatted display mismatch, hidden rows/columns, calculation mode, virtualized/off-screen cells, blocked dialogs, or uncommitted input.

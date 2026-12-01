@@ -1,0 +1,125 @@
+{
+  "driver_version": "0.68.0",
+  "driver_path": "C:\\Users\\Work\\Documents\\antigravity\\cua-work\\dist\\cua-driver-0.68.0-cua-plus.exe",
+  "started_at": "2026-12-01T17:32:51.918776+00:00",
+  "finished_at": "2026-12-01T17:33:45.537154+00:00",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "mcp_server": {
+    "name": "cua-driver",
+    "version": "0.68.0"
+  },
+  "session": "cua-agent-kit-eval-c0b4667d",
+  "tasks": [
+    {
+      "task_id": "notepad-type-text-value",
+      "title": "Notepad new tab + type + verify UIA value",
+      "status": "pass",
+      "duration_s": 8.836,
+      "error": "",
+      "details": {
+        "effect": "confirmed",
+        "route": "accessibility",
+        "independent_check": "get_window_state Document value exact match",
+        "elapsed_s": 0.224,
+        "latency_budget_s": 0.3,
+        "visual_verification": {
+          "changed_bounds": {
+            "bottom": 1006,
+            "left": 16,
+            "right": 509,
+            "top": 20
+          },
+          "changed_pixels": 1951,
+          "effect": "changed",
+          "height": 1017,
+          "max_channel_delta": 249,
+          "threshold": 25,
+          "total_pixels": 1940436,
+          "width": 1908
+        }
+      }
+    },
+    {
+      "task_id": "notepad-keyboard-command-inventory",
+      "title": "Notepad UIA inventory exposes access and accelerator keys",
+      "status": "pass",
+      "duration_s": 12.809,
+      "error": "",
+      "details": {
+        "independent_check": "Notepad UIA inventory exposes the File menu access key and, after semantic expansion, New tab accelerator/access metadata without sending keyboard input",
+        "file_access_key": "Alt, F",
+        "new_tab_accelerator_key": "Ctrl+N",
+        "new_tab_access_key": "Alt, N"
+      }
+    },
+    {
+      "task_id": "browser-keyboard-px-contract",
+      "title": "Isolated Chromium pixel keyboard actions refuse atomically in strict background and deliver through per-call fallback",
+      "status": "pass",
+      "duration_s": 31.86,
+      "error": "",
+      "details": {
+        "independent_check": "strict px keyboard refusals leaked zero DOM click/focus/input/key events; fallback typing reached the input value and fallback Enter reached the keydown oracle exactly once",
+        "strict_type_refusal": {
+          "code": "background_unavailable",
+          "effect": "refused"
+        },
+        "strict_press_refusal": {
+          "code": "background_unavailable",
+          "effect": "refused"
+        },
+        "type_fallback_delta": {
+          "c": 1,
+          "e": 0,
+          "f": 2,
+          "i": 3,
+          "v": 3
+        },
+        "press_fallback_delta": {
+          "c": 1,
+          "e": 1,
+          "f": 2,
+          "i": 0,
+          "v": 0
+        },
+        "final_counts": {
+          "c": 2,
+          "f": 4,
+          "i": 3,
+          "e": 1,
+          "v": 3
+        },
+        "foreground_preservation": {
+          "before": 1972,
+          "after": 1972,
+          "browser_pid": 65128
+        },
+        "cursor_preservation": {
+          "before": [
+            1280,
+            720
+          ],
+          "after": [
+            1280,
+            720
+          ]
+        }
+      }
+    },
+    {
+      "task_id": "settings-navigation-read",
+      "title": "Settings navigation exposes System/Display text",
+      "status": "unknown",
+      "duration_s": 0.021,
+      "error": "settings already has a window; refusing to drive a pre-existing window",
+      "details": {}
+    }
+  ],
+  "summary": {
+    "pass": 3,
+    "fail": 0,
+    "unknown": 1,
+    "total": 4,
+    "duration_s": 53.618
+  }
+}

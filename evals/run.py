@@ -2317,6 +2317,50 @@ def task_browser_hotkey_foreground_fallback(ctx: EvalContext) -> dict[str, Any]:
         thread.join(timeout=3)
 
 
+def task_notepad_keyboard_command_inventory(ctx: EvalContext) -> dict[str, Any]:
+    """Prove UIA keyboard-command metadata is exposed for agent inventory."""
+    win = launch_notepad_window(ctx)
+    try:
+        elements, _ = read_elements(ctx, win, query="File", max_elements=200)
+        file_menu = find_element(elements, role="MenuItem", label="File")
+        if file_menu is None:
+            raise TaskFailure(f"Notepad File menu was not visible in UIA inventory: {elements!r}")
+        file_access_key = str(file_menu.get("access_key") or "")
+        if not file_access_key:
+            raise TaskFailure(f"File menu did not expose access_key metadata: {file_menu!r}")
+        actions = [str(action) for action in file_menu.get("actions") or []]
+        if "expand" not in actions:
+            raise TaskFailure(f"File menu did not expose an expand action needed for inventory: {actions!r}")
+        click_element(ctx, win, file_menu, action="expand")
+
+        def new_tab_menu() -> dict[str, Any] | None:
+            try:
+                expanded, _ = read_elements(ctx, win, query="New tab", max_elements=300)
+                return find_element(expanded, role="MenuItem", label="New tab")
+            except Exception:
+                return None
+
+        if not wait_until(lambda: new_tab_menu() is not None, 4.0, 0.25):
+            raise TaskFailure("expanding File did not reveal the New tab menu item")
+        new_tab = new_tab_menu()
+        assert new_tab is not None
+        accelerator = str(new_tab.get("accelerator_key") or "")
+        access_key = str(new_tab.get("access_key") or "")
+        normalized = accelerator.replace(" ", "").lower()
+        if normalized != "ctrl+n":
+            raise TaskFailure(f"New tab exposed wrong accelerator_key metadata: {new_tab!r}")
+        if not access_key:
+            raise TaskFailure(f"New tab did not expose access_key metadata: {new_tab!r}")
+        return {
+            "independent_check": "Notepad UIA inventory exposes the File menu access key and, after semantic expansion, New tab accelerator/access metadata without sending keyboard input",
+            "file_access_key": file_access_key,
+            "new_tab_accelerator_key": accelerator,
+            "new_tab_access_key": access_key,
+        }
+    finally:
+        close_with_fallback(ctx, win, ["Close Notepad", "Close"])
+
+
 def task_browser_keyboard_px_contract(ctx: EvalContext) -> dict[str, Any]:
     """Measure strict-refusal atomicity and fallback delivery for px keyboard actions."""
     fixtures = Path(__file__).resolve().parent / "fixtures"
@@ -4508,6 +4552,11 @@ TASKS: list[tuple[str, str, TaskFunction]] = [
     ("clipboard-round-trip", "Clipboard write/read round-trip when clipboard is empty", task_clipboard_round_trip),
     ("notepad-hotkey-ctrl-n", "Notepad Ctrl+N hotkey creates a tab", task_notepad_hotkey_ctrl_n),
     ("notepad-press-key-enter", "Notepad press_key Return inserts newline", task_notepad_press_key_enter),
+    (
+        "notepad-keyboard-command-inventory",
+        "Notepad UIA inventory exposes access and accelerator keys",
+        task_notepad_keyboard_command_inventory,
+    ),
     ("notepad-scroll-long-document", "Scroll a long Notepad document", task_notepad_scroll_long_document),
     (
         "notepad-screenshot-encoding-transport",
