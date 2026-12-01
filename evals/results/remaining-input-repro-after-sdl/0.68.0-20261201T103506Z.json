@@ -1,0 +1,45 @@
+{
+  "driver_version": "0.68.0",
+  "driver_path": "C:\\Users\\Work\\Documents\\antigravity\\cua-work\\dist\\cua-driver-0.68.0-cua-plus.exe",
+  "started_at": "2026-12-01T10:34:30.814599+00:00",
+  "finished_at": "2026-12-01T10:35:06.914084+00:00",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "mcp_server": {
+    "name": "cua-driver",
+    "version": "0.68.0"
+  },
+  "session": "cua-agent-kit-eval-50ba8270",
+  "tasks": [
+    {
+      "task_id": "browser-canvas-multi-stroke-drag",
+      "title": "Isolated Chromium canvas draws disconnected strokes through strict background input",
+      "status": "fail",
+      "duration_s": 12.91,
+      "error": "browser canvas drag shape_match centerline coverage is too low: {'coverage_permille': 0, 'covered_samples': 0, 'expected_samples': 322, 'tolerance_px': 6, 'unexpected_changed_pixels': 0, 'unexpected_permille': 0}",
+      "details": {}
+    },
+    {
+      "task_id": "electron-embedded-drag",
+      "title": "Electron embedded Chromium accepts strict-background drag to the drop target",
+      "status": "fail",
+      "duration_s": 10.478,
+      "error": "Electron drag did not reach the drop target: 'drag_status=idle'",
+      "details": {}
+    },
+    {
+      "task_id": "visual-only-canvas-click",
+      "title": "Custom-painted visual canvas accepts strict-background pixel click",
+      "status": "fail",
+      "duration_s": 12.59,
+      "error": "visual canvas oracle did not select send: {'fixture': 'visual-only-canvas/v1', 'pid': 57260, 'ready': True, 'selected': None, 'action_count': 0}; click_args={'pid': 57260, 'window_id': 3084180, 'x': 389.3967108458816, 'y': 249.6966900284505}; send_pixels=28822",
+      "details": {}
+    }
+  ],
+  "summary": {
+    "pass": 0,
+    "fail": 3,
+    "unknown": 0,
+    "total": 3,
+    "duration_s": 36.099
+  }
+}

@@ -2109,7 +2109,13 @@ def task_browser_canvas_multi_stroke_drag(ctx: EvalContext) -> dict[str, Any]:
                 if pixels[index] > 200 and pixels[index + 1] < 100 and pixels[index + 2] > 200:
                     magenta.append((x, y))
         if not magenta:
-            raise TaskFailure("browser canvas origin marker was not visible in the native capture")
+            debug_copy = Path(__file__).resolve().parent / "results" / "browser-canvas-before-debug.png"
+            debug_copy.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(before, debug_copy)
+            raise TaskFailure(
+                "browser canvas origin marker was not visible in the native capture; "
+                f"size={(width, height)} copy={debug_copy}"
+            )
         # The fixture draws one small magenta square at CSS (8,8). Browser UI is
         # not magenta, so the top-leftmost cluster member is a stable canvas-origin
         # reference even when device-pixel scaling enlarges the square.
@@ -2233,7 +2239,13 @@ def task_browser_canvas_multi_stroke_drag(ctx: EvalContext) -> dict[str, Any]:
         if "synthetic-pen injection" not in text and "Posted drag" not in text:
             raise TaskFailure(f"browser canvas drag used an unexpected input route: {text}")
         visual = structured(result).get("visual_verification") or {}
-        shape = require_shape_match(visual, "browser canvas drag")
+        try:
+            shape = require_shape_match(visual, "browser canvas drag")
+        except TaskFailure as exc:
+            raise TaskFailure(
+                f"{exc}; visual={visual!r}; route_text={text!r}; pre_drag_scene="
+                + json.dumps(scene_before_drag, sort_keys=True)
+            ) from exc
         time.sleep(0.5)
         capture(after)
 

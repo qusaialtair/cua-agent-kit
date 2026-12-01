@@ -1,0 +1,29 @@
+{
+  "driver_version": "0.68.0",
+  "driver_path": "C:\\Users\\Work\\Documents\\antigravity\\cua-work\\dist\\cua-driver-0.68.0-cua-plus.exe",
+  "started_at": "2026-12-01T10:35:19.539977+00:00",
+  "finished_at": "2026-12-01T10:35:31.470289+00:00",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "mcp_server": {
+    "name": "cua-driver",
+    "version": "0.68.0"
+  },
+  "session": "cua-agent-kit-eval-d1221f49",
+  "tasks": [
+    {
+      "task_id": "browser-canvas-multi-stroke-drag",
+      "title": "Isolated Chromium canvas draws disconnected strokes through strict background input",
+      "status": "fail",
+      "duration_s": 11.842,
+      "error": "browser canvas origin marker was not visible in the native capture",
+      "details": {}
+    }
+  ],
+  "summary": {
+    "pass": 0,
+    "fail": 1,
+    "unknown": 0,
+    "total": 1,
+    "duration_s": 11.93
+  }
+}
