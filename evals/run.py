@@ -753,7 +753,7 @@ def task_notepad_hotkey_ctrl_n(ctx: EvalContext) -> dict[str, Any]:
         before = notepad_tab_count(ctx, win)
         result = ctx.call(
             "hotkey",
-            {"pid": win.pid, "window_id": win.window_id, "keys": ["ctrl", "n"]},
+            {"pid": win.pid, "window_id": win.window_id, "keys": ["ctrl", "n"], "visual_verify": True},
             timeout=15,
         )
         escalated = False
@@ -766,10 +766,13 @@ def task_notepad_hotkey_ctrl_n(ctx: EvalContext) -> dict[str, Any]:
             escalated = True
             result = ctx.call(
                 "hotkey",
-                {"pid": win.pid, "window_id": win.window_id, "keys": ["ctrl", "n"], "allow_foreground_fallback": True},
+                {"pid": win.pid, "window_id": win.window_id, "keys": ["ctrl", "n"], "allow_foreground_fallback": True, "visual_verify": True},
                 timeout=15,
             )
         hotkey_error = tool_error_text(result) if not tool_ok(result) else ""
+        visual = structured(result).get("visual_verification") if tool_ok(result) else None
+        if tool_ok(result) and (not isinstance(visual, dict) or visual.get("effect") != "changed" or int(visual.get("changed_pixels") or 0) <= 0):
+            raise TaskFailure(f"hotkey omitted positive visual verification evidence: {visual!r}")
         time.sleep(0.8)
         try:
             after = before
@@ -784,7 +787,7 @@ def task_notepad_hotkey_ctrl_n(ctx: EvalContext) -> dict[str, Any]:
             if hotkey_error:
                 raise TaskFailure(f"Ctrl+N did not create a tab; hotkey error: {hotkey_error}")
             raise TaskFailure("Ctrl+N completed but the Notepad tab count did not increase")
-        return {"tab_count_before": before, "tab_count_after": after, "foreground_escalation": escalated}
+        return {"tab_count_before": before, "tab_count_after": after, "foreground_escalation": escalated, "visual_verification": visual}
     finally:
         cleanup_notepad_window(ctx, win, [marker])
 
