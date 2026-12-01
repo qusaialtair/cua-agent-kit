@@ -2972,7 +2972,7 @@ def run_visual_canvas_click_matrix(
             if visual.get("effect") != "changed" or int(visual.get("changed_pixels") or 0) <= 0:
                 raise TaskFailure(f"visual canvas click visual verification did not detect the repaint: {visual!r}")
         if not wait_until(lambda: (oracle() or {}).get("selected") == "send", 4.0, 0.2):
-            raise TaskFailure(f"visual canvas oracle did not select send: {oracle()!r}")
+            raise TaskFailure(f"visual canvas oracle did not select send: {oracle()!r}; click_args={click_args!r}; send_pixels={send_pixels}")
         final_oracle = oracle() or {}
         if final_oracle.get("action_count") != 1 or final_oracle.get("pid") != win.pid:
             raise TaskFailure(f"visual canvas oracle state was incomplete: {final_oracle!r}")

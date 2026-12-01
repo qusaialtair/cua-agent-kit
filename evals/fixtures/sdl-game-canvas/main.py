@@ -31,10 +31,11 @@ def main():
     renderer = Renderer(window, accelerated=True, vsync=True)
     selected = None
     action_count = 0
+    last_event_pos = None
     ready_sent = False
 
     def oracle(ready=True):
-        return {"fixture": "sdl-game-canvas/v1", "pid": os.getpid(), "ready": ready, "render_driver": "direct3d11", "selected": selected, "action_count": action_count}
+        return {"fixture": "sdl-game-canvas/v1", "pid": os.getpid(), "ready": ready, "render_driver": "direct3d11", "selected": selected, "action_count": action_count, "last_event_pos": last_event_pos}
 
     running = True
     while running:
@@ -42,6 +43,7 @@ def main():
             if event.type == pygame.QUIT:
                 running = False
             elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                last_event_pos = list(event.pos)
                 for name, (rect, _color) in CARDS.items():
                     if rect.collidepoint(event.pos):
                         selected = name
