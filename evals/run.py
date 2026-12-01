@@ -2997,6 +2997,14 @@ def task_qt_visual_canvas_click(ctx: EvalContext) -> dict[str, Any]:
     return run_visual_canvas_click_matrix(ctx, script, "Cua Qt Visual Canvas Fixture")
 
 
+def task_sdl_game_canvas_click(ctx: EvalContext) -> dict[str, Any]:
+    """Matrix SDL accelerated-game-canvas input with an app-owned loopback oracle."""
+    if importlib.util.find_spec("pygame") is None:
+        raise TaskUnknown("pygame is not installed for the eval Python; skipping optional SDL matrix row")
+    script = Path(__file__).resolve().parent / "fixtures" / "sdl-game-canvas" / "main.py"
+    return run_visual_canvas_click_matrix(ctx, script, "Cua SDL Game Canvas Fixture")
+
+
 def task_settings_navigation_read(ctx: EvalContext) -> dict[str, Any]:
     win = launch_settings(ctx)
     try:
@@ -3274,6 +3282,11 @@ TASKS: list[tuple[str, str, TaskFunction]] = [
         "qt-visual-canvas-click",
         "Qt custom-painted visual canvas accepts strict-background pixel click",
         task_qt_visual_canvas_click,
+    ),
+    (
+        "sdl-game-canvas-click",
+        "SDL accelerated game canvas accepts strict-background pixel click",
+        task_sdl_game_canvas_click,
     ),
     ("settings-navigation-read", "Settings navigation exposes System/Display text", task_settings_navigation_read),
     ("browser-form-submit", "Isolated browser fills and submits local HTML form", task_browser_form_submit),
