@@ -1,0 +1,29 @@
+{
+  "driver_version": "0.68.0",
+  "driver_path": "C:\\Users\\Work\\Documents\\antigravity\\cua-work\\cua\\libs\\cua-driver\\rust\\target\\debug\\cua-driver.exe",
+  "started_at": "2026-12-01T21:09:44.825640+00:00",
+  "finished_at": "2026-12-01T21:09:53.607207+00:00",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "mcp_server": {
+    "name": "cua-driver",
+    "version": "0.68.0"
+  },
+  "session": "cua-agent-kit-eval-fd67e69e",
+  "tasks": [
+    {
+      "task_id": "qt-visual-canvas-double-click",
+      "title": "Qt visual canvas accepts strict-background double-click",
+      "status": "fail",
+      "duration_s": 8.609,
+      "error": "visual canvas oracle state was incomplete: {'fixture': 'qt-visual-canvas/v1', 'pid': 55288, 'ready': True, 'selected': 'send', 'action_count': 2, 'last_button': 'left', 'double_count': 0, 'right_count': 0}",
+      "details": {}
+    }
+  ],
+  "summary": {
+    "pass": 0,
+    "fail": 1,
+    "unknown": 0,
+    "total": 1,
+    "duration_s": 8.782
+  }
+}
