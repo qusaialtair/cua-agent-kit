@@ -1,0 +1,68 @@
+{
+  "driver_version": "0.68.0",
+  "driver_path": "C:\\Users\\Work\\Documents\\antigravity\\cua-work\\dist\\cua-driver-0.68.0-cua-plus.exe",
+  "started_at": "2026-12-01T17:56:41.139912+00:00",
+  "finished_at": "2026-12-01T17:56:58.518816+00:00",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "mcp_server": {
+    "name": "cua-driver",
+    "version": "0.68.0"
+  },
+  "session": "cua-agent-kit-eval-4fe29b7d",
+  "tasks": [
+    {
+      "task_id": "notepad-keyboard-command-inventory",
+      "title": "Notepad UIA inventory exposes access and accelerator keys",
+      "status": "pass",
+      "duration_s": 13.527,
+      "error": "",
+      "details": {
+        "independent_check": "Notepad UIA inventory exposes the File menu access key and, after semantic expansion, New tab accelerator/access metadata without sending keyboard input",
+        "file_access_key": "Alt, F",
+        "new_tab_accelerator_key": "Ctrl+N",
+        "new_tab_access_key": "Alt, N"
+      }
+    },
+    {
+      "task_id": "libreoffice-keyboard-command-inventory",
+      "title": "LibreOffice MSAA inventory exposes menu access and accelerator keys",
+      "status": "pass",
+      "duration_s": 3.759,
+      "error": "",
+      "details": {
+        "independent_check": "the initial LibreOffice MSAA snapshot inventories nested File-menu accelerators and access keys without expanding menus or sending keyboard input",
+        "element_count": 1309,
+        "accelerator_count": 88,
+        "access_key_count": 576,
+        "examples": {
+          "file": {
+            "access_key": "F"
+          },
+          "open": {
+            "accelerator_key": "Ctrl+O",
+            "access_key": "O"
+          },
+          "save": {
+            "accelerator_key": "Ctrl+S",
+            "access_key": "S"
+          },
+          "save_as": {
+            "accelerator_key": "Ctrl+Shift+S",
+            "access_key": "A"
+          },
+          "print": {
+            "accelerator_key": "Ctrl+P",
+            "access_key": "P"
+          }
+        }
+      }
+    }
+  ],
+  "summary": {
+    "pass": 2,
+    "fail": 0,
+    "unknown": 0,
+    "total": 2,
+    "duration_s": 17.379
+  }
+}

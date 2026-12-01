@@ -11,6 +11,7 @@ fallback-eval rows on harness-owned windows whose target has no background route
 from __future__ import annotations
 
 import argparse
+import csv
 import ctypes
 from ctypes import wintypes
 import functools
@@ -2317,6 +2318,179 @@ def task_browser_hotkey_foreground_fallback(ctx: EvalContext) -> dict[str, Any]:
         thread.join(timeout=3)
 
 
+def running_soffice_bin_pids() -> set[int]:
+    """Return running soffice.bin process ids without inspecting user documents."""
+    completed = subprocess.run(
+        ["tasklist", "/FI", "IMAGENAME eq soffice.bin", "/FO", "CSV", "/NH"],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=8,
+    )
+    pids: set[int] = set()
+    for row in csv.reader(completed.stdout.splitlines()):
+        if len(row) >= 2 and row[0].lower() == "soffice.bin":
+            try:
+                pids.add(int(row[1]))
+            except ValueError:
+                pass
+    return pids
+
+
+def libreoffice_swriter_exe() -> Path:
+    for candidate in (
+        Path(r"C:\Program Files\LibreOffice\program\swriter.exe"),
+        Path(r"C:\Program Files (x86)\LibreOffice\program\swriter.exe"),
+    ):
+        if candidate.exists():
+            return candidate
+    raise TaskUnknown("LibreOffice Writer is not installed; skipping optional MSAA inventory row")
+
+
+def launch_libreoffice_writer(ctx: EvalContext) -> tuple[subprocess.Popen[Any], OwnedWindow]:
+    """Launch a blank disposable Writer document only when no LO instance pre-exists."""
+    exe = libreoffice_swriter_exe()
+    preexisting = running_soffice_bin_pids()
+    if preexisting:
+        raise TaskUnknown(
+            f"soffice.bin is already running (pids={sorted(preexisting)}); refusing to confuse or close a user LibreOffice session"
+        )
+    proc = subprocess.Popen(
+        [str(exe), "-norestore", "-nologo"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+
+    def find_writer() -> OwnedWindow | None:
+        try:
+            for item in list_windows(ctx):
+                title = str(item.get("title") or "")
+                app = str(item.get("app_name") or "")
+                if "soffice" not in app.lower() or "LibreOffice Writer" not in title:
+                    continue
+                win = OwnedWindow(
+                    kind="libreoffice-writer",
+                    pid=int(item["pid"]),
+                    window_id=int(item["window_id"]),
+                    title=title,
+                )
+                try:
+                    elements, _ = read_elements(ctx, win, query="File", max_elements=250, timeout_ms=5000)
+                    if elements:
+                        return win
+                except Exception:
+                    pass
+        except Exception:
+            pass
+        return None
+
+    deadline = time.monotonic() + 20.0
+    win = None
+    while time.monotonic() < deadline and win is None:
+        win = find_writer()
+        if win is None:
+            time.sleep(0.4)
+    if win is None:
+        if proc.poll() is None:
+            proc.terminate()
+        raise TaskFailure("LibreOffice Writer launched but no readable exact window appeared")
+    return proc, win
+
+
+def cleanup_libreoffice_writer(proc: subprocess.Popen[Any] | None, writer_pid: int | None) -> None:
+    """Close only the harness-created LO process tree; callers refuse pre-existing soffice."""
+    if proc is not None and proc.poll() is None:
+        proc.terminate()
+        try:
+            proc.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+    # swriter.exe delegates to soffice.bin. Kill the exact harness-owned pid
+    # rather than the image name so a user-started LibreOffice instance can never
+    # be swept up by cleanup racing at the end of the eval.
+    if writer_pid:
+        subprocess.run(["taskkill", "/F", "/PID", str(writer_pid)], check=False, capture_output=True, timeout=8)
+    time.sleep(0.4)
+
+
+def task_libreoffice_keyboard_command_inventory(ctx: EvalContext) -> dict[str, Any]:
+    """Prove MSAA exposes LibreOffice keyboard-command metadata without menu input."""
+    proc: subprocess.Popen[Any] | None = None
+    try:
+        proc, win = launch_libreoffice_writer(ctx)
+        elements, _ = read_elements(ctx, win, max_elements=3000, timeout_ms=20000)
+        file_menu = find_element(elements, role="MenuItem", label="File")
+        open_item = find_element(elements, role="MenuItem", label="Open...")
+        save_item = find_element(elements, role="MenuItem", label="Save")
+        save_as_item = find_element(elements, role="MenuItem", label="Save As...")
+        print_item = find_element(elements, role="MenuItem", label="Print...")
+        spreadsheet_item = find_element(elements, role="MenuItem", label="Spreadsheet")
+        missing = [
+            name
+            for name, item in (
+                ("File", file_menu),
+                ("Open...", open_item),
+                ("Save", save_item),
+                ("Save As...", save_as_item),
+                ("Print...", print_item),
+                ("Spreadsheet", spreadsheet_item),
+            )
+            if item is None
+        ]
+        if missing:
+            raise TaskFailure(f"initial LibreOffice MSAA inventory omitted menu commands {missing!r}")
+        assert file_menu is not None and open_item is not None and save_item is not None
+        assert save_as_item is not None and print_item is not None and spreadsheet_item is not None
+        checks = [
+            (file_menu, "", "F"),
+            (open_item, "Ctrl+O", "O"),
+            (save_item, "Ctrl+S", "S"),
+            (save_as_item, "Ctrl+Shift+S", "A"),
+            (print_item, "Ctrl+P", "P"),
+            (spreadsheet_item, "", "S"),
+        ]
+        mismatches = []
+        for item, expected_accelerator, expected_access in checks:
+            actual_accelerator = str(item.get("accelerator_key") or "")
+            actual_access = str(item.get("access_key") or "")
+            if actual_accelerator != expected_accelerator or actual_access != expected_access:
+                mismatches.append(
+                    {
+                        "label": item.get("label"),
+                        "expected_accelerator": expected_accelerator,
+                        "actual_accelerator": actual_accelerator,
+                        "expected_access_key": expected_access,
+                        "actual_access_key": actual_access,
+                    }
+                )
+        if mismatches:
+            raise TaskFailure(f"LibreOffice MSAA keyboard metadata mismatch: {mismatches!r}")
+        labels_with_tabs = [str(e.get("label") or "") for e in elements if "\t" in str(e.get("label") or "")]
+        if labels_with_tabs:
+            raise TaskFailure(f"menu accelerator suffixes leaked into labels: {labels_with_tabs[:8]!r}")
+        accelerator_count = sum(1 for e in elements if str(e.get("accelerator_key") or ""))
+        access_key_count = sum(1 for e in elements if str(e.get("access_key") or ""))
+        if accelerator_count < 20 or access_key_count < 40:
+            raise TaskFailure(
+                f"LibreOffice inventory was too sparse to be useful: accelerator_count={accelerator_count}, access_key_count={access_key_count}"
+            )
+        return {
+            "independent_check": "the initial LibreOffice MSAA snapshot inventories nested File-menu accelerators and access keys without expanding menus or sending keyboard input",
+            "element_count": len(elements),
+            "accelerator_count": accelerator_count,
+            "access_key_count": access_key_count,
+            "examples": {
+                "file": {"access_key": file_menu.get("access_key")},
+                "open": {"accelerator_key": open_item.get("accelerator_key"), "access_key": open_item.get("access_key")},
+                "save": {"accelerator_key": save_item.get("accelerator_key"), "access_key": save_item.get("access_key")},
+                "save_as": {"accelerator_key": save_as_item.get("accelerator_key"), "access_key": save_as_item.get("access_key")},
+                "print": {"accelerator_key": print_item.get("accelerator_key"), "access_key": print_item.get("access_key")},
+            },
+        }
+    finally:
+        cleanup_libreoffice_writer(proc, win.pid if "win" in locals() else None)
+
+
 def task_notepad_keyboard_command_inventory(ctx: EvalContext) -> dict[str, Any]:
     """Prove UIA keyboard-command metadata is exposed for agent inventory."""
     win = launch_notepad_window(ctx)
@@ -4556,6 +4730,11 @@ TASKS: list[tuple[str, str, TaskFunction]] = [
         "notepad-keyboard-command-inventory",
         "Notepad UIA inventory exposes access and accelerator keys",
         task_notepad_keyboard_command_inventory,
+    ),
+    (
+        "libreoffice-keyboard-command-inventory",
+        "LibreOffice MSAA inventory exposes menu access and accelerator keys",
+        task_libreoffice_keyboard_command_inventory,
     ),
     ("notepad-scroll-long-document", "Scroll a long Notepad document", task_notepad_scroll_long_document),
     (
