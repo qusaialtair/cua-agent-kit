@@ -1,0 +1,36 @@
+{
+  "driver": "C:\\Users\\Work\\Documents\\antigravity\\cua-work\\dist\\cua-driver-0.68.0-cua-plus.exe",
+  "surface": "tk-visual-only",
+  "click_ok": false,
+  "click_error": "background_occluded; No background route for this action. Try an element action, invoke_menu, a shortcut or the browser tools first. Retry with delivery_mode:\"foreground\" only if the user allows the window to come forward. Otherwise report the step as blocked.",
+  "structured": {
+    "cause": "background coordinate injection cannot reach this target at (691,430) \u2014 it is occluded by another window (occluder hwnd=0xe1044 pid=1972 class='ApplicationFrameWindow' title='Calculator'; raising it would break the no-foreground contract). Escalate to delivery_mode:\"foreground\".",
+    "code": "background_occluded",
+    "disposition": {
+      "delivery": "not_delivered",
+      "retry": "safe"
+    },
+    "effect": "refused",
+    "escalation": {
+      "reason": "background input could not be delivered by the coordinate actuator; retry this action with delivery_mode:\"foreground\".",
+      "recommended": "foreground"
+    },
+    "event_kind": "mouse_click",
+    "hint": "No background route for this action. Try an element action, invoke_menu, a shortcut or the browser tools first. Retry with delivery_mode:\"foreground\" only if the user allows the window to come forward. Otherwise report the step as blocked.",
+    "next_call": {
+      "arguments": {
+        "pid": 8032,
+        "session": "occluder-smoke-6fe490d0",
+        "window_id": 989872
+      },
+      "tool": "get_window_state"
+    },
+    "suggestion": "Retry this action with delivery_mode:\"foreground\".",
+    "target_class": "TkTopLevel"
+  },
+  "send_center": [
+    389.3967108458816,
+    249.6966900284505
+  ],
+  "status": "pass"
+}

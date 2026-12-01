@@ -272,6 +272,11 @@ Actionable downstream facts already extracted:
 Implemented consequence: driver commit `f7776ee` makes telemetry and update checks opt-in in this downstream-personal fork rather than merely disabled by integrators. Validation: release build passed, cua-driver binary unit suite passed 386/386, and installed hash `1a01db9e9703980bf0633c2dbb54e885181009d0d98a1eef645843e760f74b51` matches the exact release target binary. Remaining candidates: evaluate stable random pipe endpoint support for embedded downstreams and compare Hermes/OpenBot approval/capture-after ergonomics against the kit skill without weakening exact-window authorization.
 
 
+
+### Occlusion diagnostics (2026-12-01)
+
+Driver commit `9e40f9b` makes strict-background coordinate-injection refusals identify the hit-test winner instead of reporting only an anonymous occlusion. The structured `cause` now includes the occluder HWND, pid, class, and a bounded whitespace-normalized title for clicks and drags. Live controlled proof (`evals/results/occluder-diagnostic-smoke/tk-occluded-click.json`): a harness-owned Calculator covering a Tk visual-only Send control produced `code=background_occluded`, `effect=refused`, safe retry disposition, and cause `occluder hwnd=0xe1044 pid=1972 class='ApplicationFrameWindow' title='Calculator'`. Focused injection/delivery unit tests pass **17/17** (plus one intentionally ignored interactive virtual-desktop test). This is diagnostic-only: successful input routing and strict foreground semantics are unchanged.
+
 ### Adaptive WGC freshness-window deduplication (2026-12-01)
 
 Driver commit `9633404` removes a duplicated compositor-freshness wait inside adaptive visual verification. The first post-action capture still uses WGC's normal late-frame wait because no outer timing window has elapsed. Later captures may reuse queued/retained warm-session evidence only after measured time since the previous capture is at least WGC's 48 ms compositor-race window; the invariant is measured at runtime rather than inferred from the nominal 50 ms poll interval, so a budget-clipped final poll cannot accidentally weaken freshness. Normal screenshots and first adaptive captures keep the conservative behavior.
