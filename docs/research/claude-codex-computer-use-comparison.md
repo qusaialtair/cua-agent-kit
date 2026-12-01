@@ -282,3 +282,12 @@ Focused final evidence (`evals/results/visual-freshness-final/0.68.0-20261201T09
 
 The privacy-opt-in baseline before this change was also green (`evals/results/broad-privacy-optin-baseline/0.68.0-20261201T085229Z.json`): **29 pass / 0 fail / 2 unknown of 31** on driver commit `f7776ee`.
 
+
+### Automatic-update opt-in is now user-configurable (2026-12-01)
+
+Driver commit `9eac91c` closes the contract gap left by commit `f7776ee`: automatic update checks remain privacy-preserving off by default, but users can now opt in through the ordinary persistent config surface rather than hand-editing JSON or setting process environment. `set_config` / `get_config` expose `update_check_enabled` on Windows, Linux, and macOS; the CLI documents `cua-driver config set update_check_enabled true`; and `config reset` restores the opt-out default. Explicit `check-update` remains user-initiated and independent of the background-check preference.
+
+Validation: `cargo check` passed for `cua-driver-core`, `platform-windows`, `platform-linux`, `platform-macos`, and `cua-driver`; the cua-driver binary unit suite passed **386/386**; `protocol_tools_call_test` passed **3/3** with the new true/false persistence assertions; and an isolated-HOME release-binary MCP smoke proved `set_config(update_check_enabled=true)` wrote `.cua-driver/config.json`, `get_config` reported true, and resetting false round-tripped. The installed release binary hash is `843bf1b51ffd314cf48fb5be7ee64960c1aa200bf4127730b89e8f1d9e04c801`, matching the exact target binary.
+
+Known unrelated validation caveat: `protocol_schema_test::tools_list_schema_shape` still rejects the pre-existing top-level drag `anyOf` under its Bedrock-schema lint. That failure is independent of this config change and does not involve `set_config`.
+
