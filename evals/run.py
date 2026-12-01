@@ -725,10 +725,14 @@ def task_notepad_press_key_enter(ctx: EvalContext) -> dict[str, Any]:
                 "window_id": win.window_id,
                 "element_token": document["element_token"],
                 "key": "return",
+                "visual_verify": True,
             },
             timeout=15,
         )
         require_ok(result, "press_key Return")
+        visual = structured(result).get("visual_verification")
+        if not isinstance(visual, dict) or visual.get("effect") != "changed" or int(visual.get("changed_pixels") or 0) <= 0:
+            raise TaskFailure(f"press_key omitted positive visual verification evidence: {visual!r}")
         time.sleep(0.7)
         value = notepad_document_value(ctx, win)
         if (
@@ -737,7 +741,7 @@ def task_notepad_press_key_enter(ctx: EvalContext) -> dict[str, Any]:
             or not any(ch in value[len(marker) :] for ch in "\r\n")
         ):
             raise TaskFailure("Return key did not append a newline to the document value")
-        return {"independent_check": "document value gained a line break after the marker"}
+        return {"independent_check": "document value gained a line break after the marker", "visual_verification": visual}
     finally:
         cleanup_notepad_window(ctx, win, [marker])
 

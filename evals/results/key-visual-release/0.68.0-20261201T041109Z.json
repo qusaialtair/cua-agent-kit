@@ -1,0 +1,46 @@
+{
+  "driver_version": "0.68.0",
+  "driver_path": "C:\\Users\\Work\\Documents\\antigravity\\cua-work\\dist\\cua-driver-0.68.0-cua-plus.exe",
+  "started_at": "2026-12-01T04:10:57.279070+00:00",
+  "finished_at": "2026-12-01T04:11:09.028485+00:00",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "mcp_server": {
+    "name": "cua-driver",
+    "version": "0.68.0"
+  },
+  "session": "cua-agent-kit-eval-f9749b80",
+  "tasks": [
+    {
+      "task_id": "notepad-press-key-enter",
+      "title": "Notepad press_key Return inserts newline",
+      "status": "pass",
+      "duration_s": 11.257,
+      "error": "",
+      "details": {
+        "independent_check": "document value gained a line break after the marker",
+        "visual_verification": {
+          "changed_bounds": {
+            "bottom": 1006,
+            "left": 16,
+            "right": 118,
+            "top": 90
+          },
+          "changed_pixels": 54,
+          "effect": "changed",
+          "height": 1017,
+          "max_channel_delta": 243,
+          "threshold": 25,
+          "total_pixels": 1940436,
+          "width": 1908
+        }
+      }
+    }
+  ],
+  "summary": {
+    "pass": 1,
+    "fail": 0,
+    "unknown": 0,
+    "total": 1,
+    "duration_s": 11.749
+  }
+}
