@@ -1,0 +1,65 @@
+{
+  "driver_version": "0.68.0",
+  "driver_path": "C:\\Users\\Work\\Documents\\antigravity\\cua-work\\dist\\cua-driver-0.68.0-cua-plus.exe",
+  "started_at": "2026-12-01T01:13:07.686954+00:00",
+  "finished_at": "2026-12-01T01:13:20.723011+00:00",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "mcp_server": {
+    "name": "cua-driver",
+    "version": "0.68.0"
+  },
+  "session": "cua-agent-kit-eval-15ba924f",
+  "tasks": [
+    {
+      "task_id": "electron-embedded-drag",
+      "title": "Electron embedded Chromium accepts strict-background drag to the drop target",
+      "status": "pass",
+      "duration_s": 12.546,
+      "error": "",
+      "details": {
+        "independent_check": "fresh UIA drag_status mirror became drag_status=dropped while foreground ownership stayed unchanged",
+        "initial_status": "drag_status=idle",
+        "final_status": "drag_status=dropped",
+        "source": [
+          654.73,
+          252.23
+        ],
+        "target": [
+          772.55,
+          252.23
+        ],
+        "source_pixels": 4844,
+        "target_pixels": 4837,
+        "status_metrics": {
+          "changed_pixels": 615,
+          "changed_fraction": 0.075,
+          "dark_pixels": 489,
+          "shape": [
+            205,
+            40
+          ]
+        },
+        "elapsed_s": 0.445,
+        "wire": {
+          "request_bytes": 293,
+          "response_bytes": 901,
+          "response_messages": 1,
+          "total_bytes": 1194
+        },
+        "route_text": "Sent, effect not verified: Sent drag via synthetic-pen injection on pid 60320 from screen (695,293) → (813,293) (delivery_mode:background, PostMessage would have been dropped).",
+        "foreground_preservation": {
+          "before": 1972,
+          "after": 1972,
+          "electron_pid": 60320
+        }
+      }
+    }
+  ],
+  "summary": {
+    "pass": 1,
+    "fail": 0,
+    "unknown": 0,
+    "total": 1,
+    "duration_s": 13.036
+  }
+}

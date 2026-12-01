@@ -19,6 +19,7 @@ import json
 import os
 import platform
 import shutil
+import socket
 import socketserver
 import subprocess
 import sys
@@ -2563,6 +2564,236 @@ def task_winui3_slider_drag(ctx: EvalContext) -> dict[str, Any]:
                 pass
 
 
+def ensure_electron_harness_exe() -> Path:
+    cua_work = Path(__file__).resolve().parents[2]
+    exe = cua_work / "cua" / "libs" / "cua-driver" / "rust" / "test-apps" / "harness-electron" / "CuaTestHarness.Electron.exe"
+    if exe.exists():
+        return exe
+    script = cua_work / "cua" / "libs" / "cua-driver" / "tests" / "fixtures" / "build" / "windows.ps1"
+    powershell = shutil.which("powershell") or shutil.which("powershell.exe")
+    if not script.exists() or powershell is None:
+        raise TaskUnknown("Electron harness is not built and its build script/powershell is unavailable")
+    build = subprocess.run(
+        [powershell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script), "-Targets", "electron"],
+        capture_output=True,
+        text=True,
+        timeout=360,
+    )
+    if build.returncode != 0 or not exe.exists():
+        raise TaskFailure(f"Electron harness build failed: {(build.stdout + build.stderr)[-1200:]}")
+    return exe
+
+
+def allocate_loopback_port() -> int:
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
+    finally:
+        sock.close()
+
+
+def electron_window_candidates(ctx: EvalContext) -> list[dict[str, Any]]:
+    return [item for item in list_windows(ctx) if "CuaTestHarness Electron" in str(item.get("title") or "")]
+
+
+def launch_electron_harness(ctx: EvalContext) -> tuple[subprocess.Popen[Any], OwnedWindow]:
+    exe = ensure_electron_harness_exe()
+    if electron_window_candidates(ctx):
+        raise TaskUnknown("a pre-existing CuaTestHarness Electron window exists; refusing to confuse harness instances")
+    port = allocate_loopback_port()
+    profile = ctx.temp_root / "electron-profile"
+    profile.mkdir(parents=True, exist_ok=True)
+    env = os.environ.copy()
+    # This workstation exports ELECTRON_RUN_AS_NODE=1 for unrelated tooling. A
+    # packaged Electron binary honors it and exits as plain Node before creating
+    # a window, so the harness must explicitly strip it for its child process.
+    env.pop("ELECTRON_RUN_AS_NODE", None)
+    env["CUA_ELECTRON_CDP_PORT"] = str(port)
+    env["CUA_E2E_USER_DATA_DIR"] = str(profile)
+    env["CUA_E2E_FORCE_A11Y"] = "1"
+    before_ids = {int(item.get("window_id") or 0) for item in list_windows(ctx)}
+    proc = subprocess.Popen([str(exe)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
+
+    def find() -> dict[str, Any] | None:
+        for item in electron_window_candidates(ctx):
+            if int(item.get("window_id") or 0) not in before_ids:
+                return item
+        return None
+
+    deadline = time.monotonic() + 10.0
+    found = None
+    while time.monotonic() < deadline and found is None:
+        found = find()
+        if found is None:
+            time.sleep(0.3)
+    if found is None:
+        if proc.poll() is None:
+            proc.terminate()
+        raise TaskFailure("Electron harness launched but its exact window did not appear")
+    return proc, OwnedWindow(
+        kind="electron-harness",
+        pid=int(found.get("pid") or proc.pid),
+        window_id=int(found["window_id"]),
+        title=str(found.get("title") or ""),
+    )
+
+
+def electron_drag_status(ctx: EvalContext, win: OwnedWindow) -> str:
+    elements, _ = read_elements(ctx, win, query="drag_status", max_elements=140, include_screenshot=False)
+    label = find_element(elements, role="Text", label_contains="drag_status=")
+    if label is None:
+        raise TaskFailure("Electron drag_status mirror was not present")
+    return str(label.get("label") or "")
+
+
+def png_color_centroid(path: Path, rgb: tuple[int, int, int], tolerance: int = 8) -> tuple[tuple[float, float], int]:
+    width, height, bpp, pixels = decode_png(path)
+    points: list[tuple[int, int]] = []
+    tr, tg, tb = rgb
+    for y in range(height):
+        row = y * width
+        for x in range(width):
+            index = (row + x) * bpp
+            if (
+                abs(int(pixels[index]) - tr) <= tolerance
+                and abs(int(pixels[index + 1]) - tg) <= tolerance
+                and abs(int(pixels[index + 2]) - tb) <= tolerance
+            ):
+                points.append((x, y))
+    if not points:
+        raise TaskFailure(f"color centroid target {rgb!r} was not visible in {path}")
+    return (
+        sum(x for x, _y in points) / len(points),
+        sum(y for _x, y in points) / len(points),
+    ), len(points)
+
+
+def task_electron_embedded_drag(ctx: EvalContext) -> dict[str, Any]:
+    """Matrix Electron embedded-Chromium drag delivery with strict background input."""
+    proc: subprocess.Popen[Any] | None = None
+    foreground_owner: OwnedWindow | None = None
+    before = ctx.temp_root / "electron-drag-before.png"
+    after = ctx.temp_root / "electron-drag-after.png"
+    try:
+        proc, win = launch_electron_harness(ctx)
+        time.sleep(0.8)
+        frame_result = ctx.call(
+            "set_window_frame",
+            {"pid": win.pid, "window_id": win.window_id, "x": 40, "y": 40, "width": 900, "height": 650},
+            timeout=10,
+        )
+        require_ok(frame_result, "set deterministic Electron harness frame")
+        # Scene arrangement is distinct from delivery: make Electron the top
+        # normal window once, then put Calculator in front as the non-overlapping
+        # foreground control. Under the broad suite Windows foreground-lock can
+        # leave a newly launched Electron beneath a prior harness window; without
+        # this arrangement the driver's background_occluded refusal is correct.
+        front_electron = ctx.call(
+            "bring_to_front",
+            {"pid": win.pid, "window_id": win.window_id},
+            timeout=15,
+        )
+        require_ok(front_electron, "arrange Electron harness at top before eval")
+        time.sleep(0.8)
+        capture_window_png(ctx, win, before)
+        initial_status = electron_drag_status(ctx, win)
+        if initial_status != "drag_status=idle":
+            raise TaskFailure(f"Electron harness drag did not start idle: {initial_status!r}")
+        source, source_pixels = png_color_centroid(before, (0x12, 0x68, 0xD6))
+        target, target_pixels = png_color_centroid(before, (0x17, 0x8A, 0x38))
+
+        foreground_owner = launch_calculator(ctx)
+        front = ctx.call(
+            "bring_to_front",
+            {"pid": foreground_owner.pid, "window_id": foreground_owner.window_id},
+            timeout=15,
+        )
+        require_ok(front, "bring Calculator forward as Electron foreground control")
+        user32 = ctypes.windll.user32
+        screen_w = int(user32.GetSystemMetrics(0))
+        screen_h = int(user32.GetSystemMetrics(1))
+        move_calculator_window(
+            ctx,
+            foreground_owner,
+            {"x": float(max(0, screen_w - 560)), "y": float(max(0, screen_h - 790)), "width": 520.0, "height": 760.0},
+        )
+        time.sleep(0.5)
+
+        def active_foreground_pid() -> int:
+            apps_result = ctx.call("list_apps", {}, timeout=10)
+            require_ok(apps_result, "list_apps foreground probe")
+            for app in structured(apps_result).get("apps") or []:
+                if app.get("active") is True:
+                    return int(app.get("pid") or 0)
+            return 0
+
+        foreground_before = active_foreground_pid()
+        if foreground_before == 0 or foreground_before == win.pid:
+            raise TaskFailure(f"Electron eval could not place a non-Electron foreground owner: {foreground_before}")
+        ctx.client.reset_wire_stats()
+        started = time.monotonic()
+        result = ctx.call(
+            "drag",
+            {
+                "pid": win.pid,
+                "window_id": win.window_id,
+                "from_x": source[0],
+                "from_y": source[1],
+                "to_x": target[0],
+                "to_y": target[1],
+                "duration_ms": 450,
+                "steps": 20,
+            },
+            timeout=15,
+        )
+        elapsed_s = time.monotonic() - started
+        wire = ctx.client.wire_stats()
+        require_ok(result, "strict-background Electron embedded drag")
+        text = content_text(result)
+        if "delivery_mode:background" not in text or "foreground_fallback" in text:
+            raise TaskFailure(f"Electron drag did not stay on the strict background route: {text}")
+        time.sleep(0.5)
+        final_status = electron_drag_status(ctx, win)
+        capture_window_png(ctx, win, after)
+        if final_status != "drag_status=dropped":
+            raise TaskFailure(f"Electron drag did not reach the drop target: {final_status!r}")
+        status_metrics = png_region_metrics(before, after, (555, 270, 760, 310))
+        foreground_after = active_foreground_pid()
+        if foreground_after != foreground_before:
+            raise TaskFailure(
+                f"strict-background Electron drag changed foreground ownership: {foreground_before} -> {foreground_after}"
+            )
+        return {
+            "independent_check": "fresh UIA drag_status mirror became drag_status=dropped while foreground ownership stayed unchanged",
+            "initial_status": initial_status,
+            "final_status": final_status,
+            "source": [round(source[0], 2), round(source[1], 2)],
+            "target": [round(target[0], 2), round(target[1], 2)],
+            "source_pixels": source_pixels,
+            "target_pixels": target_pixels,
+            "status_metrics": status_metrics,
+            "elapsed_s": round(elapsed_s, 3),
+            "wire": wire,
+            "route_text": text.splitlines()[0] if text else "",
+            "foreground_preservation": {"before": foreground_before, "after": foreground_after, "electron_pid": win.pid},
+        }
+    finally:
+        if foreground_owner is not None:
+            close_calculator(ctx, foreground_owner)
+        if proc is not None and proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=4)
+            except subprocess.TimeoutExpired:
+                subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True)
+        for path_file in (before, after):
+            try:
+                path_file.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+
 def task_settings_navigation_read(ctx: EvalContext) -> dict[str, Any]:
     win = launch_settings(ctx)
     try:
@@ -2825,6 +3056,11 @@ TASKS: list[tuple[str, str, TaskFunction]] = [
         "winui3-slider-drag",
         "WinUI3 Slider refuses strict background drag and advances through foreground fallback",
         task_winui3_slider_drag,
+    ),
+    (
+        "electron-embedded-drag",
+        "Electron embedded Chromium accepts strict-background drag to the drop target",
+        task_electron_embedded_drag,
     ),
     ("settings-navigation-read", "Settings navigation exposes System/Display text", task_settings_navigation_read),
     ("browser-form-submit", "Isolated browser fills and submits local HTML form", task_browser_form_submit),
