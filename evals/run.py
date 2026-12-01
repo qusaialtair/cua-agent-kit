@@ -2795,8 +2795,8 @@ def task_electron_embedded_drag(ctx: EvalContext) -> dict[str, Any]:
                 pass
 
 
-def task_visual_only_canvas_click(ctx: EvalContext) -> dict[str, Any]:
-    """Matrix custom-painted visual canvas input with an app-owned loopback oracle."""
+def run_visual_canvas_click_matrix(ctx: EvalContext, script: Path, title_prefix: str) -> dict[str, Any]:
+    """Shared strict-background pixel-click matrix for visual canvas fixtures."""
 
     class OracleHandler(http.server.BaseHTTPRequestHandler):
         def do_POST(self) -> None:
@@ -2811,15 +2811,13 @@ def task_visual_only_canvas_click(ctx: EvalContext) -> dict[str, Any]:
         def log_message(self, *_args: Any) -> None:
             return
 
-    cua_work = Path(__file__).resolve().parents[2]
-    script = cua_work / "cua" / "libs" / "cua-driver" / "tests" / "fixtures" / "apps" / "cross-platform" / "visual-only-canvas" / "main.py"
     if not script.exists():
-        raise TaskUnknown(f"visual-only canvas fixture is missing: {script}")
+        raise TaskUnknown(f"visual canvas fixture is missing: {script}")
     server = ReusableThreadingServer(("127.0.0.1", 0), OracleHandler)
     server.latest_oracle = None
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
-    title = f"Cua Visual-Only Canvas Fixture {uuid.uuid4().hex[:8]}"
+    title = f"{title_prefix} {uuid.uuid4().hex[:8]}"
     journal_url = f"http://127.0.0.1:{server.server_address[1]}/"
     proc: subprocess.Popen[Any] | None = None
     foreground_owner: OwnedWindow | None = None
@@ -2845,7 +2843,7 @@ def task_visual_only_canvas_click(ctx: EvalContext) -> dict[str, Any]:
             if native is None:
                 time.sleep(0.25)
         if native is None:
-            raise TaskFailure("visual-only canvas fixture window did not appear")
+            raise TaskFailure("visual canvas fixture window did not appear")
         win = OwnedWindow(
             kind="visual-only-canvas",
             pid=int(native.get("pid") or proc.pid),
@@ -2865,23 +2863,23 @@ def task_visual_only_canvas_click(ctx: EvalContext) -> dict[str, Any]:
             },
             timeout=10,
         )
-        require_ok(frame_result, "position visual-only canvas fixture")
+        require_ok(frame_result, "position visual canvas fixture")
         front_fixture = ctx.call(
             "bring_to_front",
             {"pid": win.pid, "window_id": win.window_id},
             timeout=15,
         )
-        require_ok(front_fixture, "arrange visual-only canvas at top before eval")
+        require_ok(front_fixture, "arrange visual canvas at top before eval")
 
         def oracle() -> dict[str, Any] | None:
             latest = getattr(server, "latest_oracle", None)
             return dict(latest) if isinstance(latest, dict) else None
 
         if not wait_until(lambda: (oracle() or {}).get("ready") is True, 6.0, 0.2):
-            raise TaskFailure("visual-only canvas oracle did not publish ready state")
+            raise TaskFailure("visual canvas oracle did not publish ready state")
         initial_oracle = oracle() or {}
         if initial_oracle.get("selected") is not None or initial_oracle.get("action_count") != 0:
-            raise TaskFailure(f"visual-only canvas oracle did not start clean: {initial_oracle!r}")
+            raise TaskFailure(f"visual canvas oracle did not start clean: {initial_oracle!r}")
         time.sleep(0.5)
         capture_window_png(ctx, win, before)
         send_center, send_pixels = png_color_centroid(before, (0x1E, 0x8B, 0x99))
@@ -2923,15 +2921,15 @@ def task_visual_only_canvas_click(ctx: EvalContext) -> dict[str, Any]:
         )
         elapsed_s = time.monotonic() - started
         wire = ctx.client.wire_stats()
-        require_ok(result, "strict-background visual-only canvas click")
+        require_ok(result, "strict-background visual canvas click")
         text = content_text(result)
         if "foreground" in text and "no foreground swap" not in text:
-            raise TaskFailure(f"visual-only canvas click did not stay on the background route: {text}")
+            raise TaskFailure(f"visual canvas click did not stay on the background route: {text}")
         if not wait_until(lambda: (oracle() or {}).get("selected") == "send", 4.0, 0.2):
-            raise TaskFailure(f"visual-only canvas oracle did not select send: {oracle()!r}")
+            raise TaskFailure(f"visual canvas oracle did not select send: {oracle()!r}")
         final_oracle = oracle() or {}
         if final_oracle.get("action_count") != 1 or final_oracle.get("pid") != win.pid:
-            raise TaskFailure(f"visual-only canvas oracle state was incomplete: {final_oracle!r}")
+            raise TaskFailure(f"visual canvas oracle state was incomplete: {final_oracle!r}")
         time.sleep(0.3)
         capture_window_png(ctx, win, after)
         # Selection expands the card outline outward, while the status line
@@ -2945,7 +2943,7 @@ def task_visual_only_canvas_click(ctx: EvalContext) -> dict[str, Any]:
         )
         repaint_metrics = png_region_metrics(before, after, crop)
         if int(repaint_metrics["changed_pixels"]) < 20:
-            raise TaskFailure(f"visual-only canvas selection did not repaint measurably: {repaint_metrics!r}")
+            raise TaskFailure(f"visual canvas selection did not repaint measurably: {repaint_metrics!r}")
         foreground_after = active_foreground_pid()
         if foreground_after != foreground_before:
             raise TaskFailure(
@@ -2982,194 +2980,21 @@ def task_visual_only_canvas_click(ctx: EvalContext) -> dict[str, Any]:
                 pass
 
 
+
+
+def task_visual_only_canvas_click(ctx: EvalContext) -> dict[str, Any]:
+    """Matrix custom-painted visual canvas input with an app-owned loopback oracle."""
+    cua_work = Path(__file__).resolve().parents[2]
+    script = cua_work / "cua" / "libs" / "cua-driver" / "tests" / "fixtures" / "apps" / "cross-platform" / "visual-only-canvas" / "main.py"
+    return run_visual_canvas_click_matrix(ctx, script, "Cua Visual-Only Canvas Fixture")
+
+
 def task_qt_visual_canvas_click(ctx: EvalContext) -> dict[str, Any]:
     """Matrix Qt custom-painted visual canvas input with an app-owned loopback oracle."""
-
     if importlib.util.find_spec("PySide6") is None:
         raise TaskUnknown("PySide6 is not installed for the eval Python; skipping optional Qt matrix row")
-
-    class OracleHandler(http.server.BaseHTTPRequestHandler):
-        def do_POST(self) -> None:
-            length = int(self.headers.get("Content-Length") or 0)
-            try:
-                self.server.latest_oracle = json.loads(self.rfile.read(length))
-            except Exception:
-                self.server.latest_oracle = {"parse_error": True}
-            self.send_response(204)
-            self.end_headers()
-
-        def log_message(self, *_args: Any) -> None:
-            return
-
     script = Path(__file__).resolve().parent / "fixtures" / "qt-canvas" / "main.py"
-    if not script.exists():
-        raise TaskUnknown(f"Qt visual canvas fixture is missing: {script}")
-    server = ReusableThreadingServer(("127.0.0.1", 0), OracleHandler)
-    server.latest_oracle = None
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    title = f"Cua Qt Visual Canvas Fixture {uuid.uuid4().hex[:8]}"
-    journal_url = f"http://127.0.0.1:{server.server_address[1]}/"
-    proc: subprocess.Popen[Any] | None = None
-    foreground_owner: OwnedWindow | None = None
-    before = ctx.temp_root / "visual-canvas-before.png"
-    after = ctx.temp_root / "visual-canvas-after.png"
-    try:
-        proc = subprocess.Popen(
-            [sys.executable, str(script), "--journal-url", journal_url, "--title", title],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-
-        def find_window() -> dict[str, Any] | None:
-            for item in list_windows(ctx, pid=proc.pid):
-                if str(item.get("title") or "") == title:
-                    return item
-            return None
-
-        deadline = time.monotonic() + 8.0
-        native = None
-        while time.monotonic() < deadline and native is None:
-            native = find_window()
-            if native is None:
-                time.sleep(0.25)
-        if native is None:
-            raise TaskFailure("Qt visual canvas fixture window did not appear")
-        win = OwnedWindow(
-            kind="qt-visual-canvas",
-            pid=int(native.get("pid") or proc.pid),
-            window_id=int(native["window_id"]),
-            title=title,
-        )
-        bounds = native.get("bounds") or {}
-        frame_result = ctx.call(
-            "set_window_frame",
-            {
-                "pid": win.pid,
-                "window_id": win.window_id,
-                "x": 80,
-                "y": 80,
-                "width": float(bounds.get("width") or 762),
-                "height": float(bounds.get("height") or 492),
-            },
-            timeout=10,
-        )
-        require_ok(frame_result, "position Qt visual canvas fixture")
-        front_fixture = ctx.call(
-            "bring_to_front",
-            {"pid": win.pid, "window_id": win.window_id},
-            timeout=15,
-        )
-        require_ok(front_fixture, "arrange visual-only canvas at top before eval")
-
-        def oracle() -> dict[str, Any] | None:
-            latest = getattr(server, "latest_oracle", None)
-            return dict(latest) if isinstance(latest, dict) else None
-
-        if not wait_until(lambda: (oracle() or {}).get("ready") is True, 6.0, 0.2):
-            raise TaskFailure("Qt visual canvas oracle did not publish ready state")
-        initial_oracle = oracle() or {}
-        if initial_oracle.get("selected") is not None or initial_oracle.get("action_count") != 0:
-            raise TaskFailure(f"Qt visual canvas oracle did not start clean: {initial_oracle!r}")
-        time.sleep(0.5)
-        capture_window_png(ctx, win, before)
-        send_center, send_pixels = png_color_centroid(before, (0x1E, 0x8B, 0x99))
-
-        foreground_owner = launch_calculator(ctx)
-        front = ctx.call(
-            "bring_to_front",
-            {"pid": foreground_owner.pid, "window_id": foreground_owner.window_id},
-            timeout=15,
-        )
-        require_ok(front, "bring Calculator forward as qt-canvas foreground control")
-        user32 = ctypes.windll.user32
-        screen_w = int(user32.GetSystemMetrics(0))
-        screen_h = int(user32.GetSystemMetrics(1))
-        move_calculator_window(
-            ctx,
-            foreground_owner,
-            {"x": float(max(0, screen_w - 560)), "y": float(max(0, screen_h - 790)), "width": 520.0, "height": 760.0},
-        )
-        time.sleep(0.5)
-
-        def active_foreground_pid() -> int:
-            apps_result = ctx.call("list_apps", {}, timeout=10)
-            require_ok(apps_result, "list_apps foreground probe")
-            for app in structured(apps_result).get("apps") or []:
-                if app.get("active") is True:
-                    return int(app.get("pid") or 0)
-            return 0
-
-        foreground_before = active_foreground_pid()
-        if foreground_before == 0 or foreground_before == win.pid:
-            raise TaskFailure(f"qt-canvas eval could not place a non-fixture foreground owner: {foreground_before}")
-        ctx.client.reset_wire_stats()
-        started = time.monotonic()
-        result = ctx.call(
-            "click",
-            {"pid": win.pid, "window_id": win.window_id, "x": send_center[0], "y": send_center[1]},
-            timeout=15,
-        )
-        elapsed_s = time.monotonic() - started
-        wire = ctx.client.wire_stats()
-        require_ok(result, "strict-background Qt visual canvas click")
-        text = content_text(result)
-        if "foreground" in text and "no foreground swap" not in text:
-            raise TaskFailure(f"Qt visual canvas click did not stay on the background route: {text}")
-        if not wait_until(lambda: (oracle() or {}).get("selected") == "send", 4.0, 0.2):
-            raise TaskFailure(f"Qt visual canvas oracle did not select send: {oracle()!r}")
-        final_oracle = oracle() or {}
-        if final_oracle.get("action_count") != 1 or final_oracle.get("pid") != win.pid:
-            raise TaskFailure(f"Qt visual canvas oracle state was incomplete: {final_oracle!r}")
-        time.sleep(0.3)
-        capture_window_png(ctx, win, after)
-        # Selection expands the card outline outward, while the status line
-        # repaints inside the canvas. Measure the status repaint rather than the
-        # card interior, which correctly remains unchanged.
-        crop = (
-            int(send_center[0]) - 165,
-            int(send_center[1]) + 115,
-            int(send_center[0]) + 165,
-            int(send_center[1]) + 180,
-        )
-        repaint_metrics = png_region_metrics(before, after, crop)
-        if int(repaint_metrics["changed_pixels"]) < 20:
-            raise TaskFailure(f"Qt visual canvas selection did not repaint measurably: {repaint_metrics!r}")
-        foreground_after = active_foreground_pid()
-        if foreground_after != foreground_before:
-            raise TaskFailure(
-                f"strict-background Qt visual click changed foreground ownership: {foreground_before} -> {foreground_after}"
-            )
-        return {
-            "independent_check": "app-owned loopback oracle selected send exactly once and the Qt custom canvas repainted",
-            "initial_oracle": initial_oracle,
-            "final_oracle": final_oracle,
-            "send_center": [round(send_center[0], 2), round(send_center[1], 2)],
-            "send_pixels": send_pixels,
-            "repaint_metrics": repaint_metrics,
-            "elapsed_s": round(elapsed_s, 3),
-            "wire": wire,
-            "route_text": text.splitlines()[0] if text else "",
-            "foreground_preservation": {"before": foreground_before, "after": foreground_after, "fixture_pid": win.pid},
-        }
-    finally:
-        if foreground_owner is not None:
-            close_calculator(ctx, foreground_owner)
-        if proc is not None and proc.poll() is None:
-            proc.terminate()
-            try:
-                proc.wait(timeout=4)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-        server.shutdown()
-        server.server_close()
-        thread.join(timeout=3)
-        for path_file in (before, after):
-            try:
-                path_file.unlink(missing_ok=True)
-            except OSError:
-                pass
-
+    return run_visual_canvas_click_matrix(ctx, script, "Cua Qt Visual Canvas Fixture")
 
 
 def task_settings_navigation_read(ctx: EvalContext) -> dict[str, Any]:

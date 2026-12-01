@@ -1,0 +1,123 @@
+{
+  "driver_version": "0.68.0",
+  "driver_path": "C:\\Users\\Work\\Documents\\antigravity\\cua-work\\dist\\cua-driver-0.68.0-cua-plus.exe",
+  "started_at": "2026-12-01T01:56:12.428497+00:00",
+  "finished_at": "2026-12-01T01:56:34.687738+00:00",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "mcp_server": {
+    "name": "cua-driver",
+    "version": "0.68.0"
+  },
+  "session": "cua-agent-kit-eval-165ab648",
+  "tasks": [
+    {
+      "task_id": "visual-only-canvas-click",
+      "title": "Custom-painted visual canvas accepts strict-background pixel click",
+      "status": "pass",
+      "duration_s": 10.295,
+      "error": "",
+      "details": {
+        "independent_check": "app-owned loopback oracle selected send exactly once and the custom canvas repainted",
+        "initial_oracle": {
+          "fixture": "visual-only-canvas/v1",
+          "pid": 47744,
+          "ready": true,
+          "selected": null,
+          "action_count": 0
+        },
+        "final_oracle": {
+          "fixture": "visual-only-canvas/v1",
+          "pid": 47744,
+          "ready": true,
+          "selected": "send",
+          "action_count": 1
+        },
+        "send_center": [
+          393.38,
+          249.43
+        ],
+        "send_pixels": 29213,
+        "repaint_metrics": {
+          "changed_pixels": 3252,
+          "changed_fraction": 0.151608,
+          "dark_pixels": 1010,
+          "shape": [
+            330,
+            65
+          ]
+        },
+        "elapsed_s": 0.119,
+        "wire": {
+          "request_bytes": 206,
+          "response_bytes": 667,
+          "response_messages": 1,
+          "total_bytes": 873
+        },
+        "route_text": "Sent, effect not verified: Injected click to pid 47744 at (474,330) (background, no foreground swap).",
+        "foreground_preservation": {
+          "before": 1972,
+          "after": 1972,
+          "fixture_pid": 47744
+        }
+      }
+    },
+    {
+      "task_id": "qt-visual-canvas-click",
+      "title": "Qt custom-painted visual canvas accepts strict-background pixel click",
+      "status": "pass",
+      "duration_s": 11.45,
+      "error": "",
+      "details": {
+        "independent_check": "app-owned loopback oracle selected send exactly once and the custom canvas repainted",
+        "initial_oracle": {
+          "fixture": "qt-visual-canvas/v1",
+          "pid": 56128,
+          "ready": true,
+          "selected": null,
+          "action_count": 0
+        },
+        "final_oracle": {
+          "fixture": "qt-visual-canvas/v1",
+          "pid": 56128,
+          "ready": true,
+          "selected": "send",
+          "action_count": 1
+        },
+        "send_center": [
+          393.5,
+          250.5
+        ],
+        "send_pixels": 35367,
+        "repaint_metrics": {
+          "changed_pixels": 554,
+          "changed_fraction": 0.025828,
+          "dark_pixels": 179,
+          "shape": [
+            330,
+            65
+          ]
+        },
+        "elapsed_s": 1.07,
+        "wire": {
+          "request_bytes": 206,
+          "response_bytes": 575,
+          "response_messages": 1,
+          "total_bytes": 781
+        },
+        "route_text": "Sent, effect not verified: Posted click to pid 56128.",
+        "foreground_preservation": {
+          "before": 1972,
+          "after": 1972,
+          "fixture_pid": 56128
+        }
+      }
+    }
+  ],
+  "summary": {
+    "pass": 2,
+    "fail": 0,
+    "unknown": 0,
+    "total": 2,
+    "duration_s": 22.259
+  }
+}
