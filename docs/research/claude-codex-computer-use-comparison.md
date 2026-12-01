@@ -298,3 +298,10 @@ Driver commit `177fcfa` removes the drag tool's top-level `anyOf` input-schema c
 
 Validation: drag unit tests **17/17**, full `protocol_schema_test` **3/3** including `tools_list_schema_shape`, and `schema_consistency_test` **4/4** all pass. Release build passed; installed hash `025d7f6c804b37af605263ad725a708ecd29b4456740c3d2db6d2a444f6c6cd3` matches the exact target binary.
 
+
+### Canonical update-config path consistency (2026-12-01)
+
+Driver commit `b2446b9` makes the update checker read the same canonical `~/.cua-driver/config.json` that `set_config` writes, rather than resolving a separate installation-namespace config in explicitly installed source builds. The unit seam now injects the config path explicitly, so tests prove the true/false opt-in semantics without relying on process-global environment mutation.
+
+Validation: full cua-driver binary unit suite **386/386**, targeted true/false config tests pass, and release build passed. Installed hash `7f5c33765539038d00a276b458a0982b2a9cdeeb5cdba63d76a78b6012127294` matches the exact target binary. GUI regression evidence remains `evals/results/broad-post-schema-config/0.68.0-20261201T100505Z.json` (**29 pass / 0 fail / 2 intentional unknown of 31**) because this change affects update-check configuration only, not input/capture paths.
+
