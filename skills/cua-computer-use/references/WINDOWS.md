@@ -61,7 +61,7 @@ Pixel-focused `type_text` and `press_key` use the same rule. Strict background m
 
 ### Keyboard-first legacy operation
 
-When a legacy or line-of-business app has no MCP/native API and no precise UIA Invoke/Value action, do not default to scrolling and pixel hunting. First inventory its keyboard surface: menu accelerators, Alt/KeyTip ribbon sequences, shortcut documentation, dialog mnemonics, and navigation keys. Keyboard commands are often faster and more robust because they bypass coordinate layout, scroll position, occlusion, and visual styling. Use `hotkey` or `press_key` background-first; if the driver returns `background_unavailable`, use the explicit foreground/fallback ladder only with authorization and verify through an app-owned oracle.
+When a legacy or line-of-business app has no MCP/native API and no precise UIA Invoke/Value action, do not default to scrolling and pixel hunting. First inventory its keyboard surface: visible menu shortcut labels, UIA `AcceleratorKey` / access-key properties, Alt/KeyTip ribbon sequences, vendor shortcut documentation, dialog mnemonics, and navigation keys. Prefer semantic menu invocation when a stable path exists; use vendor documentation or a brief KeyTip reveal to learn ribbon sequences rather than guessing. Keyboard commands are often faster and more robust because they bypass coordinate layout, scroll position, occlusion, and visual styling. Use `hotkey` or `press_key` background-first; if the driver returns `background_unavailable`, use the explicit foreground/fallback ladder only with authorization and verify through an app-owned oracle.
 
 ### Save dialogs
 
