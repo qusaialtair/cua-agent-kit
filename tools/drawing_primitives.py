@@ -35,6 +35,33 @@ def ellipse(cx: float, cy: float, rx: float, ry: float, segments: int = 32) -> S
     return stroke
 
 
+def bezier(points: list[tuple[float, float]], segments: int = 32) -> Stroke:
+    """Flatten a quadratic/cubic/higher-order Bézier curve into a drag polyline.
+
+    Control points are `(x, y)` tuples in window-local screenshot pixels. The
+    flattened stroke includes both endpoints and stays within the driver's
+    64-point single-stroke limit.
+    """
+    if not 3 <= len(points) <= 8:
+        raise ValueError("bezier requires between 3 and 8 control points")
+    if not 2 <= segments <= 63:
+        raise ValueError("bezier segments must be between 2 and 63")
+
+    def sample(t: float) -> Point:
+        work = [(float(x), float(y)) for x, y in points]
+        while len(work) > 1:
+            work = [
+                (
+                    (1.0 - t) * a[0] + t * b[0],
+                    (1.0 - t) * a[1] + t * b[1],
+                )
+                for a, b in zip(work, work[1:])
+            ]
+        return point(*work[0])
+
+    return [sample(index / segments) for index in range(segments + 1)]
+
+
 def polygon(points: list[tuple[float, float]], close: bool = True) -> Stroke:
     if len(points) < 2 or len(points) + int(close) > 64:
         raise ValueError("polygon must fit the drag stroke point limits")

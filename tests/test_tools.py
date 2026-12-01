@@ -137,6 +137,20 @@ class DrawingPrimitiveTests(unittest.TestCase):
             drawing.validate_strokes([[{"x": 1, "y": 1, "z": 2}, {"x": 2, "y": 2}]])
 
 
+    def test_bezier_flattens_curve_within_driver_contract(self) -> None:
+        drawing = _import_tool("drawing_primitives")
+        stroke = drawing.bezier([(100, 200), (150, 100), (250, 100), (300, 200)], segments=24)
+        self.assertEqual(len(stroke), 25)
+        drawing.validate_strokes([stroke])
+        self.assertEqual(stroke[0], {"x": 100.0, "y": 200.0})
+        self.assertEqual(stroke[-1], {"x": 300.0, "y": 200.0})
+        midpoint = stroke[12]
+        self.assertLess(midpoint["y"], 165.0)
+        with self.assertRaises(ValueError):
+            drawing.bezier([(0, 0), (1, 1)])
+        with self.assertRaises(ValueError):
+            drawing.bezier([(0, 0), (20, 0), (40, 0)], segments=64)
+
     def test_best_penlift_probe_avoids_legitimate_cat_ink(self) -> None:
         drawing = _import_tool("drawing_primitives")
         probe = drawing.best_penlift_probe(drawing.cat_face(700, 500, 180))
