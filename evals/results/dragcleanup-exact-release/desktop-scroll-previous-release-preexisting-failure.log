@@ -1,0 +1,23 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.57s
+     Running tests\desktop_scope_windows_test.rs (target\debug\deps\desktop_scope_windows_test-f1a5e707b2ed6a87.exe)
+
+running 1 test
+
+thread 'desktop_scope_windowless_scroll_lands_on_control' (56812) panicked at crates\cua-driver-e2e\tests\desktop_scope_windows_test.rs:369:13:
+desktop scroll did not move the WPF outer viewport: before_y=1407, after_y=1407
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+thread 'desktop_scope_windowless_scroll_lands_on_control' (56812) panicked at crates\cua-driver-testkit\src\e2e.rs:1116:5:
+assertion `left == right` failed: windows-wpf-desktop-scroll-px-foreground: desktop scroll did not move the WPF outer viewport: before_y=1407, after_y=1407; missing FixtureState oracle; observed behavior was Error
+  left: Fail
+ right: Pass
+test desktop_scope_windowless_scroll_lands_on_control ... FAILED
+
+failures:
+
+failures:
+    desktop_scope_windowless_scroll_lands_on_control
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 5 filtered out; finished in 3.02s
+
+error: test failed, to rerun pass `-p cua-driver-e2e --test desktop_scope_windows_test`
