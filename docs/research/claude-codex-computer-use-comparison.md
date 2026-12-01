@@ -291,3 +291,10 @@ Validation: `cargo check` passed for `cua-driver-core`, `platform-windows`, `pla
 
 Known unrelated validation caveat: `protocol_schema_test::tools_list_schema_shape` still rejects the pre-existing top-level drag `anyOf` under its Bedrock-schema lint. That failure is independent of this config change and does not involve `set_config`.
 
+
+### Drag schema Bedrock compatibility (2026-12-01)
+
+Driver commit `177fcfa` removes the drag tool's top-level `anyOf` input-schema combinator because the shared protocol schema lint rejects top-level combinators for Bedrock compatibility. Runtime normalization still owns and enforces the endpoint/path/strokes shape constraints, including mutual exclusion and endpoint consistency, so behavior is unchanged while `tools/list` is consumable by stricter model-tooling runtimes.
+
+Validation: drag unit tests **17/17**, full `protocol_schema_test` **3/3** including `tools_list_schema_shape`, and `schema_consistency_test` **4/4** all pass. Release build passed; installed hash `025d7f6c804b37af605263ad725a708ecd29b4456740c3d2db6d2a444f6c6cd3` matches the exact target binary.
+
