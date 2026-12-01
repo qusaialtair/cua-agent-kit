@@ -1,0 +1,2 @@
+2bd124c3eafeea59108362e090fd04df1c75f1ee318e1f4b38439dc596f6c972  target/release/cua-driver.exe
+2bd124c3eafeea59108362e090fd04df1c75f1ee318e1f4b38439dc596f6c972  dist/cua-driver-0.68.0-cua-plus.exe

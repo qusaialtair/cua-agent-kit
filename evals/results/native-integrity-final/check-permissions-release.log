@@ -1,0 +1,5 @@
+elapsed 0.003
+Process integrity level: Medium (RID 0x2000, non-elevated)
+UIA accessibility: available (no special permission needed)
+PostMessage injection: available
+{'elevated': False, 'integrity_level': 'Medium', 'integrity_level_rid': 8192, 'post_message': True, 'uia': True}
