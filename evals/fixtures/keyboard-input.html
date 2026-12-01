@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>kb c0 f0 i0 e0 v0</title>
+  <style>
+    html, body { margin: 0; width: 100%; height: 100%; background: #fff; color: #111; font: 16px sans-serif; }
+    #field { position: absolute; left: 24px; top: 48px; width: 400px; height: 36px; font: 20px sans-serif; }
+  </style>
+</head>
+<body>
+<input id="field" autocomplete="off" aria-label="keyboard oracle">
+<script>
+(() => {
+  const field = document.getElementById('field');
+  const counts = { click: 0, focus: 0, input: 0, enter: 0 };
+  function publish() {
+    document.title = `kb c${counts.click} f${counts.focus} i${counts.input} e${counts.enter} v${field.value.length}`;
+  }
+  field.addEventListener('click', () => { counts.click += 1; publish(); }, true);
+  field.addEventListener('focus', () => { counts.focus += 1; publish(); }, true);
+  field.addEventListener('input', () => { counts.input += 1; publish(); }, true);
+  field.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' || event.code === 'Enter' || event.code === 'NumpadEnter') {
+      counts.enter += 1;
+      event.preventDefault();
+      publish();
+    }
+  }, true);
+  publish();
+})();
+</script>
+</body>
+</html>

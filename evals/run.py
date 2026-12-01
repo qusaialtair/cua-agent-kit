@@ -2298,6 +2298,250 @@ def task_browser_hotkey_foreground_fallback(ctx: EvalContext) -> dict[str, Any]:
         thread.join(timeout=3)
 
 
+def task_browser_keyboard_px_contract(ctx: EvalContext) -> dict[str, Any]:
+    """Measure strict-refusal atomicity and fallback delivery for px keyboard actions."""
+    fixtures = Path(__file__).resolve().parent / "fixtures"
+    if not (fixtures / "keyboard-input.html").exists():
+        raise TaskFailure("evals/fixtures/keyboard-input.html is missing")
+    server = ReusableThreadingServer(("127.0.0.1", 0), functools.partial(QuietHttpHandler, directory=str(fixtures)))
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    browser_session = f"{ctx.session}-browser-keyboard-px"
+    prepared_pid: int | None = None
+    foreground_owner: OwnedWindow | None = None
+    try:
+        prepare = ctx.call(
+            "browser_prepare",
+            {"allow_launch": True, "profile": {"mode": "isolated_new"}},
+            timeout=70,
+            session=browser_session,
+        )
+        require_ok(prepare, "browser_prepare isolated profile for keyboard px eval")
+        prepared_pid = int(structured(prepare).get("prepared_pid") or 0) or None
+        if prepared_pid is None:
+            raise TaskFailure("browser_prepare did not return prepared_pid")
+
+        def browser_window() -> dict[str, Any] | None:
+            wins = list_windows(ctx, pid=prepared_pid)
+            return wins[0] if wins else None
+
+        if not wait_until(lambda: browser_window() is not None, 8.0, 0.3):
+            raise TaskFailure("isolated browser window did not appear for keyboard px eval")
+        native = browser_window()
+        assert native is not None
+        window_id = int(native["window_id"])
+        bind = ctx.call(
+            "get_browser_state",
+            {"pid": prepared_pid, "window_id": window_id},
+            timeout=30,
+            session=browser_session,
+        )
+        require_ok(bind, "bind isolated browser keyboard window")
+        bind_sc = structured(bind)
+        target_id = str(bind_sc.get("target_id") or "")
+        tabs = bind_sc.get("tabs") or []
+        tab_id = str((tabs[0] or {}).get("tab_id") or "") if tabs else ""
+        if not target_id or not tab_id:
+            raise TaskFailure("browser keyboard bind did not return target_id/tab_id")
+        navigate = ctx.call(
+            "browser_navigate",
+            {
+                "target_id": target_id,
+                "tab_id": tab_id,
+                "url": f"http://127.0.0.1:{server.server_address[1]}/keyboard-input.html",
+            },
+            timeout=30,
+            session=browser_session,
+        )
+        require_ok(navigate, "browser_navigate keyboard-input fixture")
+        time.sleep(0.8)
+        frame_result = ctx.call(
+            "set_window_frame",
+            {"pid": prepared_pid, "window_id": window_id, "x": 60.0, "y": 60.0, "width": 780.0, "height": 560.0},
+            timeout=10,
+        )
+        require_ok(frame_result, "position browser keyboard window")
+
+        foreground_owner = launch_calculator(ctx)
+        front = ctx.call(
+            "bring_to_front",
+            {"pid": foreground_owner.pid, "window_id": foreground_owner.window_id},
+            timeout=15,
+        )
+        require_ok(front, "bring Calculator forward as keyboard foreground control")
+        time.sleep(0.4)
+
+        def active_foreground_pid() -> int:
+            apps_result = ctx.call("list_apps", {}, timeout=10)
+            require_ok(apps_result, "list_apps foreground probe")
+            for app in structured(apps_result).get("apps") or []:
+                if app.get("active") is True:
+                    return int(app.get("pid") or 0)
+            return 0
+
+        def cursor_position() -> tuple[int, int]:
+            point = wintypes.POINT()
+            user32 = ctypes.windll.user32
+            if not user32.GetCursorPos(ctypes.byref(point)):
+                raise TaskFailure("could not read the physical cursor position for keyboard evidence")
+            return int(point.x), int(point.y)
+
+        def read_counts() -> dict[str, int] | None:
+            try:
+                state = ctx.call(
+                    "get_browser_state",
+                    {"pid": prepared_pid, "window_id": window_id},
+                    timeout=15,
+                    session=browser_session,
+                )
+                if not tool_ok(state):
+                    return None
+                tabs = structured(state).get("tabs") or []
+                if not tabs:
+                    return None
+                active = next((tab for tab in tabs if tab.get("active") is True), tabs[0])
+                title = str((active or {}).get("title") or "")
+                parts = title.split(" - ", 1)[0].split()
+                if len(parts) != 6 or parts[0] != "kb":
+                    return None
+                values: dict[str, int] = {}
+                for token in parts[1:]:
+                    values[token[0]] = int(token[1:])
+                return values
+            except Exception:
+                return None
+
+        def wait_counts() -> dict[str, int]:
+            if not wait_until(lambda: read_counts() is not None, 5.0, 0.25):
+                raise TaskFailure("keyboard DOM oracle did not publish a parseable title")
+            values = read_counts()
+            assert values is not None
+            return values
+
+        def deltas(before: dict[str, int], after: dict[str, int]) -> dict[str, int]:
+            return {key: after.get(key, 0) - before.get(key, 0) for key in sorted(set(before) | set(after))}
+
+        initial = wait_counts()
+        if any(initial.values()):
+            raise TaskFailure(f"keyboard DOM oracle did not start clean: {initial!r}")
+        foreground_before = active_foreground_pid()
+        if foreground_before == 0 or foreground_before == prepared_pid:
+            raise TaskFailure(f"keyboard eval could not place a non-browser foreground owner: {foreground_before}")
+        cursor_before = cursor_position()
+
+        capture_file = ctx.temp_root / "browser-keyboard-px.png"
+        capture = ctx.call(
+            "get_window_state",
+            {
+                "pid": prepared_pid,
+                "window_id": window_id,
+                "include_accessibility_tree": False,
+                "include_screenshot": True,
+                "format": "png",
+                "screenshot_out_file": str(capture_file),
+                "timeout_ms": 5000,
+            },
+            timeout=15,
+        )
+        require_ok(capture, "capture browser window for keyboard pixel focus")
+
+        base_args = {"pid": prepared_pid, "window_id": window_id, "x": 100.0, "y": 150.0}
+        violations: list[str] = []
+        strict_results: dict[str, dict[str, Any]] = {}
+
+        before_type = wait_counts()
+        strict_type = ctx.call(
+            "type_text",
+            {**base_args, "text": "abc", "delivery_mode": "background"},
+            timeout=20,
+        )
+        after_type = wait_counts()
+        strict_results["type_text"] = strict_type
+        if tool_ok(strict_type):
+            violations.append("strict-background type_text unexpectedly succeeded")
+        elif structured(strict_type).get("code") != "background_unavailable":
+            violations.append(f"strict-background type_text wrong refusal: {structured(strict_type)!r}")
+        type_delta = deltas(before_type, after_type)
+        if any(type_delta.values()):
+            violations.append(f"strict-background type_text refusal leaked input/focus: {type_delta!r}")
+
+        before_press = wait_counts()
+        strict_press = ctx.call(
+            "press_key",
+            {**base_args, "key": "enter", "delivery_mode": "background"},
+            timeout=20,
+        )
+        after_press = wait_counts()
+        strict_results["press_key"] = strict_press
+        if tool_ok(strict_press):
+            violations.append("strict-background press_key unexpectedly succeeded")
+        elif structured(strict_press).get("code") != "background_unavailable":
+            violations.append(f"strict-background press_key wrong refusal: {structured(strict_press)!r}")
+        press_delta = deltas(before_press, after_press)
+        if any(press_delta.values()):
+            violations.append(f"strict-background press_key refusal leaked input/focus: {press_delta!r}")
+        if violations:
+            raise TaskFailure("; ".join(violations))
+        if active_foreground_pid() != foreground_before or cursor_position() != cursor_before:
+            raise TaskFailure("strict keyboard refusals disturbed foreground or cursor state")
+
+        # Positive controls: the same pixel-focused calls may use the explicit
+        # per-call foreground fallback. The click half may focus the input; the
+        # key/text half must still be delivered through the foreground system queue.
+        before_fallback_type = wait_counts()
+        fallback_type = ctx.call(
+            "type_text",
+            {**base_args, "text": "abc", "allow_foreground_fallback": True},
+            timeout=20,
+        )
+        require_ok(fallback_type, "type_text px keyboard fallback")
+        if not wait_until(lambda: (read_counts() or {}).get("v") == 3, 4.0, 0.2):
+            raise TaskFailure(f"type_text fallback did not reach the DOM input oracle: {read_counts()!r}")
+        after_fallback_type = wait_counts()
+        type_fallback_delta = deltas(before_fallback_type, after_fallback_type)
+        if type_fallback_delta.get("i", 0) <= 0:
+            raise TaskFailure(f"type_text fallback produced no DOM input events: {type_fallback_delta!r}")
+
+        before_fallback_press = wait_counts()
+        fallback_press = ctx.call(
+            "press_key",
+            {**base_args, "key": "enter", "allow_foreground_fallback": True},
+            timeout=20,
+        )
+        require_ok(fallback_press, "press_key px keyboard fallback")
+        if not wait_until(lambda: (read_counts() or {}).get("e") == before_fallback_press.get("e", 0) + 1, 4.0, 0.2):
+            raise TaskFailure(f"press_key fallback did not reach the DOM Enter oracle: {read_counts()!r}")
+        after_fallback_press = wait_counts()
+        press_fallback_delta = deltas(before_fallback_press, after_fallback_press)
+
+        foreground_after = active_foreground_pid()
+        if foreground_after != foreground_before:
+            raise TaskFailure(f"keyboard fallback did not restore foreground ownership: {foreground_before} -> {foreground_after}")
+        cursor_after = cursor_position()
+        if cursor_after != cursor_before:
+            raise TaskFailure(f"keyboard fallback moved the physical cursor: {cursor_before} -> {cursor_after}")
+        return {
+            "independent_check": "strict px keyboard refusals leaked zero DOM click/focus/input/key events; fallback typing reached the input value and fallback Enter reached the keydown oracle exactly once",
+            "strict_type_refusal": {"code": structured(strict_type).get("code"), "effect": structured(strict_type).get("effect")},
+            "strict_press_refusal": {"code": structured(strict_press).get("code"), "effect": structured(strict_press).get("effect")},
+            "type_fallback_delta": type_fallback_delta,
+            "press_fallback_delta": press_fallback_delta,
+            "final_counts": after_fallback_press,
+            "foreground_preservation": {"before": foreground_before, "after": foreground_after, "browser_pid": prepared_pid},
+            "cursor_preservation": {"before": cursor_before, "after": cursor_after},
+        }
+    finally:
+        if foreground_owner is not None:
+            close_calculator(ctx, foreground_owner)
+        try:
+            ctx.call("end_session", {"session": browser_session}, timeout=15, session=browser_session)
+        except Exception:
+            pass
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=3)
+
+
 def task_browser_canvas_click_variants(ctx: EvalContext) -> dict[str, Any]:
     """Prove strict-background Chromium double/right clicks reach DOM click oracles."""
     fixtures = Path(__file__).resolve().parent / "fixtures"
@@ -4272,6 +4516,11 @@ TASKS: list[tuple[str, str, TaskFunction]] = [
         "browser-hotkey-foreground-fallback",
         "Isolated Chromium hotkey refuses strict background and succeeds through per-call foreground fallback",
         task_browser_hotkey_foreground_fallback,
+    ),
+    (
+        "browser-keyboard-px-contract",
+        "Isolated Chromium pixel keyboard actions refuse atomically in strict background and deliver through per-call fallback",
+        task_browser_keyboard_px_contract,
     ),
     (
         "wpf-canvas-multi-stroke-drag",

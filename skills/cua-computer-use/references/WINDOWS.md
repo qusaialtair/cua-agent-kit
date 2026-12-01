@@ -57,6 +57,8 @@ Ctrl hotkeys in modern Notepad often fail because the XAML controls do not expos
 
 Chromium/Electron modifier hotkeys are a separate measured case. Posted background chords are classified as silently dropped; strict `delivery_mode:"background"` returns `background_unavailable` before performing any pixel focus click. If brief visible control is authorized, omit `delivery_mode` and pass `allow_foreground_fallback:true`; use fresh-screenshot page x/y when focus is uncertain. The driver reports the `SendInput (allow_foreground_fallback)` route and restores the prior foreground.
 
+Pixel-focused `type_text` and `press_key` use the same rule. Strict background must return `background_unavailable` before the focus click; a refusal that clicks or focuses the page violates the contract. With explicit per-call fallback, the focus click may happen, but the text/key half must still use foreground SendInput on Chromium rather than posted input.
+
 ### Save dialogs
 
 Notepad Save As opens a separate top-level dialog in the same process. It is a new window id; diff windows rather than reusing the main window id. Set the `File name:` Edit value, invoke Save, and verify the file bytes on disk.

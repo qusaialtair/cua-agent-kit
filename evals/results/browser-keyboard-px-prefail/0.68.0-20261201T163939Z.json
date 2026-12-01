@@ -1,0 +1,29 @@
+{
+  "driver_version": "0.68.0",
+  "driver_path": "C:\\Users\\Work\\Documents\\antigravity\\cua-work\\dist\\cua-driver-0.68.0-cua-plus.exe",
+  "started_at": "2026-12-01T16:39:19.278426+00:00",
+  "finished_at": "2026-12-01T16:39:39.216255+00:00",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "mcp_server": {
+    "name": "cua-driver",
+    "version": "0.68.0"
+  },
+  "session": "cua-agent-kit-eval-7d86d872",
+  "tasks": [
+    {
+      "task_id": "browser-keyboard-px-contract",
+      "title": "Isolated Chromium pixel keyboard actions refuse atomically in strict background and deliver through per-call fallback",
+      "status": "fail",
+      "duration_s": 19.82,
+      "error": "strict-background type_text refusal leaked input/focus: {'c': 1, 'e': 0, 'f': 1, 'i': 0, 'v': 0}; strict-background press_key refusal leaked input/focus: {'c': 1, 'e': 0, 'f': 0, 'i': 0, 'v': 0}",
+      "details": {}
+    }
+  ],
+  "summary": {
+    "pass": 0,
+    "fail": 1,
+    "unknown": 0,
+    "total": 1,
+    "duration_s": 19.938
+  }
+}
