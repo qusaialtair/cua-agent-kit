@@ -1,0 +1,207 @@
+{
+  "driver_version": "0.68.0",
+  "driver_path": "C:\\Users\\Work\\Documents\\antigravity\\cua-work\\cua\\libs\\cua-driver\\rust\\target\\release\\cua-driver.exe",
+  "started_at": "2026-12-01T09:13:05.280993+00:00",
+  "finished_at": "2026-12-01T09:13:52.335447+00:00",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "mcp_server": {
+    "name": "cua-driver",
+    "version": "0.68.0"
+  },
+  "session": "cua-agent-kit-eval-5210e36e",
+  "tasks": [
+    {
+      "task_id": "notepad-type-text-value",
+      "title": "Notepad new tab + type + verify UIA value",
+      "status": "pass",
+      "duration_s": 8.536,
+      "error": "",
+      "details": {
+        "effect": "confirmed",
+        "route": "accessibility",
+        "independent_check": "get_window_state Document value exact match",
+        "elapsed_s": 0.217,
+        "latency_budget_s": 0.3,
+        "visual_verification": {
+          "changed_bounds": {
+            "bottom": 1006,
+            "left": 16,
+            "right": 509,
+            "top": 20
+          },
+          "changed_pixels": 1849,
+          "effect": "changed",
+          "height": 1017,
+          "max_channel_delta": 249,
+          "threshold": 25,
+          "total_pixels": 1940436,
+          "width": 1908
+        }
+      }
+    },
+    {
+      "task_id": "notepad-hotkey-ctrl-n",
+      "title": "Notepad Ctrl+N hotkey creates a tab",
+      "status": "pass",
+      "duration_s": 10.2,
+      "error": "",
+      "details": {
+        "tab_count_before": 2,
+        "tab_count_after": 3,
+        "foreground_escalation": true,
+        "elapsed_s": 0.29,
+        "visual_verification": {
+          "changed_bounds": {
+            "bottom": 41,
+            "left": 296,
+            "right": 794,
+            "top": 20
+          },
+          "changed_pixels": 507,
+          "effect": "changed",
+          "height": 1017,
+          "max_channel_delta": 206,
+          "threshold": 25,
+          "total_pixels": 1940436,
+          "width": 1908
+        }
+      }
+    },
+    {
+      "task_id": "notepad-press-key-enter",
+      "title": "Notepad press_key Return inserts newline",
+      "status": "pass",
+      "duration_s": 8.94,
+      "error": "",
+      "details": {
+        "independent_check": "document value gained a line break after the marker",
+        "elapsed_s": 0.137,
+        "visual_verification": {
+          "changed_bounds": {
+            "bottom": 1006,
+            "left": 16,
+            "right": 118,
+            "top": 90
+          },
+          "changed_pixels": 54,
+          "effect": "changed",
+          "height": 1017,
+          "max_channel_delta": 243,
+          "threshold": 25,
+          "total_pixels": 1940436,
+          "width": 1908
+        }
+      }
+    },
+    {
+      "task_id": "notepad-scroll-long-document",
+      "title": "Scroll a long Notepad document",
+      "status": "pass",
+      "duration_s": 10.081,
+      "error": "",
+      "details": {
+        "independent_check": "window PNG changed after scroll",
+        "elapsed_s": 0.206,
+        "visual_verification": {
+          "changed_bounds": {
+            "bottom": 985,
+            "left": 16,
+            "right": 1903,
+            "top": 9
+          },
+          "changed_pixels": 101790,
+          "effect": "changed",
+          "height": 1017,
+          "max_channel_delta": 249,
+          "threshold": 25,
+          "total_pixels": 1940436,
+          "width": 1908
+        },
+        "width": 1200,
+        "height": 640,
+        "sampled_pixels": 170496,
+        "mean_abs_delta": 6.8155,
+        "changed_fraction": 0.066436
+      }
+    },
+    {
+      "task_id": "qt-visual-canvas-click-visual-verify",
+      "title": "Qt visual canvas click returns changed-pixel visual verification evidence",
+      "status": "pass",
+      "duration_s": 9.22,
+      "error": "",
+      "details": {
+        "independent_check": "app-owned loopback oracle selected send exactly once through click and the custom canvas repainted",
+        "initial_oracle": {
+          "fixture": "qt-visual-canvas/v1",
+          "pid": 55380,
+          "ready": true,
+          "selected": null,
+          "action_count": 0,
+          "last_button": null,
+          "double_count": 0,
+          "right_count": 0
+        },
+        "final_oracle": {
+          "fixture": "qt-visual-canvas/v1",
+          "pid": 55380,
+          "ready": true,
+          "selected": "send",
+          "action_count": 1,
+          "last_button": "left",
+          "double_count": 0,
+          "right_count": 0
+        },
+        "send_center": [
+          393.5,
+          250.5
+        ],
+        "send_pixels": 35367,
+        "repaint_metrics": {
+          "changed_pixels": 554,
+          "changed_fraction": 0.025828,
+          "dark_pixels": 179,
+          "shape": [
+            330,
+            65
+          ]
+        },
+        "elapsed_s": 0.153,
+        "wire": {
+          "request_bytes": 227,
+          "response_bytes": 1402,
+          "response_messages": 1,
+          "total_bytes": 1629
+        },
+        "route_text": "Sent, effect not verified: Posted click to pid 55380.",
+        "foreground_preservation": {
+          "before": 1972,
+          "after": 1972,
+          "fixture_pid": 55380
+        },
+        "visual_verification": {
+          "changed_bounds": {
+            "bottom": 431,
+            "left": 289,
+            "right": 500,
+            "top": 159
+          },
+          "changed_pixels": 4447,
+          "effect": "changed",
+          "height": 490,
+          "max_channel_delta": 220,
+          "threshold": 25,
+          "total_pixels": 372400,
+          "width": 760
+        }
+      }
+    }
+  ],
+  "summary": {
+    "pass": 5,
+    "fail": 0,
+    "unknown": 0,
+    "total": 5,
+    "duration_s": 47.054
+  }
+}

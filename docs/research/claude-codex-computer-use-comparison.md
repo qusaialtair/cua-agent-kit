@@ -271,3 +271,14 @@ Actionable downstream facts already extracted:
 
 Implemented consequence: driver commit `f7776ee` makes telemetry and update checks opt-in in this downstream-personal fork rather than merely disabled by integrators. Validation: release build passed, cua-driver binary unit suite passed 386/386, and installed hash `1a01db9e9703980bf0633c2dbb54e885181009d0d98a1eef645843e760f74b51` matches the exact release target binary. Remaining candidates: evaluate stable random pipe endpoint support for embedded downstreams and compare Hermes/OpenBot approval/capture-after ergonomics against the kit skill without weakening exact-window authorization.
 
+
+### Adaptive WGC freshness-window deduplication (2026-12-01)
+
+Driver commit `9633404` removes a duplicated compositor-freshness wait inside adaptive visual verification. The first post-action capture still uses WGC's normal late-frame wait because no outer timing window has elapsed. Later captures may reuse queued/retained warm-session evidence only after measured time since the previous capture is at least WGC's 48 ms compositor-race window; the invariant is measured at runtime rather than inferred from the nominal 50 ms poll interval, so a budget-clipped final poll cannot accidentally weaken freshness. Normal screenshots and first adaptive captures keep the conservative behavior.
+
+Evidence semantics are unchanged: unchanged evidence never exits early, positive evidence still requires two consecutive positive post-action captures, exact pixel drift is tolerated only after positivity is already established, perfect shape evidence can still complete on the first capture, and visual evidence remains evidence rather than semantic confirmation.
+
+Focused final evidence (`evals/results/visual-freshness-final/0.68.0-20261201T091352Z.json`): **5 pass / 0 fail / 0 unknown**. Broad final evidence (`evals/results/broad-visual-freshness/0.68.0-20261201T091859Z.json`): **29 pass / 0 fail / 2 unknown of 31**, with only deliberate clipboard/Settings active-machine refusals. Broad-suite visual latencies were type 0.203 s, Return 0.140 s, scroll 0.189 s, Qt visual-verify click 0.149 s; Ctrl+N remained noisy at 0.382 s because it takes the foreground-escalation path. Platform suite: **403 passed / 0 failed / 9 ignored**. Installed release hash: `512ceda7f45e9600ae3869ed905d078976e20e52059c02101c96909b68c8d468`.
+
+The privacy-opt-in baseline before this change was also green (`evals/results/broad-privacy-optin-baseline/0.68.0-20261201T085229Z.json`): **29 pass / 0 fail / 2 unknown of 31** on driver commit `f7776ee`.
+
