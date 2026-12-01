@@ -1,0 +1,56 @@
+{
+  "driver_version": "0.68.0",
+  "driver_path": "C:\\Users\\Work\\Documents\\antigravity\\cua-work\\dist\\cua-driver-0.68.0-cua-plus.exe",
+  "started_at": "2026-12-01T16:31:54.283143+00:00",
+  "finished_at": "2026-12-01T16:32:09.211310+00:00",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "mcp_server": {
+    "name": "cua-driver",
+    "version": "0.68.0"
+  },
+  "session": "cua-agent-kit-eval-f27b7411",
+  "tasks": [
+    {
+      "task_id": "browser-hotkey-foreground-fallback",
+      "title": "Isolated Chromium hotkey refuses strict background and succeeds through per-call foreground fallback",
+      "status": "pass",
+      "duration_s": 14.849,
+      "error": "",
+      "details": {
+        "independent_check": "strict refusal leaked zero Ctrl+Shift+H DOM events; one per-call fallback reached the browser keydown oracle exactly once and restored foreground",
+        "strict_refusal": {
+          "code": "background_unavailable",
+          "event_kind": "key_combo",
+          "effect": "refused"
+        },
+        "fallback_route_text": "Sent, effect not verified: Pressed ctrl+shift+h on pid 10912 via SendInput (allow_foreground_fallback). Focus was borrowed for 18 ms; the previous foreground window was restored.",
+        "fallback_delivery": {
+          "mode": "foreground"
+        },
+        "hit_count": 1,
+        "foreground_preservation": {
+          "before": 1972,
+          "after": 1972,
+          "browser_pid": 10912
+        },
+        "cursor_preservation": {
+          "before": [
+            169,
+            245
+          ],
+          "after": [
+            169,
+            245
+          ]
+        }
+      }
+    }
+  ],
+  "summary": {
+    "pass": 1,
+    "fail": 0,
+    "unknown": 0,
+    "total": 1,
+    "duration_s": 14.928
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "driver_version": "0.68.0",
+  "driver_path": "C:\\Users\\Work\\Documents\\antigravity\\cua-work\\dist\\cua-driver-0.68.0-cua-plus.exe",
+  "started_at": "2026-12-01T16:20:16.914731+00:00",
+  "finished_at": "2026-12-01T16:20:29.908059+00:00",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "mcp_server": {
+    "name": "cua-driver",
+    "version": "0.68.0"
+  },
+  "session": "cua-agent-kit-eval-0828f1b6",
+  "tasks": [
+    {
+      "task_id": "browser-hotkey-foreground-fallback",
+      "title": "Isolated Chromium hotkey refuses strict background and succeeds through per-call foreground fallback",
+      "status": "fail",
+      "duration_s": 12.916,
+      "error": "Chromium hotkey with per-call foreground fallback: background_unavailable; No background route for this action. Try an element action, invoke_menu, a shortcut or the browser tools first. Retry with delivery_mode:\"foreground\" only if the user allows the window to come forward. Otherwise report the step as blocked.",
+      "details": {}
+    }
+  ],
+  "summary": {
+    "pass": 0,
+    "fail": 1,
+    "unknown": 0,
+    "total": 1,
+    "duration_s": 12.993
+  }
+}

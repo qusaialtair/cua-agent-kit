@@ -2103,6 +2103,201 @@ def task_paint_canvas_cat_face_strokes(ctx: EvalContext) -> dict[str, Any]:
         close_paint(ctx, win)
 
 
+def task_browser_hotkey_foreground_fallback(ctx: EvalContext) -> dict[str, Any]:
+    """Prove per-call foreground fallback works for a Chromium hotkey."""
+    fixtures = Path(__file__).resolve().parent / "fixtures"
+    if not (fixtures / "key-hotkey.html").exists():
+        raise TaskFailure("evals/fixtures/key-hotkey.html is missing")
+    server = ReusableThreadingServer(("127.0.0.1", 0), functools.partial(QuietHttpHandler, directory=str(fixtures)))
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    browser_session = f"{ctx.session}-browser-hotkey-fallback"
+    prepared_pid: int | None = None
+    foreground_owner: OwnedWindow | None = None
+    try:
+        prepare = ctx.call(
+            "browser_prepare",
+            {"allow_launch": True, "profile": {"mode": "isolated_new"}},
+            timeout=70,
+            session=browser_session,
+        )
+        require_ok(prepare, "browser_prepare isolated profile for hotkey fallback")
+        prepared_pid = int(structured(prepare).get("prepared_pid") or 0) or None
+        if prepared_pid is None:
+            raise TaskFailure("browser_prepare did not return prepared_pid")
+
+        def browser_window() -> dict[str, Any] | None:
+            wins = list_windows(ctx, pid=prepared_pid)
+            return wins[0] if wins else None
+
+        if not wait_until(lambda: browser_window() is not None, 8.0, 0.3):
+            raise TaskFailure("isolated browser window did not appear for hotkey fallback eval")
+        native = browser_window()
+        assert native is not None
+        window_id = int(native["window_id"])
+        bind = ctx.call(
+            "get_browser_state",
+            {"pid": prepared_pid, "window_id": window_id},
+            timeout=30,
+            session=browser_session,
+        )
+        require_ok(bind, "bind isolated browser hotkey window")
+        bind_sc = structured(bind)
+        target_id = str(bind_sc.get("target_id") or "")
+        tabs = bind_sc.get("tabs") or []
+        tab_id = str((tabs[0] or {}).get("tab_id") or "") if tabs else ""
+        if not target_id or not tab_id:
+            raise TaskFailure("browser hotkey bind did not return target_id/tab_id")
+        navigate = ctx.call(
+            "browser_navigate",
+            {
+                "target_id": target_id,
+                "tab_id": tab_id,
+                "url": f"http://127.0.0.1:{server.server_address[1]}/key-hotkey.html",
+            },
+            timeout=30,
+            session=browser_session,
+        )
+        require_ok(navigate, "browser_navigate key-hotkey fixture")
+        time.sleep(0.8)
+        frame_result = ctx.call(
+            "set_window_frame",
+            {"pid": prepared_pid, "window_id": window_id, "x": 60.0, "y": 60.0, "width": 780.0, "height": 560.0},
+            timeout=10,
+        )
+        require_ok(frame_result, "position browser hotkey window")
+
+        foreground_owner = launch_calculator(ctx)
+        front = ctx.call(
+            "bring_to_front",
+            {"pid": foreground_owner.pid, "window_id": foreground_owner.window_id},
+            timeout=15,
+        )
+        require_ok(front, "bring Calculator forward as hotkey foreground control")
+        time.sleep(0.4)
+
+        def active_foreground_pid() -> int:
+            apps_result = ctx.call("list_apps", {}, timeout=10)
+            require_ok(apps_result, "list_apps foreground probe")
+            for app in structured(apps_result).get("apps") or []:
+                if app.get("active") is True:
+                    return int(app.get("pid") or 0)
+            return 0
+
+        def cursor_position() -> tuple[int, int]:
+            point = wintypes.POINT()
+            user32 = ctypes.windll.user32
+            if not user32.GetCursorPos(ctypes.byref(point)):
+                raise TaskFailure("could not read the physical cursor position for hotkey evidence")
+            return int(point.x), int(point.y)
+
+        def read_hits() -> int | None:
+            try:
+                state = ctx.call(
+                    "get_browser_state",
+                    {"pid": prepared_pid, "window_id": window_id},
+                    timeout=15,
+                    session=browser_session,
+                )
+                if not tool_ok(state):
+                    return None
+                tabs = structured(state).get("tabs") or []
+                if not tabs:
+                    return None
+                active = next((tab for tab in tabs if tab.get("active") is True), tabs[0])
+                title = str((active or {}).get("title") or "")
+                parts = title.split(" - ", 1)[0].split()
+                if len(parts) == 2 and parts[0] == "keys" and parts[1].startswith("h"):
+                    return int(parts[1][1:])
+            except Exception:
+                return None
+            return None
+
+        if not wait_until(lambda: read_hits() == 0, 5.0, 0.25):
+            raise TaskFailure(f"browser hotkey oracle did not start clean: {read_hits()!r}")
+        foreground_before = active_foreground_pid()
+        if foreground_before == 0 or foreground_before == prepared_pid:
+            raise TaskFailure(f"hotkey eval could not place a non-browser foreground owner: {foreground_before}")
+        cursor_before = cursor_position()
+
+        hotkey_args = {
+            "pid": prepared_pid,
+            "window_id": window_id,
+            "keys": ["ctrl", "shift", "h"],
+            "x": 100.0,
+            "y": 150.0,
+        }
+        strict = ctx.call("hotkey", {**hotkey_args, "delivery_mode": "background"}, timeout=20)
+        if tool_ok(strict):
+            raise TaskFailure(f"strict-background Chromium hotkey unexpectedly succeeded: {content_text(strict)}")
+        strict_sc = structured(strict)
+        if strict_sc.get("code") != "background_unavailable":
+            raise TaskFailure(f"strict-background Chromium hotkey returned the wrong refusal: {strict_sc!r}")
+        if read_hits() != 0:
+            raise TaskFailure("strict-background hotkey refusal leaked input to the DOM oracle")
+        if active_foreground_pid() != foreground_before or cursor_position() != cursor_before:
+            raise TaskFailure("strict-background hotkey refusal disturbed foreground or cursor state")
+
+        focus_capture = ctx.temp_root / "browser-hotkey-focus.png"
+        capture = ctx.call(
+            "get_window_state",
+            {
+                "pid": prepared_pid,
+                "window_id": window_id,
+                "include_accessibility_tree": False,
+                "include_screenshot": True,
+                "format": "png",
+                "screenshot_out_file": str(focus_capture),
+                "timeout_ms": 5000,
+            },
+            timeout=15,
+        )
+        require_ok(capture, "capture browser window for hotkey pixel focus")
+
+        fallback = ctx.call(
+            "hotkey",
+            {**hotkey_args, "allow_foreground_fallback": True},
+            timeout=20,
+        )
+        require_ok(fallback, "Chromium hotkey with per-call foreground fallback")
+        fallback_text = content_text(fallback)
+        fallback_sc = structured(fallback)
+        if "allow_foreground_fallback" not in fallback_text:
+            raise TaskFailure(f"hotkey fallback result did not disclose its escalation route: {fallback_text}")
+        delivery = fallback_sc.get("delivery") or {}
+        if delivery.get("mode") != "foreground" or fallback_sc.get("route") != "global_input":
+            raise TaskFailure(f"hotkey fallback structured route was wrong: {fallback_sc!r}")
+        if not wait_until(lambda: read_hits() == 1, 4.0, 0.2):
+            raise TaskFailure(f"browser DOM oracle did not observe the fallback hotkey: {read_hits()!r}")
+        foreground_after = active_foreground_pid()
+        if foreground_after != foreground_before:
+            raise TaskFailure(
+                f"hotkey foreground fallback did not restore foreground ownership: {foreground_before} -> {foreground_after}"
+            )
+        cursor_after = cursor_position()
+        if cursor_after != cursor_before:
+            raise TaskFailure(f"hotkey foreground fallback moved the physical cursor: {cursor_before} -> {cursor_after}")
+        return {
+            "independent_check": "strict refusal leaked zero Ctrl+Shift+H DOM events; one per-call fallback reached the browser keydown oracle exactly once and restored foreground",
+            "strict_refusal": {"code": strict_sc.get("code"), "event_kind": strict_sc.get("event_kind"), "effect": strict_sc.get("effect")},
+            "fallback_route_text": fallback_text.splitlines()[0] if fallback_text else "",
+            "fallback_delivery": fallback_sc.get("delivery"),
+            "hit_count": read_hits(),
+            "foreground_preservation": {"before": foreground_before, "after": foreground_after, "browser_pid": prepared_pid},
+            "cursor_preservation": {"before": cursor_before, "after": cursor_after},
+        }
+    finally:
+        if foreground_owner is not None:
+            close_calculator(ctx, foreground_owner)
+        try:
+            ctx.call("end_session", {"session": browser_session}, timeout=15, session=browser_session)
+        except Exception:
+            pass
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=3)
+
+
 def task_browser_canvas_click_variants(ctx: EvalContext) -> dict[str, Any]:
     """Prove strict-background Chromium double/right clicks reach DOM click oracles."""
     fixtures = Path(__file__).resolve().parent / "fixtures"
@@ -4072,6 +4267,11 @@ TASKS: list[tuple[str, str, TaskFunction]] = [
         "browser-canvas-click-variants",
         "Isolated Chromium canvas reaches DOM double-click and contextmenu oracles through strict background input",
         task_browser_canvas_click_variants,
+    ),
+    (
+        "browser-hotkey-foreground-fallback",
+        "Isolated Chromium hotkey refuses strict background and succeeds through per-call foreground fallback",
+        task_browser_hotkey_foreground_fallback,
     ),
     (
         "wpf-canvas-multi-stroke-drag",
