@@ -3095,6 +3095,7 @@ def run_visual_canvas_click_matrix(
     visual_verify: bool = False,
     input_tool: str = "click",
     expected_oracle_fields: dict[str, Any] | None = None,
+    expect_occlusion_refusal: bool = False,
 ) -> dict[str, Any]:
     """Shared strict-background pixel-click matrix for visual canvas fixtures."""
 
@@ -3170,7 +3171,8 @@ def run_visual_canvas_click_matrix(
             timeout=15,
         )
         require_ok(front_fixture, "arrange visual canvas at top before eval")
-        make_window_topmost(win)
+        if not expect_occlusion_refusal:
+            make_window_topmost(win)
 
         def oracle() -> dict[str, Any] | None:
             latest = getattr(server, "latest_oracle", None)
@@ -3195,11 +3197,22 @@ def run_visual_canvas_click_matrix(
         user32 = ctypes.windll.user32
         screen_w = int(user32.GetSystemMetrics(0))
         screen_h = int(user32.GetSystemMetrics(1))
-        move_calculator_window(
-            ctx,
-            foreground_owner,
-            {"x": float(max(0, screen_w - 560)), "y": float(max(0, screen_h - 790)), "width": 520.0, "height": 760.0},
-        )
+        if expect_occlusion_refusal:
+            frames = [item for item in list_windows(ctx, pid=win.pid) if int(item.get("window_id") or 0) == win.window_id]
+            frame = (frames[0].get("bounds") or {}) if frames else {}
+            target_screen_x = float(frame.get("x") or 80) + float(send_center[0])
+            target_screen_y = float(frame.get("y") or 80) + float(send_center[1])
+            move_calculator_window(
+                ctx,
+                foreground_owner,
+                {"x": float(max(0, target_screen_x - 210)), "y": float(max(0, target_screen_y - 260)), "width": 420.0, "height": 560.0},
+            )
+        else:
+            move_calculator_window(
+                ctx,
+                foreground_owner,
+                {"x": float(max(0, screen_w - 560)), "y": float(max(0, screen_h - 790)), "width": 520.0, "height": 760.0},
+            )
         time.sleep(0.5)
 
         def active_foreground_pid() -> int:
@@ -3220,6 +3233,15 @@ def run_visual_canvas_click_matrix(
                 raise TaskFailure("could not read the physical cursor position for visual-canvas input evidence")
             return int(point.x), int(point.y)
 
+        if expect_occlusion_refusal:
+            probe = wintypes.POINT(int(target_screen_x), int(target_screen_y))
+            hit = user32.WindowFromPoint(probe)
+            root = user32.GetAncestor(hit, 2) if hit else 0
+            if int(root) != int(foreground_owner.window_id):
+                raise TaskFailure(
+                    "occlusion arrangement did not put Calculator at the target point: "
+                    f"point={(probe.x, probe.y)} hit={int(hit)} root={int(root)} calculator={foreground_owner.window_id} fixture={win.window_id}"
+                )
         cursor_before = cursor_position()
         ctx.client.reset_wire_stats()
         started = time.monotonic()
@@ -3235,6 +3257,35 @@ def run_visual_canvas_click_matrix(
         if elapsed_s > latency_budget_s:
             raise TaskFailure(f"strict-background visual canvas click latency regressed: {elapsed_s:.3f}s")
         wire = ctx.client.wire_stats()
+        if expect_occlusion_refusal:
+            if tool_ok(result):
+                raise TaskFailure(f"occluded strict-background visual canvas click unexpectedly succeeded: {content_text(result)!r}")
+            refusal = structured(result)
+            if refusal.get("code") != "background_occluded":
+                raise TaskFailure(f"occluded strict-background visual canvas click returned the wrong refusal: {refusal!r}")
+            time.sleep(0.4)
+            final_oracle = oracle() or {}
+            if final_oracle.get("action_count") != 0 or final_oracle.get("selected") is not None:
+                raise TaskFailure(f"occluded click still reached the visual canvas oracle: {final_oracle!r}")
+            foreground_after = active_foreground_pid()
+            if foreground_after != foreground_before:
+                raise TaskFailure(
+                    f"occluded strict-background visual-only click changed foreground ownership: {foreground_before} -> {foreground_after}"
+                )
+            cursor_after = cursor_position()
+            if abs(cursor_after[0] - cursor_before[0]) > 2 or abs(cursor_after[1] - cursor_before[1]) > 2:
+                raise TaskFailure(
+                    f"occluded strict-background visual-only click moved the physical cursor: {cursor_before} -> {cursor_after}"
+                )
+            return {
+                "independent_check": "covering Calculator produced background_occluded, zero oracle events, unchanged foreground, and an unmoved cursor",
+                "refusal": {"code": refusal.get("code"), "cause": refusal.get("cause"), "text": tool_error_text(result)[:500]},
+                "final_oracle": final_oracle,
+                "elapsed_s": round(elapsed_s, 3),
+                "wire": wire,
+                "foreground_preservation": {"before": foreground_before, "after": foreground_after, "fixture_pid": win.pid},
+                "cursor_preservation": {"before": cursor_before, "after": cursor_after},
+            }
         require_ok(result, "strict-background visual canvas click")
         text = content_text(result)
         if "foreground" in text and "no foreground swap" not in text:
@@ -3323,6 +3374,18 @@ def task_visual_only_canvas_click(ctx: EvalContext) -> dict[str, Any]:
     cua_work = Path(__file__).resolve().parents[2]
     script = cua_work / "cua" / "libs" / "cua-driver" / "tests" / "fixtures" / "apps" / "cross-platform" / "visual-only-canvas" / "main.py"
     return run_visual_canvas_click_matrix(ctx, script, "Cua Visual-Only Canvas Fixture")
+
+
+def task_visual_only_canvas_occlusion_refusal(ctx: EvalContext) -> dict[str, Any]:
+    """Prove strict Tk coordinate input refuses a covered point without input leakage."""
+    cua_work = Path(__file__).resolve().parents[2]
+    script = cua_work / "cua" / "libs" / "cua-driver" / "tests" / "fixtures" / "apps" / "cross-platform" / "visual-only-canvas" / "main.py"
+    return run_visual_canvas_click_matrix(
+        ctx,
+        script,
+        "Cua Visual-Only Canvas Fixture",
+        expect_occlusion_refusal=True,
+    )
 
 
 def task_qt_visual_canvas_click(ctx: EvalContext) -> dict[str, Any]:
@@ -3665,6 +3728,11 @@ TASKS: list[tuple[str, str, TaskFunction]] = [
         "visual-only-canvas-click",
         "Custom-painted visual canvas accepts strict-background pixel click",
         task_visual_only_canvas_click,
+    ),
+    (
+        "visual-only-canvas-occlusion-refusal",
+        "Covered visual-only canvas refuses strict-background click without input leakage",
+        task_visual_only_canvas_occlusion_refusal,
     ),
     (
         "qt-visual-canvas-click",
