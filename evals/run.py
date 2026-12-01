@@ -3096,6 +3096,7 @@ def run_visual_canvas_click_matrix(
     input_tool: str = "click",
     expected_oracle_fields: dict[str, Any] | None = None,
     expect_occlusion_refusal: bool = False,
+    expect_toolkit_refusal: bool = False,
 ) -> dict[str, Any]:
     """Shared strict-background pixel-click matrix for visual canvas fixtures."""
 
@@ -3257,11 +3258,87 @@ def run_visual_canvas_click_matrix(
         if elapsed_s > latency_budget_s:
             raise TaskFailure(f"strict-background visual canvas click latency regressed: {elapsed_s:.3f}s")
         wire = ctx.client.wire_stats()
+        if expect_toolkit_refusal:
+            if tool_ok(result):
+                raise TaskFailure(f"strict-background pointer-reading toolkit click unexpectedly succeeded: {content_text(result)!r}")
+            refusal = structured(result)
+            if refusal.get("code") != "background_unavailable" or refusal.get("reason") != "pointer_reading_toolkit" or refusal.get("toolkit") != "tk":
+                raise TaskFailure(f"strict-background Tk click returned the wrong refusal: {refusal!r}")
+            time.sleep(0.3)
+            refused_oracle = oracle() or {}
+            if refused_oracle.get("action_count") != 0 or refused_oracle.get("selected") is not None:
+                raise TaskFailure(f"strict-background Tk refusal still reached the oracle: {refused_oracle!r}")
+            foreground_after_refusal = active_foreground_pid()
+            cursor_after_refusal = cursor_position()
+            if foreground_after_refusal != foreground_before or cursor_after_refusal != cursor_before:
+                raise TaskFailure(
+                    f"strict Tk refusal disturbed foreground/cursor: fg {foreground_before}->{foreground_after_refusal}, cursor {cursor_before}->{cursor_after_refusal}"
+                )
+            foreground_result = ctx.call(
+                input_tool,
+                {**click_args, "delivery_mode": "foreground"},
+                timeout=15,
+            )
+            require_ok(foreground_result, "explicit foreground Tk control click")
+            if not wait_until(lambda: (oracle() or {}).get("selected") == "send", 4.0, 0.2):
+                raise TaskFailure(f"explicit foreground Tk click did not select send: {oracle()!r}")
+            final_oracle = oracle() or {}
+            if final_oracle.get("action_count") != 1:
+                raise TaskFailure(f"foreground Tk oracle state was incomplete: {final_oracle!r}")
+            foreground_after_foreground = active_foreground_pid()
+            if foreground_after_foreground != foreground_before:
+                raise TaskFailure(
+                    f"explicit foreground Tk click did not restore foreground ownership: {foreground_before} -> {foreground_after_foreground}"
+                )
+            pointer_refusals: dict[str, Any] = {}
+            refusal_requests = {
+                "double_click": click_args,
+                "right_click": click_args,
+                "drag": {
+                    "pid": win.pid,
+                    "window_id": win.window_id,
+                    "from_x": send_center[0],
+                    "from_y": send_center[1],
+                    "to_x": send_center[0] + 30,
+                    "to_y": send_center[1] + 30,
+                    "duration_ms": 120,
+                },
+            }
+            for pointer_tool, pointer_args in refusal_requests.items():
+                pointer_result = ctx.call(pointer_tool, pointer_args, timeout=10)
+                if tool_ok(pointer_result):
+                    raise TaskFailure(f"strict-background Tk {pointer_tool} unexpectedly succeeded: {content_text(pointer_result)!r}")
+                pointer_structured = structured(pointer_result)
+                if (
+                    pointer_structured.get("code") != "background_unavailable"
+                    or pointer_structured.get("reason") != "pointer_reading_toolkit"
+                    or pointer_structured.get("toolkit") != "tk"
+                ):
+                    raise TaskFailure(f"strict-background Tk {pointer_tool} returned the wrong refusal: {pointer_structured!r}")
+                pointer_refusals[pointer_tool] = {
+                    "code": pointer_structured.get("code"),
+                    "reason": pointer_structured.get("reason"),
+                    "toolkit": pointer_structured.get("toolkit"),
+                }
+            if (oracle() or {}).get("action_count") != 1:
+                raise TaskFailure(f"a strict Tk pointer refusal leaked input into the oracle: {oracle()!r}")
+            return {
+                "independent_check": "strict background refused as pointer_reading_toolkit with zero input leakage; explicit foreground delivered exactly once",
+                "strict_refusal": {"code": refusal.get("code"), "reason": refusal.get("reason"), "toolkit": refusal.get("toolkit")},
+                "pointer_refusals": pointer_refusals,
+                "refused_oracle": refused_oracle,
+                "final_oracle": final_oracle,
+                "elapsed_s": round(elapsed_s, 3),
+                "wire": wire,
+                "foreground_preservation": {"before": foreground_before, "after_refusal": foreground_after_refusal, "after_foreground": foreground_after_foreground, "fixture_pid": win.pid},
+                "cursor_preservation": {"before": cursor_before, "after_refusal": cursor_after_refusal},
+                "foreground_route_text": content_text(foreground_result).splitlines()[0] if content_text(foreground_result) else "",
+            }
         if expect_occlusion_refusal:
             if tool_ok(result):
                 raise TaskFailure(f"occluded strict-background visual canvas click unexpectedly succeeded: {content_text(result)!r}")
             refusal = structured(result)
-            if refusal.get("code") != "background_occluded":
+            if refusal.get("code") != "background_unavailable" or refusal.get("reason") != "pointer_reading_toolkit":
                 raise TaskFailure(f"occluded strict-background visual canvas click returned the wrong refusal: {refusal!r}")
             time.sleep(0.4)
             final_oracle = oracle() or {}
@@ -3278,7 +3355,7 @@ def run_visual_canvas_click_matrix(
                     f"occluded strict-background visual-only click moved the physical cursor: {cursor_before} -> {cursor_after}"
                 )
             return {
-                "independent_check": "covering Calculator produced background_occluded, zero oracle events, unchanged foreground, and an unmoved cursor",
+                "independent_check": "covering Calculator did not bypass the pointer_reading_toolkit refusal: zero oracle events, unchanged foreground, and an unmoved cursor",
                 "refusal": {"code": refusal.get("code"), "cause": refusal.get("cause"), "text": tool_error_text(result)[:500]},
                 "final_oracle": final_oracle,
                 "elapsed_s": round(elapsed_s, 3),
@@ -3373,7 +3450,12 @@ def task_visual_only_canvas_click(ctx: EvalContext) -> dict[str, Any]:
     """Matrix custom-painted visual canvas input with an app-owned loopback oracle."""
     cua_work = Path(__file__).resolve().parents[2]
     script = cua_work / "cua" / "libs" / "cua-driver" / "tests" / "fixtures" / "apps" / "cross-platform" / "visual-only-canvas" / "main.py"
-    return run_visual_canvas_click_matrix(ctx, script, "Cua Visual-Only Canvas Fixture")
+    return run_visual_canvas_click_matrix(
+        ctx,
+        script,
+        "Cua Visual-Only Canvas Fixture",
+        expect_toolkit_refusal=True,
+    )
 
 
 def task_visual_only_canvas_occlusion_refusal(ctx: EvalContext) -> dict[str, Any]:
@@ -3726,7 +3808,7 @@ TASKS: list[tuple[str, str, TaskFunction]] = [
     ),
     (
         "visual-only-canvas-click",
-        "Custom-painted visual canvas accepts strict-background pixel click",
+        "Tk visual canvas refuses strict background and accepts explicit foreground input",
         task_visual_only_canvas_click,
     ),
     (
