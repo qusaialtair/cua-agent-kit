@@ -1172,6 +1172,35 @@ def bounds_close_enough(actual: dict[str, Any], expected: dict[str, float], tole
     return all(abs(float(actual.get(key, -999999)) - value) <= tolerance for key, value in expected.items())
 
 
+def make_window_topmost(win: OwnedWindow) -> None:
+    """Keep a harness-owned window visible without activating it.
+
+    These rows measure input delivery to a visible non-foreground target. On
+    the active workstation they are not occlusion-refusal tests: unrelated
+    full-screen user windows can otherwise cover a newly arranged harness
+    window when foreground-lock timing prevents the one-time bring_to_front
+    arrangement from sticking. The foreground control is moved outside the
+    stroke/click area, so the topmost style controls only target visibility;
+    it does not make the target active or foreground.
+    """
+    user32 = ctypes.windll.user32
+    user32.SetWindowPos.argtypes = [
+        wintypes.HWND,
+        wintypes.HWND,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        wintypes.UINT,
+    ]
+    user32.SetWindowPos.restype = wintypes.BOOL
+    flags = 0x0001 | 0x0002 | 0x0010  # SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE
+    hwnd_topmost = wintypes.HWND(ctypes.c_void_p(-1).value)
+    if not user32.SetWindowPos(wintypes.HWND(win.window_id), hwnd_topmost, 0, 0, 0, 0, flags):
+        err = ctypes.GetLastError()
+        raise TaskFailure(f"could not make harness window {win.window_id} topmost without activation: win32 error {err}")
+
+
 def move_calculator_window(ctx: EvalContext, win: OwnedWindow, expected: dict[str, float]) -> None:
     result = ctx.call(
         "set_window_frame",
@@ -2034,6 +2063,14 @@ def task_browser_canvas_multi_stroke_drag(ctx: EvalContext) -> dict[str, Any]:
             timeout=15,
         )
         require_ok(front_browser, "arrange isolated browser at top before canvas eval")
+        make_window_topmost(
+            OwnedWindow(
+                kind="browser-canvas",
+                pid=prepared_pid,
+                window_id=window_id,
+                title=str(native.get("title") or "browser-canvas"),
+            )
+        )
         time.sleep(0.3)
 
         def capture(path: Path) -> dict[str, Any]:
@@ -2054,6 +2091,18 @@ def task_browser_canvas_multi_stroke_drag(ctx: EvalContext) -> dict[str, Any]:
             return structured(result)
 
         capture(before)
+
+        def capture_has_origin_marker(path: Path) -> bool:
+            width, height, bpp, pixels = decode_png(path)
+            return any(
+                pixels[index] > 200 and pixels[index + 1] < 100 and pixels[index + 2] > 200
+                for index in range(0, width * height * bpp, bpp)
+            )
+
+        marker_deadline = time.monotonic() + 8.0
+        while not capture_has_origin_marker(before) and time.monotonic() < marker_deadline:
+            time.sleep(0.35)
+            capture(before)
 
         # Put a different harness-owned app in front before the strict-background
         # drag. Calculator is small enough to leave the upper-left canvas stroke
@@ -2789,6 +2838,7 @@ def task_electron_embedded_drag(ctx: EvalContext) -> dict[str, Any]:
             timeout=15,
         )
         require_ok(front_electron, "arrange Electron harness at top before eval")
+        make_window_topmost(win)
         time.sleep(0.8)
         capture_window_png(ctx, win, before)
         initial_status = electron_drag_status(ctx, win)
@@ -2971,6 +3021,7 @@ def run_visual_canvas_click_matrix(
             timeout=15,
         )
         require_ok(front_fixture, "arrange visual canvas at top before eval")
+        make_window_topmost(win)
 
         def oracle() -> dict[str, Any] | None:
             latest = getattr(server, "latest_oracle", None)
@@ -3038,7 +3089,11 @@ def run_visual_canvas_click_matrix(
             if visual.get("effect") != "changed" or int(visual.get("changed_pixels") or 0) <= 0:
                 raise TaskFailure(f"visual canvas click visual verification did not detect the repaint: {visual!r}")
         if not wait_until(lambda: (oracle() or {}).get("selected") == "send", 4.0, 0.2):
-            raise TaskFailure(f"visual canvas oracle did not select send: {oracle()!r}; click_args={click_args!r}; send_pixels={send_pixels}")
+            raise TaskFailure(
+                "visual canvas oracle did not select send: "
+                f"{oracle()!r}; click_args={click_args!r}; send_pixels={send_pixels}; "
+                f"route_text={content_text(result)!r}; result={structured(result)!r}"
+            )
         final_oracle = oracle() or {}
         if final_oracle.get("action_count") != 1 or final_oracle.get("pid") != win.pid:
             raise TaskFailure(f"visual canvas oracle state was incomplete: {final_oracle!r}")
