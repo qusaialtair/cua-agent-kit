@@ -1,0 +1,4 @@
+session hwnd=0xf20fda item=34ms device_ready=34ms started=50ms
+capture hwnd=0xf20fda warm=false copy=2ms
+capture hwnd=0xf20fda warm=true copy=2ms
+capture hwnd=0xf20fda warm=true copy=2ms
