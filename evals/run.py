@@ -701,11 +701,14 @@ def task_notepad_type_text_value(ctx: EvalContext) -> dict[str, Any]:
         visual = structured(write_result).get("visual_verification")
         if not isinstance(visual, dict) or visual.get("effect") != "changed" or int(visual.get("changed_pixels") or 0) <= 0:
             raise TaskFailure(f"type_text omitted positive visual verification evidence: {visual!r}")
+        if elapsed_s > 0.3:
+            raise TaskFailure(f"first visual typing verification latency regressed after WGC prewarm: {elapsed_s:.3f}s")
         return {
             "effect": structured(write_result).get("effect"),
             "route": structured(write_result).get("route"),
             "independent_check": "get_window_state Document value exact match",
             "elapsed_s": round(elapsed_s, 3),
+            "latency_budget_s": 0.3,
             "visual_verification": visual,
         }
     finally:

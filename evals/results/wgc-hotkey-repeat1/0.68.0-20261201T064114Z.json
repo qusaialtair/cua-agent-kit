@@ -1,0 +1,49 @@
+{
+  "driver_version": "0.68.0",
+  "driver_path": "C:\\Users\\Work\\Documents\\antigravity\\cua-work\\cua\\libs\\cua-driver\\rust\\target\\release\\cua-driver.exe",
+  "started_at": "2026-12-01T06:41:03.887691+00:00",
+  "finished_at": "2026-12-01T06:41:14.876355+00:00",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "mcp_server": {
+    "name": "cua-driver",
+    "version": "0.68.0"
+  },
+  "session": "cua-agent-kit-eval-87272813",
+  "tasks": [
+    {
+      "task_id": "notepad-hotkey-ctrl-n",
+      "title": "Notepad Ctrl+N hotkey creates a tab",
+      "status": "pass",
+      "duration_s": 10.483,
+      "error": "",
+      "details": {
+        "tab_count_before": 2,
+        "tab_count_after": 3,
+        "foreground_escalation": true,
+        "elapsed_s": 0.316,
+        "visual_verification": {
+          "changed_bounds": {
+            "bottom": 32,
+            "left": 296,
+            "right": 794,
+            "top": 20
+          },
+          "changed_pixels": 494,
+          "effect": "changed",
+          "height": 1017,
+          "max_channel_delta": 207,
+          "threshold": 25,
+          "total_pixels": 1940436,
+          "width": 1908
+        }
+      }
+    }
+  ],
+  "summary": {
+    "pass": 1,
+    "fail": 0,
+    "unknown": 0,
+    "total": 1,
+    "duration_s": 10.989
+  }
+}
