@@ -1,0 +1,53 @@
+{
+  "driver_version": "0.68.0",
+  "driver_path": "C:\\Users\\Work\\Documents\\antigravity\\cua-work\\dist\\cua-driver-0.68.0-cua-plus.exe",
+  "started_at": "2026-12-01T10:28:18.512053+00:00",
+  "finished_at": "2026-12-01T10:29:08.094581+00:00",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "mcp_server": {
+    "name": "cua-driver",
+    "version": "0.68.0"
+  },
+  "session": "cua-agent-kit-eval-20d5a484",
+  "tasks": [
+    {
+      "task_id": "browser-canvas-multi-stroke-drag",
+      "title": "Isolated Chromium canvas draws disconnected strokes through strict background input",
+      "status": "fail",
+      "duration_s": 13.033,
+      "error": "browser canvas drag shape_match centerline coverage is too low: {'coverage_permille': 0, 'covered_samples': 0, 'expected_samples': 322, 'tolerance_px': 6, 'unexpected_changed_pixels': 0, 'unexpected_permille': 0}",
+      "details": {}
+    },
+    {
+      "task_id": "electron-embedded-drag",
+      "title": "Electron embedded Chromium accepts strict-background drag to the drop target",
+      "status": "fail",
+      "duration_s": 10.518,
+      "error": "Electron drag did not reach the drop target: 'drag_status=idle'",
+      "details": {}
+    },
+    {
+      "task_id": "visual-only-canvas-click",
+      "title": "Custom-painted visual canvas accepts strict-background pixel click",
+      "status": "fail",
+      "duration_s": 12.566,
+      "error": "visual canvas oracle did not select send: {'fixture': 'visual-only-canvas/v1', 'pid': 9812, 'ready': True, 'selected': None, 'action_count': 0}; click_args={'pid': 9812, 'window_id': 3543128, 'x': 389.3967108458816, 'y': 249.6966900284505}; send_pixels=28822",
+      "details": {}
+    },
+    {
+      "task_id": "sdl-game-canvas-click",
+      "title": "SDL accelerated game canvas accepts strict-background pixel click",
+      "status": "fail",
+      "duration_s": 13.348,
+      "error": "visual canvas oracle did not select send: {'fixture': 'sdl-game-canvas/v1', 'pid': 56424, 'ready': True, 'render_driver': 'direct3d11', 'selected': 'save', 'action_count': 1, 'last_event_pos': [259, 137]}; click_args={'pid': 56424, 'window_id': 5116420, 'x': 389.5, 'y': 251.0}; send_pixels=36108",
+      "details": {}
+    }
+  ],
+  "summary": {
+    "pass": 0,
+    "fail": 4,
+    "unknown": 0,
+    "total": 4,
+    "duration_s": 49.582
+  }
+}

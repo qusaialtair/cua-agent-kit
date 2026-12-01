@@ -320,3 +320,7 @@ New measured evidence (`evals/results/encoding-transport/0.68.0-20261201T102005Z
 
 A driver-side screenshot-digest/deduplication feature was considered and deferred: capture identity already exists for action admission, while transcript-level image suppression is client policy (as Hermes implements) rather than driver semantics. Adding another hash to every screenshot response would cost driver time without solving the model-context policy problem.
 
+### SDL high-DPI eval coordinate-space fix (2026-12-01)
+
+The repeated SDL failure was a fixture environment bug, not a driver input regression. On the current high-DPI workstation the pygame/SDL window was physically about 1140 px wide while the fixture oracle still interpreted mouse positions in its 760-wide logical coordinate space. A click at screenshot x=389.5 reached SDL as x=259, selecting Save instead of Send. Forcing SDL per-monitor-v2 DPI awareness before pygame initialization makes logical and physical pixels match. Final proof (`evals/results/sdl-dpi-fix-final/0.68.0-20261201T103355Z.json`): strict-background click selected Send exactly once at oracle position `[393,220]`, changed 9360 repaint pixels, preserved foreground owner pid, and completed in **0.098 s**. The negative unawareness experiment remained misscaled, confirming DPI awareness rather than input routing as the cause.
+

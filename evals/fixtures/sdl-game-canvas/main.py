@@ -2,6 +2,11 @@ import argparse, json, os, threading, time, urllib.request
 
 # Force the accelerated D3D11 SDL render driver on the Windows matrix host.
 os.environ.setdefault("SDL_RENDER_DRIVER", "direct3d11")
+# Keep the oracle coordinate space physical-pixel identical on high-DPI
+# Windows hosts. DPI-unaware virtualisation instead scales mouse events away
+# from the accelerated renderer coordinate space.
+os.environ.setdefault("SDL_WINDOWS_DPI_AWARENESS", "permonitorv2")
+os.environ.setdefault("SDL_WINDOWS_DPI_SCALING", "0")
 
 import pygame
 from pygame._sdl2.video import Renderer, Window
