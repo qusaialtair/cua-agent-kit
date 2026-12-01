@@ -11,3 +11,5 @@ evals/results/tmp/
 evals/results/[0-9]*.json
 evals/results/[0-9]*.md
 evals/.build/
+evals/fixtures/wpf-canvas/obj/
+evals/fixtures/wpf-canvas/bin/
