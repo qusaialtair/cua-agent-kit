@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>clicks l0 d0 r0</title>
+  <style>
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #202020; }
+    canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; background: #fff; touch-action: none; }
+  </style>
+</head>
+<body>
+<canvas id="surface"></canvas>
+<script>
+(() => {
+  const canvas = document.getElementById('surface');
+  const context = canvas.getContext('2d');
+  let clicks = 0;
+  let doubleClicks = 0;
+  let rightClicks = 0;
+
+  function paint() {
+    canvas.width = Math.max(1, window.innerWidth);
+    canvas.height = Math.max(1, window.innerHeight);
+    context.fillStyle = '#fff';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    // Deterministic origin marker used by the native-window eval harness.
+    context.fillStyle = '#ff00ff';
+    context.fillRect(8, 8, 8, 8);
+  }
+
+  function publish() {
+    document.title = `clicks l${clicks} d${doubleClicks} r${rightClicks}`;
+  }
+
+  canvas.addEventListener('click', () => {
+    clicks += 1;
+    publish();
+  });
+  canvas.addEventListener('dblclick', () => {
+    doubleClicks += 1;
+    publish();
+  });
+  canvas.addEventListener('contextmenu', (event) => {
+    event.preventDefault();
+    rightClicks += 1;
+    publish();
+  });
+  window.addEventListener('resize', paint);
+  paint();
+  publish();
+})();
+</script>
+</body>
+</html>

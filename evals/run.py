@@ -2103,6 +2103,283 @@ def task_paint_canvas_cat_face_strokes(ctx: EvalContext) -> dict[str, Any]:
         close_paint(ctx, win)
 
 
+def task_browser_canvas_click_variants(ctx: EvalContext) -> dict[str, Any]:
+    """Prove strict-background Chromium double/right clicks reach DOM click oracles."""
+    fixtures = Path(__file__).resolve().parent / "fixtures"
+    if not (fixtures / "canvas-clicks.html").exists():
+        raise TaskFailure("evals/fixtures/canvas-clicks.html is missing")
+    server = ReusableThreadingServer(("127.0.0.1", 0), functools.partial(QuietHttpHandler, directory=str(fixtures)))
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    browser_session = f"{ctx.session}-browser-click-variants"
+    prepared_pid: int | None = None
+    foreground_owner: OwnedWindow | None = None
+    before = ctx.temp_root / "browser-click-variants-before.png"
+    try:
+        prepare = ctx.call(
+            "browser_prepare",
+            {"allow_launch": True, "profile": {"mode": "isolated_new"}},
+            timeout=70,
+            session=browser_session,
+        )
+        require_ok(prepare, "browser_prepare isolated profile for click variants")
+        prepared_pid = int(structured(prepare).get("prepared_pid") or 0) or None
+        if prepared_pid is None:
+            raise TaskFailure("browser_prepare did not return prepared_pid")
+
+        def browser_window() -> dict[str, Any] | None:
+            wins = list_windows(ctx, pid=prepared_pid)
+            return wins[0] if wins else None
+
+        if not wait_until(lambda: browser_window() is not None, 8.0, 0.3):
+            raise TaskFailure("isolated browser window did not appear for click-variant eval")
+        native = browser_window()
+        assert native is not None
+        window_id = int(native["window_id"])
+        bind = ctx.call(
+            "get_browser_state",
+            {"pid": prepared_pid, "window_id": window_id},
+            timeout=30,
+            session=browser_session,
+        )
+        require_ok(bind, "bind isolated browser click-variant window")
+        bind_sc = structured(bind)
+        target_id = str(bind_sc.get("target_id") or "")
+        tabs = bind_sc.get("tabs") or []
+        tab_id = str((tabs[0] or {}).get("tab_id") or "") if tabs else ""
+        if not target_id or not tab_id:
+            raise TaskFailure("browser click-variant bind did not return target_id/tab_id")
+        navigate = ctx.call(
+            "browser_navigate",
+            {
+                "target_id": target_id,
+                "tab_id": tab_id,
+                "url": f"http://127.0.0.1:{server.server_address[1]}/canvas-clicks.html",
+            },
+            timeout=30,
+            session=browser_session,
+        )
+        require_ok(navigate, "browser_navigate click-variant fixture")
+        time.sleep(0.8)
+
+        frame_result = ctx.call(
+            "set_window_frame",
+            {"pid": prepared_pid, "window_id": window_id, "x": 40.0, "y": 40.0, "width": 901.0, "height": 641.0},
+            timeout=10,
+        )
+        require_ok(frame_result, "position browser click-variant window")
+        front_browser = ctx.call("bring_to_front", {"pid": prepared_pid, "window_id": window_id}, timeout=15)
+        require_ok(front_browser, "arrange isolated browser at top before click-variant eval")
+        make_window_topmost(
+            OwnedWindow(
+                kind="browser-click-variants",
+                pid=prepared_pid,
+                window_id=window_id,
+                title=str(native.get("title") or "browser-click-variants"),
+            )
+        )
+        time.sleep(0.3)
+
+        foreground_owner = launch_calculator(ctx)
+        front = ctx.call(
+            "bring_to_front",
+            {"pid": foreground_owner.pid, "window_id": foreground_owner.window_id},
+            timeout=15,
+        )
+        require_ok(front, "bring Calculator forward as click-variant foreground control")
+        user32 = ctypes.windll.user32
+        screen_w = int(user32.GetSystemMetrics(0))
+        screen_h = int(user32.GetSystemMetrics(1))
+        move_calculator_window(
+            ctx,
+            foreground_owner,
+            {"x": float(max(0, screen_w - 560)), "y": float(max(0, screen_h - 790)), "width": 520.0, "height": 760.0},
+        )
+        time.sleep(0.4)
+
+        def active_foreground_pid() -> int:
+            apps_result = ctx.call("list_apps", {}, timeout=10)
+            require_ok(apps_result, "list_apps foreground probe")
+            for app in structured(apps_result).get("apps") or []:
+                if app.get("active") is True:
+                    return int(app.get("pid") or 0)
+            return 0
+
+        foreground_before = active_foreground_pid()
+        if foreground_before == 0 or foreground_before == prepared_pid:
+            raise TaskFailure(f"click-variant eval could not place a non-browser foreground owner: {foreground_before}")
+
+        def cursor_position() -> tuple[int, int]:
+            point = wintypes.POINT()
+            if not user32.GetCursorPos(ctypes.byref(point)):
+                raise TaskFailure("could not read the physical cursor position for browser click-variant evidence")
+            return int(point.x), int(point.y)
+
+        def capture(path: Path) -> None:
+            result = ctx.call(
+                "get_window_state",
+                {
+                    "pid": prepared_pid,
+                    "window_id": window_id,
+                    "include_accessibility_tree": False,
+                    "include_screenshot": True,
+                    "format": "png",
+                    "screenshot_out_file": str(path),
+                    "timeout_ms": 5000,
+                },
+                timeout=15,
+            )
+            require_ok(result, "capture browser click-variant window")
+
+        def magenta_marker() -> tuple[int, int] | None:
+            capture(before)
+            width, height, bpp, pixels = decode_png(before)
+            found: list[tuple[int, int]] = []
+            for y in range(height):
+                row = y * width
+                for x in range(width):
+                    index = (row + x) * bpp
+                    if pixels[index] > 200 and pixels[index + 1] < 100 and pixels[index + 2] > 200:
+                        found.append((x, y))
+            if not found:
+                return None
+            return min(x for x, _y in found), min(y for _x, y in found)
+
+        marker: tuple[int, int] | None = None
+        marker_deadline = time.monotonic() + 6.0
+        while marker is None and time.monotonic() < marker_deadline:
+            marker = magenta_marker()
+            if marker is None:
+                time.sleep(0.35)
+        if marker is None:
+            raise TaskFailure("browser click-variant origin marker was not visible in the native capture")
+        initial_cursor = cursor_position()
+        # Keep the target well away from the current hardware pointer so an
+        # unchanged before/after cursor cannot be explained by coincidence.
+        # Native capture coordinates map to this arranged window at roughly
+        # (41,41) after the one-pixel border; the wide margin absorbs small
+        # frame differences without depending on exact non-client metrics.
+        click_x = marker[0] + 120
+        click_y = marker[1] + 110
+        for x_offset, y_offset in ((120, 110), (260, 110), (120, 250), (360, 250), (520, 110)):
+            candidate_x = marker[0] + x_offset
+            candidate_y = marker[1] + y_offset
+            estimated_screen = (candidate_x + 41, candidate_y + 41)
+            cursor_dx = abs(estimated_screen[0] - initial_cursor[0])
+            cursor_dy = abs(estimated_screen[1] - initial_cursor[1])
+            if max(cursor_dx, cursor_dy) > 48:
+                click_x, click_y = candidate_x, candidate_y
+                break
+
+        def parse_counts(title: str) -> dict[str, int] | None:
+            base = title.split(" - ", 1)[0].strip()
+            parts = base.split()
+            if len(parts) != 4 or parts[0] != "clicks":
+                return None
+            try:
+                return {
+                    "click": int(parts[1].removeprefix("l")),
+                    "double": int(parts[2].removeprefix("d")),
+                    "right": int(parts[3].removeprefix("r")),
+                }
+            except ValueError:
+                return None
+
+        def read_counts() -> dict[str, int] | None:
+            try:
+                state = ctx.call(
+                    "get_browser_state",
+                    {"pid": prepared_pid, "window_id": window_id},
+                    timeout=15,
+                    session=browser_session,
+                )
+                if not tool_ok(state):
+                    return None
+                tabs = structured(state).get("tabs") or []
+                if not tabs:
+                    return None
+                active = next((tab for tab in tabs if tab.get("active") is True), tabs[0])
+                return parse_counts(str((active or {}).get("title") or ""))
+            except Exception:
+                return None
+
+        clean_counts = {"click": 0, "double": 0, "right": 0}
+        if not wait_until(lambda: read_counts() == clean_counts, 5.0, 0.25):
+            raise TaskFailure(f"browser click-variant oracle did not start clean: {read_counts()!r}")
+
+        cursor_before = initial_cursor
+        click_args = {
+            "pid": prepared_pid,
+            "window_id": window_id,
+            "x": float(click_x),
+            "y": float(click_y),
+            "delivery_mode": "background",
+        }
+        ctx.client.reset_wire_stats()
+        double_started = time.monotonic()
+        double_result = ctx.call("double_click", click_args, timeout=15)
+        double_elapsed = time.monotonic() - double_started
+        require_ok(double_result, "strict-background browser double-click")
+        double_text = content_text(double_result)
+        if "Injected double-click" not in double_text or "no foreground swap" not in double_text:
+            raise TaskFailure(f"browser double-click used an unexpected route: {double_text}")
+        if not wait_until(lambda: (read_counts() or {}).get("double") == 1, 4.0, 0.2):
+            raise TaskFailure(f"browser DOM oracle did not observe the double-click: {read_counts()!r}")
+        after_double = read_counts() or {}
+        if after_double != {"click": 2, "double": 1, "right": 0}:
+            raise TaskFailure(f"browser double-click DOM count sequence was wrong: {after_double!r}")
+
+        right_started = time.monotonic()
+        right_result = ctx.call("right_click", click_args, timeout=15)
+        right_elapsed = time.monotonic() - right_started
+        wire = ctx.client.wire_stats()
+        require_ok(right_result, "strict-background browser right-click")
+        right_text = content_text(right_result)
+        if "Injected right-click" not in right_text or "no foreground swap" not in right_text:
+            raise TaskFailure(f"browser right-click used an unexpected route: {right_text}")
+        if not wait_until(lambda: (read_counts() or {}).get("right") == 1, 4.0, 0.2):
+            raise TaskFailure(f"browser DOM oracle did not observe the right-click: {read_counts()!r}")
+        final_counts = read_counts() or {}
+        if final_counts != {"click": 2, "double": 1, "right": 1}:
+            raise TaskFailure(f"browser click-variant final DOM counts were wrong: {final_counts!r}")
+
+        foreground_after = active_foreground_pid()
+        if foreground_after != foreground_before:
+            raise TaskFailure(
+                f"strict-background browser click variants changed foreground ownership: {foreground_before} -> {foreground_after}"
+            )
+        cursor_after = cursor_position()
+        if cursor_after != cursor_before:
+            raise TaskFailure(
+                f"strict-background browser click variants moved the physical cursor: {cursor_before} -> {cursor_after}"
+            )
+        return {
+            "independent_check": "DOM title oracle observed exactly two click events plus one dblclick for double_click and exactly one contextmenu for right_click",
+            "marker": list(marker),
+            "click_point": [click_x, click_y],
+            "after_double": after_double,
+            "final_counts": final_counts,
+            "double_elapsed_s": round(double_elapsed, 3),
+            "right_elapsed_s": round(right_elapsed, 3),
+            "wire": wire,
+            "double_route_text": double_text.splitlines()[0] if double_text else "",
+            "right_route_text": right_text.splitlines()[0] if right_text else "",
+            "foreground_preservation": {"before": foreground_before, "after": foreground_after, "browser_pid": prepared_pid},
+            "cursor_preservation": {"before": cursor_before, "after": cursor_after},
+        }
+    finally:
+        if foreground_owner is not None:
+            close_calculator(ctx, foreground_owner)
+        try:
+            ctx.call("end_session", {"session": browser_session}, timeout=15, session=browser_session)
+        except Exception:
+            pass
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=3)
+        before.unlink(missing_ok=True)
+
+
 def task_browser_canvas_multi_stroke_drag(ctx: EvalContext) -> dict[str, Any]:
     """Prove strict-background multi-stroke drawing on a Chromium HTML canvas.
 
@@ -3790,6 +4067,11 @@ TASKS: list[tuple[str, str, TaskFunction]] = [
         "browser-canvas-multi-stroke-drag",
         "Isolated Chromium canvas draws disconnected strokes through strict background input",
         task_browser_canvas_multi_stroke_drag,
+    ),
+    (
+        "browser-canvas-click-variants",
+        "Isolated Chromium canvas reaches DOM double-click and contextmenu oracles through strict background input",
+        task_browser_canvas_click_variants,
     ),
     (
         "wpf-canvas-multi-stroke-drag",
