@@ -856,6 +856,122 @@ def task_notepad_screenshot_encoding_transport(ctx: EvalContext) -> dict[str, An
         cleanup_notepad_window(ctx, win, [])
 
 
+def task_browser_screenshot_encoding_transport(ctx: EvalContext) -> dict[str, Any]:
+    """Measure PNG versus JPEG transport cost for continuous-tone content."""
+    fixtures = Path(__file__).resolve().parent / "fixtures"
+    if not (fixtures / "encoding-texture.html").exists():
+        raise TaskFailure("evals/fixtures/encoding-texture.html is missing")
+    server = ReusableThreadingServer(("127.0.0.1", 0), functools.partial(QuietHttpHandler, directory=str(fixtures)))
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    browser_session = f"{ctx.session}-encoding-texture"
+    prepared_pid: int | None = None
+    try:
+        prepare = ctx.call(
+            "browser_prepare",
+            {"allow_launch": True, "profile": {"mode": "isolated_new"}},
+            timeout=70,
+            session=browser_session,
+        )
+        require_ok(prepare, "browser_prepare isolated profile for encoding texture")
+        prepared_pid = int(structured(prepare).get("prepared_pid") or 0) or None
+        if prepared_pid is None:
+            raise TaskFailure("browser_prepare did not return prepared_pid")
+        if not wait_until(lambda: bool(list_windows(ctx, pid=prepared_pid)), 8.0, 0.3):
+            raise TaskFailure("isolated browser window did not appear for encoding texture eval")
+        native = list_windows(ctx, pid=prepared_pid)[0]
+        window_id = int(native["window_id"])
+        # This is a transport measurement, not a strict-background input row.
+        # Chromium may defer large canvas paints while the window is hidden behind
+        # the user's full-screen windows, so arrange the harness browser visibly
+        # before measuring the screenshot bytes.
+        front_browser = ctx.call(
+            "bring_to_front",
+            {"pid": prepared_pid, "window_id": window_id},
+            timeout=15,
+        )
+        require_ok(front_browser, "arrange encoding browser visibly before screenshot measurement")
+        bind = ctx.call(
+            "get_browser_state",
+            {"pid": prepared_pid, "window_id": window_id},
+            timeout=30,
+            session=browser_session,
+        )
+        require_ok(bind, "bind isolated browser encoding window")
+        bind_sc = structured(bind)
+        target_id = str(bind_sc.get("target_id") or "")
+        tabs = bind_sc.get("tabs") or []
+        tab_id = str((tabs[0] or {}).get("tab_id") or "") if tabs else ""
+        if not target_id or not tab_id:
+            raise TaskFailure("encoding browser bind did not return target_id/tab_id")
+        port = int(server.server_address[1])
+        navigate = ctx.call(
+            "browser_navigate",
+            {"target_id": target_id, "tab_id": tab_id, "url": f"http://127.0.0.1:{port}/encoding-texture.html"},
+            timeout=30,
+            session=browser_session,
+        )
+        require_ok(navigate, "browser_navigate encoding texture fixture")
+        time.sleep(1.0)
+
+        observations: dict[str, dict[str, Any]] = {}
+        for encoding in ("png", "jpeg"):
+            args = {
+                "pid": prepared_pid,
+                "window_id": window_id,
+                "include_accessibility_tree": False,
+                "include_screenshot": True,
+                "max_image_dimension": 1200,
+                "format": encoding,
+                **({"quality": 85} if encoding == "jpeg" else {}),
+            }
+            ctx.client.reset_wire_stats()
+            started = time.monotonic()
+            result = ctx.call("get_window_state", args, timeout=20)
+            elapsed_s = time.monotonic() - started
+            wire = ctx.client.wire_stats()
+            require_ok(result, f"get_window_state texture format={encoding}")
+            sc = structured(result)
+            expected_mime = f"image/{encoding}"
+            if sc.get("screenshot_mime_type") != expected_mime:
+                raise TaskFailure(f"texture {encoding} screenshot MIME mismatch: {sc.get('screenshot_mime_type')!r}")
+            image_parts = [item for item in result.get("content") or [] if isinstance(item, dict) and item.get("type") == "image"]
+            if not image_parts or image_parts[0].get("mimeType") != expected_mime:
+                raise TaskFailure(f"texture {encoding} image content part missing or wrong MIME")
+            observations[encoding] = {
+                "elapsed_s": round(elapsed_s, 3),
+                "wire": wire,
+                "width": sc.get("screenshot_width"),
+                "height": sc.get("screenshot_height"),
+                "mime_type": sc.get("screenshot_mime_type"),
+            }
+        png = observations["png"]
+        jpeg = observations["jpeg"]
+        if (png["width"], png["height"]) != (jpeg["width"], jpeg["height"]):
+            raise TaskFailure(f"texture PNG/JPEG screenshot geometry diverged: {observations!r}")
+        png_bytes = int(png["wire"]["total_bytes"])
+        jpeg_bytes = int(jpeg["wire"]["total_bytes"])
+        if png_bytes <= 0 or jpeg_bytes <= 0:
+            raise TaskFailure(f"texture screenshot wire byte measurements were empty: {observations!r}")
+        ratio = jpeg_bytes / png_bytes
+        if ratio >= 0.50:
+            raise TaskFailure(f"continuous-tone JPEG transport was not meaningfully smaller: ratio={ratio:.3f} {observations!r}")
+        return {
+            "independent_check": "continuous-tone PNG/JPEG returned matching geometry and MIME; exact wire cost measured",
+            "png": png,
+            "jpeg": jpeg,
+            "jpeg_to_png_wire_ratio": round(ratio, 3),
+        }
+    finally:
+        try:
+            ctx.call("end_session", {"session": browser_session}, timeout=15, session=browser_session)
+        except Exception:
+            pass
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=3)
+
+
 def task_notepad_scroll_long_document(ctx: EvalContext) -> dict[str, Any]:
     marker = unique_text("CUA-KIT-SCROLL")
     win = notepad_open_window_and_tab(ctx)
@@ -3451,6 +3567,11 @@ TASKS: list[tuple[str, str, TaskFunction]] = [
         "notepad-screenshot-encoding-transport",
         "Notepad PNG/JPEG screenshot transport cost comparison",
         task_notepad_screenshot_encoding_transport,
+    ),
+    (
+        "browser-screenshot-encoding-transport",
+        "Continuous-tone browser PNG/JPEG screenshot transport cost comparison",
+        task_browser_screenshot_encoding_transport,
     ),
     ("paint-pixel-click-tool", "Paint pixel click selects a tool", task_paint_pixel_click),
     (
