@@ -141,6 +141,10 @@ The cat-face eval initially exposed a harness bug rather than a driver bug: the 
 
 The metrics are plumbed through the closed action output contract, dispatch projection, generated contract manifest, and Python/TypeScript UniFFI records. They remain evidence rather than confirmation and never upgrade the action effect. Final release-binary Paint evidence (`evals/results/shape-final-strict/0.68.0-20261130T223724Z.json`): polyline 804/804 centerline samples covered, 0 unexpected pixels, independent vertex 170/127 changed/dark px and chord exactly 0 px; disconnected multi-stroke 448/448 covered, 0 unexpected, both line crops changed and connector exactly 0 px; cat face 2544/2544 covered, 0 unexpected, feature crops changed and the clearance-aware pen-lift probe exactly 0 px. All three rows passed in one release-binary focused eval.
 
+### Posted-click settle optimization rejected (2026-12-01)
+
+An experiment removed the 50 ms post-burst settle whenever `WS_EX_NOACTIVATE` was successfully applied. This was reverted before commit: the settle is not merely an observation delay. Posted mouse messages are asynchronous, and the guard must remain armed while the target thread processes them; dropping it immediately after `PostMessage` can reopen the click-activation race even though posting itself succeeded. A safe optimization must instead keep the guard alive through actual asynchronous processing or prove activation cannot occur by another mechanism.
+
 ### Multi-stroke latency follow-up (2026-11-30)
 
 Profiling the shape-aware cat-face result showed that the Windows SendInput drag path slept 40 ms after every stroke release even when no modifiers were held. That settle exists to protect live modifier key state while a target handles button-up; with no modifiers it was pure per-pen-lift latency. The driver now skips it only when the modifier-release set is empty, preserving the 40 ms behavior for modified drags.
