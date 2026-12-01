@@ -15,6 +15,9 @@ class VisualCanvas(QWidget):
         self.journal_url = journal_url
         self.selected = None
         self.action_count = 0
+        self.last_button = None
+        self.double_count = 0
+        self.right_count = 0
         self.setFixedSize(760, 460)
 
     def paintEvent(self, _event):
@@ -30,18 +33,33 @@ class VisualCanvas(QWidget):
         p.end()
 
     def mousePressEvent(self, event):
+        button = None
         if event.button() == Qt.MouseButton.LeftButton:
+            button = "left"
+        elif event.button() == Qt.MouseButton.RightButton:
+            button = "right"
+        if button is not None:
             pos = event.position().toPoint()
             for name, (rect, _color) in CARDS.items():
                 if rect.contains(pos):
                     self.selected = name
                     self.action_count += 1
+                    self.last_button = button
+                    if button == "right":
+                        self.right_count += 1
                     self.update()
                     self.post_oracle()
                     break
 
+    def mouseDoubleClickEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            pos = event.position().toPoint()
+            if any(rect.contains(pos) for rect, _color in CARDS.values()):
+                self.double_count += 1
+                self.post_oracle()
+
     def oracle(self, ready=True):
-        return {"fixture": "qt-visual-canvas/v1", "pid": os.getpid(), "ready": ready, "selected": self.selected, "action_count": self.action_count}
+        return {"fixture": "qt-visual-canvas/v1", "pid": os.getpid(), "ready": ready, "selected": self.selected, "action_count": self.action_count, "last_button": self.last_button, "double_count": self.double_count, "right_count": self.right_count}
 
     def post_oracle(self):
         data = json.dumps(self.oracle()).encode()

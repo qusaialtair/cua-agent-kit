@@ -2816,6 +2816,8 @@ def run_visual_canvas_click_matrix(
     title_prefix: str,
     latency_budget_s: float = 0.25,
     visual_verify: bool = False,
+    input_tool: str = "click",
+    expected_oracle_fields: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Shared strict-background pixel-click matrix for visual canvas fixtures."""
 
@@ -2939,7 +2941,7 @@ def run_visual_canvas_click_matrix(
         if visual_verify:
             click_args["visual_verify"] = True
         result = ctx.call(
-            "click",
+            input_tool,
             click_args,
             timeout=15,
         )
@@ -2962,6 +2964,11 @@ def run_visual_canvas_click_matrix(
         final_oracle = oracle() or {}
         if final_oracle.get("action_count") != 1 or final_oracle.get("pid") != win.pid:
             raise TaskFailure(f"visual canvas oracle state was incomplete: {final_oracle!r}")
+        for key, expected in (expected_oracle_fields or {}).items():
+            if final_oracle.get(key) != expected:
+                raise TaskFailure(
+                    f"visual canvas oracle field {key!r} was {final_oracle.get(key)!r}, expected {expected!r}: {final_oracle!r}"
+                )
         time.sleep(0.3)
         capture_window_png(ctx, win, after)
         # Selection expands the card outline outward, while the status line
@@ -2982,7 +2989,7 @@ def run_visual_canvas_click_matrix(
                 f"strict-background visual-only click changed foreground ownership: {foreground_before} -> {foreground_after}"
             )
         return {
-            "independent_check": "app-owned loopback oracle selected send exactly once and the custom canvas repainted",
+            "independent_check": f"app-owned loopback oracle selected send exactly once through {input_tool} and the custom canvas repainted",
             "initial_oracle": initial_oracle,
             "final_oracle": final_oracle,
             "send_center": [round(send_center[0], 2), round(send_center[1], 2)],
@@ -3028,6 +3035,34 @@ def task_qt_visual_canvas_click(ctx: EvalContext) -> dict[str, Any]:
         raise TaskUnknown("PySide6 is not installed for the eval Python; skipping optional Qt matrix row")
     script = Path(__file__).resolve().parent / "fixtures" / "qt-canvas" / "main.py"
     return run_visual_canvas_click_matrix(ctx, script, "Cua Qt Visual Canvas Fixture")
+
+
+def task_qt_visual_canvas_double_click(ctx: EvalContext) -> dict[str, Any]:
+    """Measure and prove strict-background double-click delivery on the Qt visual canvas."""
+    if importlib.util.find_spec("PySide6") is None:
+        raise TaskUnknown("PySide6 is not installed for the eval Python; skipping optional Qt double-click row")
+    script = Path(__file__).resolve().parent / "fixtures" / "qt-canvas" / "main.py"
+    return run_visual_canvas_click_matrix(
+        ctx,
+        script,
+        "Cua Qt Visual Canvas Fixture",
+        input_tool="double_click",
+        expected_oracle_fields={"last_button": "left", "double_count": 1},
+    )
+
+
+def task_qt_visual_canvas_right_click(ctx: EvalContext) -> dict[str, Any]:
+    """Measure and prove strict-background right-click delivery on the Qt visual canvas."""
+    if importlib.util.find_spec("PySide6") is None:
+        raise TaskUnknown("PySide6 is not installed for the eval Python; skipping optional Qt right-click row")
+    script = Path(__file__).resolve().parent / "fixtures" / "qt-canvas" / "main.py"
+    return run_visual_canvas_click_matrix(
+        ctx,
+        script,
+        "Cua Qt Visual Canvas Fixture",
+        input_tool="right_click",
+        expected_oracle_fields={"last_button": "right", "right_count": 1},
+    )
 
 
 def task_qt_visual_canvas_click_visual_verify(ctx: EvalContext) -> dict[str, Any]:
@@ -3329,6 +3364,16 @@ TASKS: list[tuple[str, str, TaskFunction]] = [
         "qt-visual-canvas-click",
         "Qt custom-painted visual canvas accepts strict-background pixel click",
         task_qt_visual_canvas_click,
+    ),
+    (
+        "qt-visual-canvas-double-click",
+        "Qt visual canvas accepts strict-background double-click",
+        task_qt_visual_canvas_double_click,
+    ),
+    (
+        "qt-visual-canvas-right-click",
+        "Qt visual canvas accepts strict-background right-click",
+        task_qt_visual_canvas_right_click,
     ),
     (
         "qt-visual-canvas-click-visual-verify",

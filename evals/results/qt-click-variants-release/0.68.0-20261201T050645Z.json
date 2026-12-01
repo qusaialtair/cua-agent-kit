@@ -1,0 +1,195 @@
+{
+  "driver_version": "0.68.0",
+  "driver_path": "C:\\Users\\Work\\Documents\\antigravity\\cua-work\\dist\\cua-driver-0.68.0-cua-plus.exe",
+  "started_at": "2026-12-01T05:06:16.777128+00:00",
+  "finished_at": "2026-12-01T05:06:45.135921+00:00",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "mcp_server": {
+    "name": "cua-driver",
+    "version": "0.68.0"
+  },
+  "session": "cua-agent-kit-eval-b641c4f9",
+  "tasks": [
+    {
+      "task_id": "qt-visual-canvas-click",
+      "title": "Qt custom-painted visual canvas accepts strict-background pixel click",
+      "status": "pass",
+      "duration_s": 9.318,
+      "error": "",
+      "details": {
+        "independent_check": "app-owned loopback oracle selected send exactly once through click and the custom canvas repainted",
+        "initial_oracle": {
+          "fixture": "qt-visual-canvas/v1",
+          "pid": 28248,
+          "ready": true,
+          "selected": null,
+          "action_count": 0,
+          "last_button": null,
+          "double_count": 0,
+          "right_count": 0
+        },
+        "final_oracle": {
+          "fixture": "qt-visual-canvas/v1",
+          "pid": 28248,
+          "ready": true,
+          "selected": "send",
+          "action_count": 1,
+          "last_button": "left",
+          "double_count": 0,
+          "right_count": 0
+        },
+        "send_center": [
+          393.5,
+          250.5
+        ],
+        "send_pixels": 35367,
+        "repaint_metrics": {
+          "changed_pixels": 554,
+          "changed_fraction": 0.025828,
+          "dark_pixels": 179,
+          "shape": [
+            330,
+            65
+          ]
+        },
+        "elapsed_s": 0.07,
+        "wire": {
+          "request_bytes": 205,
+          "response_bytes": 574,
+          "response_messages": 1,
+          "total_bytes": 779
+        },
+        "route_text": "Sent, effect not verified: Posted click to pid 28248.",
+        "foreground_preservation": {
+          "before": 1972,
+          "after": 1972,
+          "fixture_pid": 28248
+        },
+        "visual_verification": null
+      }
+    },
+    {
+      "task_id": "qt-visual-canvas-double-click",
+      "title": "Qt visual canvas accepts strict-background double-click",
+      "status": "pass",
+      "duration_s": 9.347,
+      "error": "",
+      "details": {
+        "independent_check": "app-owned loopback oracle selected send exactly once through double_click and the custom canvas repainted",
+        "initial_oracle": {
+          "fixture": "qt-visual-canvas/v1",
+          "pid": 59388,
+          "ready": true,
+          "selected": null,
+          "action_count": 0,
+          "last_button": null,
+          "double_count": 0,
+          "right_count": 0
+        },
+        "final_oracle": {
+          "fixture": "qt-visual-canvas/v1",
+          "pid": 59388,
+          "ready": true,
+          "selected": "send",
+          "action_count": 1,
+          "last_button": "left",
+          "double_count": 1,
+          "right_count": 0
+        },
+        "send_center": [
+          393.5,
+          250.5
+        ],
+        "send_pixels": 35367,
+        "repaint_metrics": {
+          "changed_pixels": 554,
+          "changed_fraction": 0.025828,
+          "dark_pixels": 179,
+          "shape": [
+            330,
+            65
+          ]
+        },
+        "elapsed_s": 0.138,
+        "wire": {
+          "request_bytes": 213,
+          "response_bytes": 692,
+          "response_messages": 1,
+          "total_bytes": 905
+        },
+        "route_text": "Sent, effect not verified: Posted double-click to pid 59388 at window-pixel (393, 250) → screen-point (474, 331).",
+        "foreground_preservation": {
+          "before": 1972,
+          "after": 1972,
+          "fixture_pid": 59388
+        },
+        "visual_verification": null
+      }
+    },
+    {
+      "task_id": "qt-visual-canvas-right-click",
+      "title": "Qt visual canvas accepts strict-background right-click",
+      "status": "pass",
+      "duration_s": 9.209,
+      "error": "",
+      "details": {
+        "independent_check": "app-owned loopback oracle selected send exactly once through right_click and the custom canvas repainted",
+        "initial_oracle": {
+          "fixture": "qt-visual-canvas/v1",
+          "pid": 34524,
+          "ready": true,
+          "selected": null,
+          "action_count": 0,
+          "last_button": null,
+          "double_count": 0,
+          "right_count": 0
+        },
+        "final_oracle": {
+          "fixture": "qt-visual-canvas/v1",
+          "pid": 34524,
+          "ready": true,
+          "selected": "send",
+          "action_count": 1,
+          "last_button": "right",
+          "double_count": 0,
+          "right_count": 1
+        },
+        "send_center": [
+          393.5,
+          250.5
+        ],
+        "send_pixels": 35367,
+        "repaint_metrics": {
+          "changed_pixels": 554,
+          "changed_fraction": 0.025828,
+          "dark_pixels": 179,
+          "shape": [
+            330,
+            65
+          ]
+        },
+        "elapsed_s": 0.057,
+        "wire": {
+          "request_bytes": 212,
+          "response_bytes": 690,
+          "response_messages": 1,
+          "total_bytes": 902
+        },
+        "route_text": "Sent, effect not verified: Posted right-click to pid 34524 at window-pixel (393, 250) → screen-point (474, 331).",
+        "foreground_preservation": {
+          "before": 1972,
+          "after": 1972,
+          "fixture_pid": 34524
+        },
+        "visual_verification": null
+      }
+    }
+  ],
+  "summary": {
+    "pass": 3,
+    "fail": 0,
+    "unknown": 0,
+    "total": 3,
+    "duration_s": 28.359
+  }
+}
