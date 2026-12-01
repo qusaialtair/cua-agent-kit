@@ -1,0 +1,1774 @@
+{
+  "driver_version": "0.68.0",
+  "driver_path": "C:\\Users\\Work\\Documents\\antigravity\\cua-work\\dist\\cua-driver-0.68.0-cua-plus.exe",
+  "started_at": "2026-12-01T21:01:00.267360+00:00",
+  "finished_at": "2026-12-01T21:06:52.502076+00:00",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "mcp_server": {
+    "name": "cua-driver",
+    "version": "0.68.0"
+  },
+  "session": "cua-agent-kit-eval-87b69638",
+  "tasks": [
+    {
+      "task_id": "notepad-type-text-value",
+      "title": "Notepad new tab + type + verify UIA value",
+      "status": "pass",
+      "duration_s": 9.037,
+      "error": "",
+      "details": {
+        "effect": "confirmed",
+        "route": "accessibility",
+        "independent_check": "get_window_state Document value exact match",
+        "elapsed_s": 0.23,
+        "latency_budget_s": 0.3,
+        "visual_verification": {
+          "changed_bounds": {
+            "bottom": 1006,
+            "left": 16,
+            "right": 509,
+            "top": 20
+          },
+          "changed_pixels": 1926,
+          "effect": "changed",
+          "height": 1017,
+          "max_channel_delta": 249,
+          "threshold": 25,
+          "total_pixels": 1940436,
+          "width": 1908
+        }
+      }
+    },
+    {
+      "task_id": "notepad-save-as-file",
+      "title": "Notepad Save As writes exact file to disk",
+      "status": "pass",
+      "duration_s": 10.473,
+      "error": "",
+      "details": {
+        "independent_check": "file existed on disk with exact content",
+        "bytes": 38
+      }
+    },
+    {
+      "task_id": "calculator-multiply-12x34",
+      "title": "Calculator 12 x 34 = 408",
+      "status": "pass",
+      "duration_s": 7.898,
+      "error": "",
+      "details": {
+        "independent_check": "fresh UIA display row",
+        "display": "Display is 408"
+      }
+    },
+    {
+      "task_id": "calculator-run-steps-batch",
+      "title": "Calculator batch through run_steps",
+      "status": "pass",
+      "duration_s": 6.539,
+      "error": "",
+      "details": {
+        "independent_check": "run_steps observe output",
+        "executed": 4
+      }
+    },
+    {
+      "task_id": "calculator-run-script-conditional",
+      "title": "Calculator conditional episode through run_script with wire-byte comparison",
+      "status": "pass",
+      "duration_s": 7.249,
+      "error": "",
+      "details": {
+        "independent_check": "fresh UIA display row plus exact MCP wire byte comparison",
+        "script_mcp_calls": 1,
+        "direct_mcp_calls": 2,
+        "script_wire": {
+          "request_bytes": 961,
+          "response_bytes": 2966,
+          "response_messages": 1,
+          "total_bytes": 3927
+        },
+        "direct_wire": {
+          "request_bytes": 1235,
+          "response_bytes": 7400,
+          "response_messages": 2,
+          "total_bytes": 8635
+        },
+        "wire_byte_ratio": 0.455,
+        "script_elapsed_s": 0.548,
+        "direct_elapsed_s": 0.634,
+        "script_driver_calls": 13,
+        "script_action_class": "batch",
+        "script_action_classes": [
+          "observe",
+          "access"
+        ],
+        "display": "Display is 56"
+      }
+    },
+    {
+      "task_id": "explorer-open-temp-folder",
+      "title": "Explorer opens temp folder and lists files",
+      "status": "pass",
+      "duration_s": 17.193,
+      "error": "",
+      "details": {
+        "independent_check": "UIA Items View contained both file rows"
+      }
+    },
+    {
+      "task_id": "window-move-resize",
+      "title": "Move/resize exact window and verify with list_windows",
+      "status": "pass",
+      "duration_s": 6.804,
+      "error": "",
+      "details": {
+        "independent_check": "list_windows exact window bounds",
+        "bounds": {
+          "height": 760,
+          "width": 520,
+          "x": 180,
+          "y": 140
+        }
+      }
+    },
+    {
+      "task_id": "clipboard-round-trip",
+      "title": "Clipboard write/read round-trip when clipboard is empty",
+      "status": "unknown",
+      "duration_s": 0.004,
+      "error": "clipboard is not empty; refusing to overwrite user clipboard content on an active machine",
+      "details": {}
+    },
+    {
+      "task_id": "notepad-hotkey-ctrl-n",
+      "title": "Notepad Ctrl+N hotkey creates a tab",
+      "status": "pass",
+      "duration_s": 10.514,
+      "error": "",
+      "details": {
+        "tab_count_before": 2,
+        "tab_count_after": 3,
+        "foreground_escalation": false,
+        "elapsed_s": 0.331,
+        "visual_verification": {
+          "changed_bounds": {
+            "bottom": 19,
+            "left": 1789,
+            "right": 1890,
+            "top": 9
+          },
+          "changed_pixels": 101,
+          "effect": "changed",
+          "height": 1017,
+          "max_channel_delta": 136,
+          "threshold": 25,
+          "total_pixels": 1940436,
+          "width": 1908
+        }
+      }
+    },
+    {
+      "task_id": "notepad-press-key-enter",
+      "title": "Notepad press_key Return inserts newline",
+      "status": "pass",
+      "duration_s": 9.364,
+      "error": "",
+      "details": {
+        "independent_check": "document value gained a line break after the marker",
+        "elapsed_s": 0.231,
+        "visual_verification": {
+          "changed_bounds": {
+            "bottom": 1006,
+            "left": 16,
+            "right": 118,
+            "top": 90
+          },
+          "changed_pixels": 54,
+          "effect": "changed",
+          "height": 1017,
+          "max_channel_delta": 243,
+          "threshold": 25,
+          "total_pixels": 1940436,
+          "width": 1908
+        }
+      }
+    },
+    {
+      "task_id": "notepad-keyboard-command-inventory",
+      "title": "Notepad UIA inventory exposes access and accelerator keys",
+      "status": "pass",
+      "duration_s": 12.8,
+      "error": "",
+      "details": {
+        "independent_check": "Notepad UIA inventory exposes the File menu access key and, after semantic expansion, New tab accelerator/access metadata without sending keyboard input",
+        "file_access_key": "Alt, F",
+        "new_tab_accelerator_key": "Ctrl+N",
+        "new_tab_access_key": "Alt, N"
+      }
+    },
+    {
+      "task_id": "libreoffice-keyboard-command-inventory",
+      "title": "LibreOffice MSAA inventory exposes menu access and accelerator keys",
+      "status": "pass",
+      "duration_s": 6.081,
+      "error": "",
+      "details": {
+        "independent_check": "the initial LibreOffice MSAA snapshot inventories nested File-menu accelerators and access keys without expanding menus or sending keyboard input",
+        "element_count": 1309,
+        "accelerator_count": 88,
+        "access_key_count": 576,
+        "examples": {
+          "file": {
+            "access_key": "F"
+          },
+          "open": {
+            "accelerator_key": "Ctrl+O",
+            "access_key": "O"
+          },
+          "save": {
+            "accelerator_key": "Ctrl+S",
+            "access_key": "S"
+          },
+          "save_as": {
+            "accelerator_key": "Ctrl+Shift+S",
+            "access_key": "A"
+          },
+          "print": {
+            "accelerator_key": "Ctrl+P",
+            "access_key": "P"
+          }
+        }
+      }
+    },
+    {
+      "task_id": "notepad-scroll-long-document",
+      "title": "Scroll a long Notepad document",
+      "status": "pass",
+      "duration_s": 11.028,
+      "error": "",
+      "details": {
+        "independent_check": "window PNG changed after scroll",
+        "elapsed_s": 0.249,
+        "visual_verification": {
+          "changed_bounds": {
+            "bottom": 985,
+            "left": 16,
+            "right": 1903,
+            "top": 74
+          },
+          "changed_pixels": 102979,
+          "effect": "changed",
+          "height": 1017,
+          "max_channel_delta": 249,
+          "threshold": 25,
+          "total_pixels": 1940436,
+          "width": 1908
+        },
+        "width": 1200,
+        "height": 640,
+        "sampled_pixels": 170496,
+        "mean_abs_delta": 6.9669,
+        "changed_fraction": 0.06606
+      }
+    },
+    {
+      "task_id": "notepad-screenshot-encoding-transport",
+      "title": "Notepad PNG/JPEG screenshot transport cost comparison",
+      "status": "pass",
+      "duration_s": 6.183,
+      "error": "",
+      "details": {
+        "independent_check": "both encodings returned image content with matching MIME and geometry; wire bytes measured exactly",
+        "png": {
+          "elapsed_s": 0.083,
+          "wire": {
+            "request_bytes": 276,
+            "response_bytes": 48661,
+            "response_messages": 1,
+            "total_bytes": 48937
+          },
+          "width": 1200,
+          "height": 640,
+          "mime_type": "image/png"
+        },
+        "jpeg": {
+          "elapsed_s": 0.116,
+          "wire": {
+            "request_bytes": 290,
+            "response_bytes": 38607,
+            "response_messages": 1,
+            "total_bytes": 38897
+          },
+          "width": 1200,
+          "height": 640,
+          "mime_type": "image/jpeg"
+        },
+        "jpeg_to_png_wire_ratio": 0.795
+      }
+    },
+    {
+      "task_id": "browser-screenshot-encoding-transport",
+      "title": "Continuous-tone browser PNG/JPEG screenshot transport cost comparison",
+      "status": "pass",
+      "duration_s": 2.275,
+      "error": "",
+      "details": {
+        "independent_check": "continuous-tone PNG/JPEG returned matching geometry and MIME; exact wire cost measured",
+        "png": {
+          "elapsed_s": 0.063,
+          "wire": {
+            "request_bytes": 276,
+            "response_bytes": 1468010,
+            "response_messages": 1,
+            "total_bytes": 1468286
+          },
+          "width": 884,
+          "height": 631,
+          "mime_type": "image/png"
+        },
+        "jpeg": {
+          "elapsed_s": 0.059,
+          "wire": {
+            "request_bytes": 290,
+            "response_bytes": 133355,
+            "response_messages": 1,
+            "total_bytes": 133645
+          },
+          "width": 884,
+          "height": 631,
+          "mime_type": "image/jpeg"
+        },
+        "jpeg_to_png_wire_ratio": 0.091
+      }
+    },
+    {
+      "task_id": "paint-pixel-click-tool",
+      "title": "Paint pixel click selects a tool",
+      "status": "pass",
+      "duration_s": 4.45,
+      "error": "",
+      "details": {
+        "independent_check": "fresh UIA selected state after x/y click",
+        "tool": "Pencil",
+        "x": 188.5,
+        "y": 68.5,
+        "route": "accessibility"
+      }
+    },
+    {
+      "task_id": "paint-canvas-drag-fallback",
+      "title": "Paint canvas drag refuses strict background and draws through foreground fallbacks",
+      "status": "pass",
+      "duration_s": 11.104,
+      "error": "",
+      "details": {
+        "independent_check": "exact PNG crop pixel deltas for strict/direct/batch lanes",
+        "strict_refusal_code": "background_unavailable",
+        "strict_metrics": {
+          "changed_pixels": 0,
+          "changed_fraction": 0.0,
+          "dark_pixels": 0,
+          "shape": [
+            477,
+            212
+          ]
+        },
+        "direct_metrics": {
+          "changed_pixels": 1305,
+          "changed_fraction": 0.012905,
+          "dark_pixels": 948,
+          "shape": [
+            477,
+            212
+          ]
+        },
+        "batch_metrics": {
+          "changed_pixels": 1298,
+          "changed_fraction": 0.012836,
+          "dark_pixels": 1881,
+          "shape": [
+            477,
+            212
+          ]
+        },
+        "direct_elapsed_s": 0.525,
+        "batch_elapsed_s": 0.523,
+        "direct_wire": {
+          "request_bytes": 270,
+          "response_bytes": 1129,
+          "response_messages": 1,
+          "total_bytes": 1399
+        },
+        "batch_wire": {
+          "request_bytes": 336,
+          "response_bytes": 792,
+          "response_messages": 1,
+          "total_bytes": 1128
+        },
+        "batch_delivery_fallback": "foreground",
+        "coords": [
+          509,
+          450,
+          946,
+          622
+        ]
+      }
+    },
+    {
+      "task_id": "paint-canvas-polyline-drag",
+      "title": "Paint canvas polyline drag preserves the interior waypoint",
+      "status": "pass",
+      "duration_s": 7.982,
+      "error": "",
+      "details": {
+        "independent_check": "bottom vertex changed while horizontal endpoint-chord center stayed unchanged",
+        "vertex_metrics": {
+          "changed_pixels": 170,
+          "changed_fraction": 0.073785,
+          "dark_pixels": 127,
+          "shape": [
+            48,
+            48
+          ]
+        },
+        "chord_metrics": {
+          "changed_pixels": 0,
+          "changed_fraction": 0.0,
+          "dark_pixels": 0,
+          "shape": [
+            60,
+            16
+          ]
+        },
+        "elapsed_s": 0.755,
+        "wire": {
+          "request_bytes": 306,
+          "response_bytes": 1765,
+          "response_messages": 1,
+          "total_bytes": 2071
+        },
+        "visual_evidence": [
+          {
+            "detail": "window capture comparison: 2305/193800 pixels changed (1.1894%) in 646x300 capture-pixel evidence region [688,606,1334,906], bounds [706,624,1316,888], threshold 25, shape centerline coverage 804/804 samples (1000 permille), unexpected 0 pixels (0 permille), tolerance 8px",
+            "kind": "screenshot_comparison"
+          }
+        ],
+        "visual_verification": {
+          "changed_bounds": {
+            "bottom": 888,
+            "left": 706,
+            "right": 1316,
+            "top": 624
+          },
+          "changed_pixels": 2305,
+          "effect": "changed",
+          "height": 300,
+          "max_channel_delta": 255,
+          "region": {
+            "bottom": 906,
+            "left": 688,
+            "right": 1334,
+            "top": 606
+          },
+          "shape_match": {
+            "coverage_permille": 1000,
+            "covered_samples": 804,
+            "expected_samples": 804,
+            "tolerance_px": 8,
+            "unexpected_changed_pixels": 0,
+            "unexpected_permille": 0
+          },
+          "threshold": 25,
+          "total_pixels": 193800,
+          "width": 646
+        },
+        "shape_match": {
+          "coverage_permille": 1000,
+          "covered_samples": 804,
+          "expected_samples": 804,
+          "tolerance_px": 8,
+          "unexpected_changed_pixels": 0,
+          "unexpected_permille": 0
+        },
+        "path": [
+          [
+            509,
+            450
+          ],
+          [
+            727,
+            638
+          ],
+          [
+            946,
+            450
+          ]
+        ]
+      }
+    },
+    {
+      "task_id": "paint-canvas-multi-stroke-drag",
+      "title": "Paint canvas disconnected strokes draw without a connector",
+      "status": "pass",
+      "duration_s": 9.66,
+      "error": "",
+      "details": {
+        "independent_check": "both separated line crops changed while the inter-stroke connector crop stayed unchanged",
+        "first_metrics": {
+          "changed_pixels": 485,
+          "changed_fraction": 0.159539,
+          "dark_pixels": 323,
+          "shape": [
+            190,
+            16
+          ]
+        },
+        "second_metrics": {
+          "changed_pixels": 487,
+          "changed_fraction": 0.160197,
+          "dark_pixels": 322,
+          "shape": [
+            190,
+            16
+          ]
+        },
+        "connector_metrics": {
+          "changed_pixels": 0,
+          "changed_fraction": 0.0,
+          "dark_pixels": 0,
+          "shape": [
+            36,
+            28
+          ]
+        },
+        "elapsed_s": 0.804,
+        "wire": {
+          "request_bytes": 331,
+          "response_bytes": 2023,
+          "response_messages": 1,
+          "total_bytes": 2354
+        },
+        "visual_evidence": [
+          {
+            "detail": "window capture comparison: 1350/87567 pixels changed (1.5417%) in 303x289 capture-pixel evidence region [627,527,930,816], bounds [645,545,912,798], threshold 25, shape centerline coverage 448/448 samples (1000 permille), unexpected 0 pixels (0 permille), tolerance 8px",
+            "kind": "screenshot_comparison"
+          }
+        ],
+        "visual_verification": {
+          "changed_bounds": {
+            "bottom": 798,
+            "left": 645,
+            "right": 912,
+            "top": 545
+          },
+          "changed_pixels": 1350,
+          "effect": "changed",
+          "height": 289,
+          "max_channel_delta": 255,
+          "region": {
+            "bottom": 816,
+            "left": 627,
+            "right": 930,
+            "top": 527
+          },
+          "shape_match": {
+            "coverage_permille": 1000,
+            "covered_samples": 448,
+            "expected_samples": 448,
+            "tolerance_px": 8,
+            "unexpected_changed_pixels": 0,
+            "unexpected_permille": 0
+          },
+          "threshold": 25,
+          "total_pixels": 87567,
+          "width": 303
+        },
+        "shape_match": {
+          "coverage_permille": 1000,
+          "covered_samples": 448,
+          "expected_samples": 448,
+          "tolerance_px": 8,
+          "unexpected_changed_pixels": 0,
+          "unexpected_permille": 0
+        },
+        "strokes": [
+          [
+            [
+              465,
+              393
+            ],
+            [
+              625,
+              393
+            ]
+          ],
+          [
+            [
+              495,
+              573
+            ],
+            [
+              655,
+              573
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "task_id": "paint-canvas-cat-face-strokes",
+      "title": "Paint canvas cat-face primitive draws multi-stroke features without connectors",
+      "status": "pass",
+      "duration_s": 11.62,
+      "error": "",
+      "details": {
+        "independent_check": "eye, ear, and whisker crops changed while the clearest pen-lift connector midpoint stayed unchanged",
+        "left_eye_metrics": {
+          "changed_pixels": 249,
+          "changed_fraction": 0.244118,
+          "dark_pixels": 188,
+          "shape": [
+            30,
+            34
+          ]
+        },
+        "ear_metrics": {
+          "changed_pixels": 83,
+          "changed_fraction": 0.092222,
+          "dark_pixels": 63,
+          "shape": [
+            30,
+            30
+          ]
+        },
+        "whisker_metrics": {
+          "changed_pixels": 192,
+          "changed_fraction": 0.166667,
+          "dark_pixels": 147,
+          "shape": [
+            48,
+            24
+          ]
+        },
+        "connector_metrics": {
+          "changed_pixels": 0,
+          "changed_fraction": 0.0,
+          "dark_pixels": 0,
+          "shape": [
+            28,
+            28
+          ]
+        },
+        "penlift_probe": {
+          "x": 728.55,
+          "y": 414.0,
+          "clearance": 25.43,
+          "between": [
+            2,
+            3
+          ]
+        },
+        "probe_half": 14,
+        "elapsed_s": 1.677,
+        "wire": {
+          "request_bytes": 2406,
+          "response_bytes": 1773,
+          "response_messages": 1,
+          "total_bytes": 4179
+        },
+        "visual_verification": {
+          "changed_bounds": {
+            "bottom": 742,
+            "left": 833,
+            "right": 1191,
+            "top": 429
+          },
+          "changed_pixels": 6926,
+          "effect": "changed",
+          "height": 349,
+          "max_channel_delta": 255,
+          "region": {
+            "bottom": 760,
+            "left": 815,
+            "right": 1208,
+            "top": 411
+          },
+          "shape_match": {
+            "coverage_permille": 1000,
+            "covered_samples": 2544,
+            "expected_samples": 2544,
+            "tolerance_px": 8,
+            "unexpected_changed_pixels": 0,
+            "unexpected_permille": 0
+          },
+          "threshold": 25,
+          "total_pixels": 137157,
+          "width": 393
+        },
+        "shape_match": {
+          "coverage_permille": 1000,
+          "covered_samples": 2544,
+          "expected_samples": 2544,
+          "tolerance_px": 8,
+          "unexpected_changed_pixels": 0,
+          "unexpected_permille": 0
+        },
+        "stroke_count": 14,
+        "point_count": 93,
+        "center_size": [
+          728,
+          458,
+          220
+        ]
+      }
+    },
+    {
+      "task_id": "browser-canvas-multi-stroke-drag",
+      "title": "Isolated Chromium canvas draws disconnected strokes through strict background input",
+      "status": "pass",
+      "duration_s": 13.886,
+      "error": "",
+      "details": {
+        "independent_check": "both browser canvas strokes changed while the pen-lift connector stayed unchanged",
+        "first_metrics": {
+          "changed_pixels": 652,
+          "changed_fraction": 0.214474,
+          "dark_pixels": 649,
+          "shape": [
+            190,
+            16
+          ]
+        },
+        "second_metrics": {
+          "changed_pixels": 652,
+          "changed_fraction": 0.214474,
+          "dark_pixels": 649,
+          "shape": [
+            190,
+            16
+          ]
+        },
+        "connector_metrics": {
+          "changed_pixels": 0,
+          "changed_fraction": 0.0,
+          "dark_pixels": 0,
+          "shape": [
+            36,
+            28
+          ]
+        },
+        "marker": [
+          8,
+          94
+        ],
+        "elapsed_s": 0.704,
+        "wire": {
+          "request_bytes": 298,
+          "response_bytes": 2062,
+          "response_messages": 1,
+          "total_bytes": 2360
+        },
+        "visual_verification": {
+          "changed_bounds": {
+            "bottom": 301,
+            "left": 126,
+            "right": 320,
+            "top": 202
+          },
+          "changed_pixels": 1304,
+          "effect": "changed",
+          "height": 123,
+          "max_channel_delta": 238,
+          "region": {
+            "bottom": 313,
+            "left": 114,
+            "right": 332,
+            "top": 190
+          },
+          "shape_match": {
+            "coverage_permille": 1000,
+            "covered_samples": 322,
+            "expected_samples": 322,
+            "tolerance_px": 6,
+            "unexpected_changed_pixels": 0,
+            "unexpected_permille": 0
+          },
+          "threshold": 25,
+          "total_pixels": 26814,
+          "width": 218
+        },
+        "shape_match": {
+          "coverage_permille": 1000,
+          "covered_samples": 322,
+          "expected_samples": 322,
+          "tolerance_px": 6,
+          "unexpected_changed_pixels": 0,
+          "unexpected_permille": 0
+        },
+        "route_text": "Sent, effect not verified: Sent drag via synthetic-pen injection on pid 63924 from screen (169,245) → (359,340) (delivery_mode:background, PostMessage would have been dropped).",
+        "foreground_preservation": {
+          "before": 1972,
+          "after": 1972,
+          "browser_pid": 63924
+        },
+        "pre_drag_scene": {
+          "screen_start": [
+            175,
+            244
+          ],
+          "drag_request": {
+            "x": 128,
+            "y1": 204,
+            "y2": 299,
+            "capture_size": [
+              885,
+              632
+            ],
+            "native_bounds": {
+              "height": 633,
+              "width": 886,
+              "x": 47,
+              "y": 40
+            }
+          },
+          "window_from_point": {
+            "raw_hwnd": 15799140,
+            "root_hwnd": 1772894,
+            "root_pid": 63924,
+            "root_title": "Cua Driver canvas eval - Google Chrome",
+            "root_class": "Chrome_WidgetWin_1",
+            "root_rect": [
+              33,
+              40,
+              934,
+              681
+            ],
+            "matches_target_root": true
+          },
+          "browser_z": 19,
+          "foreground_owner_z": 18,
+          "foreground_owner_bounds": {
+            "height": 760,
+            "width": 520,
+            "x": 2000,
+            "y": 650
+          },
+          "covering_windows": [
+            {
+              "pid": 63924,
+              "window_id": 1772894,
+              "title": "Cua Driver canvas eval - Google Chrome",
+              "z_index": 19,
+              "bounds": {
+                "height": 634,
+                "width": 887,
+                "x": 40,
+                "y": 40
+              }
+            },
+            {
+              "pid": 63400,
+              "window_id": 19074304,
+              "title": "Untitled - Notepad",
+              "z_index": 16,
+              "bounds": {
+                "height": 1019,
+                "width": 1910,
+                "x": 43,
+                "y": 38
+              }
+            },
+            {
+              "pid": 27888,
+              "window_id": 67174,
+              "title": "Continue Computer Use Research: Read STATE.md and Compare Claude Code with Codex agitated-",
+              "z_index": 14,
+              "bounds": {
+                "height": 1392,
+                "width": 2560,
+                "x": 0,
+                "y": 0
+              }
+            },
+            {
+              "pid": 23580,
+              "window_id": 1838598,
+              "title": "Ourboros OS UI / Resume Lead Orchestration",
+              "z_index": 13,
+              "bounds": {
+                "height": 1392,
+                "width": 2560,
+                "x": 0,
+                "y": 0
+              }
+            },
+            {
+              "pid": 63400,
+              "window_id": 50335726,
+              "title": "Untitled - Notepad",
+              "z_index": 8,
+              "bounds": {
+                "height": 1019,
+                "width": 1910,
+                "x": 157,
+                "y": 152
+              }
+            },
+            {
+              "pid": 49556,
+              "window_id": 3673196,
+              "title": "Settings",
+              "z_index": 3,
+              "bounds": {
+                "height": 2088,
+                "width": 3840,
+                "x": 0,
+                "y": 11
+              }
+            },
+            {
+              "pid": 1972,
+              "window_id": 3345872,
+              "title": "Settings",
+              "z_index": 2,
+              "bounds": {
+                "height": 2088,
+                "width": 3840,
+                "x": 0,
+                "y": 0
+              }
+            },
+            {
+              "pid": 18872,
+              "window_id": 196930,
+              "title": "Windows Input Experience",
+              "z_index": 1,
+              "bounds": {
+                "height": 2160,
+                "width": 3840,
+                "x": 0,
+                "y": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "task_id": "browser-canvas-click-variants",
+      "title": "Isolated Chromium canvas reaches DOM double-click and contextmenu oracles through strict background input",
+      "status": "pass",
+      "duration_s": 10.87,
+      "error": "",
+      "details": {
+        "independent_check": "DOM title oracle observed exactly two click events plus one dblclick for double_click and exactly one contextmenu for right_click",
+        "marker": [
+          8,
+          94
+        ],
+        "click_point": [
+          268,
+          204
+        ],
+        "after_double": {
+          "click": 2,
+          "double": 1,
+          "right": 0
+        },
+        "final_counts": {
+          "click": 2,
+          "double": 1,
+          "right": 1
+        },
+        "double_elapsed_s": 0.192,
+        "right_elapsed_s": 0.14,
+        "wire": {
+          "request_bytes": 829,
+          "response_bytes": 2897,
+          "response_messages": 4,
+          "total_bytes": 3726
+        },
+        "double_route_text": "Sent, effect not verified: Injected double-click to pid 56416 at screen (309,245) (background, no foreground swap).",
+        "right_route_text": "Sent, effect not verified: Injected right-click to pid 56416 at screen (309,245) (background, no foreground swap).",
+        "foreground_preservation": {
+          "before": 1972,
+          "after": 1972,
+          "browser_pid": 56416
+        },
+        "cursor_preservation": {
+          "before": [
+            169,
+            245
+          ],
+          "after": [
+            169,
+            245
+          ]
+        }
+      }
+    },
+    {
+      "task_id": "browser-hotkey-foreground-fallback",
+      "title": "Isolated Chromium hotkey refuses strict background and succeeds through per-call foreground fallback",
+      "status": "pass",
+      "duration_s": 11.897,
+      "error": "",
+      "details": {
+        "independent_check": "strict refusal leaked zero Ctrl+Shift+H DOM events; one per-call fallback reached the browser keydown oracle exactly once and restored foreground",
+        "strict_refusal": {
+          "code": "background_unavailable",
+          "event_kind": "key_combo",
+          "effect": "refused"
+        },
+        "fallback_route_text": "Sent, effect not verified: Pressed ctrl+shift+h on pid 55052 via SendInput (allow_foreground_fallback). Focus was borrowed for 17 ms; the previous foreground window was restored.",
+        "fallback_delivery": {
+          "mode": "foreground"
+        },
+        "hit_count": 1,
+        "foreground_preservation": {
+          "before": 1972,
+          "after": 1972,
+          "browser_pid": 55052
+        },
+        "cursor_preservation": {
+          "before": [
+            169,
+            245
+          ],
+          "after": [
+            169,
+            245
+          ]
+        }
+      }
+    },
+    {
+      "task_id": "browser-keyboard-px-contract",
+      "title": "Isolated Chromium pixel keyboard actions refuse atomically in strict background and deliver through per-call fallback",
+      "status": "pass",
+      "duration_s": 12.3,
+      "error": "",
+      "details": {
+        "independent_check": "strict px keyboard refusals leaked zero DOM click/focus/input/key events; fallback typing reached the input value and fallback Enter reached the keydown oracle exactly once",
+        "strict_type_refusal": {
+          "code": "background_unavailable",
+          "effect": "refused"
+        },
+        "strict_press_refusal": {
+          "code": "background_unavailable",
+          "effect": "refused"
+        },
+        "type_fallback_delta": {
+          "c": 1,
+          "e": 0,
+          "f": 2,
+          "i": 3,
+          "v": 3
+        },
+        "press_fallback_delta": {
+          "c": 1,
+          "e": 1,
+          "f": 2,
+          "i": 0,
+          "v": 0
+        },
+        "final_counts": {
+          "c": 2,
+          "f": 4,
+          "i": 3,
+          "e": 1,
+          "v": 3
+        },
+        "foreground_preservation": {
+          "before": 1972,
+          "after": 1972,
+          "browser_pid": 59576
+        },
+        "cursor_preservation": {
+          "before": [
+            169,
+            245
+          ],
+          "after": [
+            169,
+            245
+          ]
+        }
+      }
+    },
+    {
+      "task_id": "wpf-canvas-multi-stroke-drag",
+      "title": "WPF InkCanvas refuses strict background and draws disconnected strokes through foreground fallback",
+      "status": "pass",
+      "duration_s": 5.325,
+      "error": "",
+      "details": {
+        "independent_check": "strict WPF background refused with zero pixel change; per-call foreground fallback drew both strokes without a connector",
+        "strict_refusal": {
+          "code": "background_unavailable",
+          "text": "background_unavailable; No background route for this action. Try an element action, invoke_menu, a shortcut or the browser tools first. Retry with delivery_mode:\"foreground\" only if the user allows the window to come forward. Otherwise report the step as blocked."
+        },
+        "strict_metrics": {
+          "changed_pixels": 0,
+          "changed_fraction": 0.0,
+          "dark_pixels": 0,
+          "shape": [
+            240,
+            135
+          ]
+        },
+        "first_metrics": {
+          "changed_pixels": 652,
+          "changed_fraction": 0.214474,
+          "dark_pixels": 644,
+          "shape": [
+            190,
+            16
+          ]
+        },
+        "second_metrics": {
+          "changed_pixels": 652,
+          "changed_fraction": 0.214474,
+          "dark_pixels": 644,
+          "shape": [
+            190,
+            16
+          ]
+        },
+        "connector_metrics": {
+          "changed_pixels": 0,
+          "changed_fraction": 0.0,
+          "dark_pixels": 0,
+          "shape": [
+            36,
+            28
+          ]
+        },
+        "elapsed_s": 0.775,
+        "wire": {
+          "request_bytes": 331,
+          "response_bytes": 2021,
+          "response_messages": 1,
+          "total_bytes": 2352
+        },
+        "visual_verification": {
+          "changed_bounds": {
+            "bottom": 245,
+            "left": 126,
+            "right": 320,
+            "top": 146
+          },
+          "changed_pixels": 1304,
+          "effect": "changed",
+          "height": 123,
+          "max_channel_delta": 238,
+          "region": {
+            "bottom": 257,
+            "left": 114,
+            "right": 332,
+            "top": 134
+          },
+          "shape_match": {
+            "coverage_permille": 1000,
+            "covered_samples": 322,
+            "expected_samples": 322,
+            "tolerance_px": 6,
+            "unexpected_changed_pixels": 0,
+            "unexpected_permille": 0
+          },
+          "threshold": 25,
+          "total_pixels": 26814,
+          "width": 218
+        },
+        "shape_match": {
+          "coverage_permille": 1000,
+          "covered_samples": 322,
+          "expected_samples": 322,
+          "tolerance_px": 6,
+          "unexpected_changed_pixels": 0,
+          "unexpected_permille": 0
+        },
+        "route_text": "Sent, effect not verified: Sent drag via SendInput on pid 61560 from screen (216,209) → (406,304) in 700ms / 32 steps (delivery_mode:foreground_fallback)."
+      }
+    },
+    {
+      "task_id": "winui3-slider-drag",
+      "title": "WinUI3 Slider refuses strict background drag and advances through foreground fallback",
+      "status": "pass",
+      "duration_s": 5.341,
+      "error": "",
+      "details": {
+        "independent_check": "strict WinUI3 refusal left slider_value unchanged; foreground fallback advanced slider_value (pixel metrics are supplementary because foreground-owner occlusion can hide the thumb)",
+        "strict_refusal": {
+          "code": "background_unavailable",
+          "text": "background_unavailable; No background route for this action. Try an element action, invoke_menu, a shortcut or the browser tools first. Retry with delivery_mode:\"foreground\" only if the user allows the window to come forward. Otherwise report the step as blocked."
+        },
+        "initial_value": 0.0,
+        "strict_value": 0.0,
+        "final_value": 79.0,
+        "strict_metrics": {
+          "changed_pixels": 0,
+          "changed_fraction": 0.0,
+          "dark_pixels": 12,
+          "shape": [
+            338,
+            48
+          ]
+        },
+        "fallback_metrics": {
+          "changed_pixels": 0,
+          "changed_fraction": 0.0,
+          "dark_pixels": 12,
+          "shape": [
+            338,
+            48
+          ]
+        },
+        "slider_frame": {
+          "h": 32,
+          "w": 322,
+          "x": 14,
+          "y": 380
+        },
+        "drag": {
+          "from": [
+            26.0,
+            396.0
+          ],
+          "to": [
+            265.15999999999997,
+            396.0
+          ]
+        },
+        "elapsed_s": 0.583,
+        "wire": {
+          "request_bytes": 291,
+          "response_bytes": 862,
+          "response_messages": 1,
+          "total_bytes": 1153
+        },
+        "route_text": "Sent, effect not verified: Sent drag via SendInput on pid 57240 from screen (127,477) → (366,477) in 550ms / 24 steps (delivery_mode:foreground_fallback)."
+      }
+    },
+    {
+      "task_id": "electron-embedded-drag",
+      "title": "Electron embedded Chromium accepts strict-background drag to the drop target",
+      "status": "pass",
+      "duration_s": 12.774,
+      "error": "",
+      "details": {
+        "independent_check": "fresh UIA drag_status mirror became drag_status=dropped while foreground ownership stayed unchanged",
+        "initial_status": "drag_status=idle",
+        "final_status": "drag_status=dropped",
+        "source": [
+          654.73,
+          252.23
+        ],
+        "target": [
+          772.55,
+          252.23
+        ],
+        "source_pixels": 4844,
+        "target_pixels": 4837,
+        "status_metrics": {
+          "changed_pixels": 615,
+          "changed_fraction": 0.075,
+          "dark_pixels": 489,
+          "shape": [
+            205,
+            40
+          ]
+        },
+        "elapsed_s": 0.443,
+        "wire": {
+          "request_bytes": 295,
+          "response_bytes": 1168,
+          "response_messages": 1,
+          "total_bytes": 1463
+        },
+        "route_text": "Sent, effect not verified: Sent drag via synthetic-pen injection on pid 36072 from screen (695,293) → (813,293) (delivery_mode:background, PostMessage would have been dropped).",
+        "foreground_preservation": {
+          "before": 1972,
+          "after": 1972,
+          "electron_pid": 36072
+        }
+      }
+    },
+    {
+      "task_id": "visual-only-canvas-click",
+      "title": "Tk visual canvas refuses strict background and accepts explicit foreground input",
+      "status": "pass",
+      "duration_s": 12.14,
+      "error": "",
+      "details": {
+        "independent_check": "strict background refused as pointer_reading_toolkit with zero input leakage; explicit foreground delivered exactly once",
+        "strict_refusal": {
+          "code": "background_unavailable",
+          "reason": "pointer_reading_toolkit",
+          "toolkit": "tk"
+        },
+        "pointer_refusals": {
+          "double_click": {
+            "code": "background_unavailable",
+            "reason": "pointer_reading_toolkit",
+            "toolkit": "tk"
+          },
+          "right_click": {
+            "code": "background_unavailable",
+            "reason": "pointer_reading_toolkit",
+            "toolkit": "tk"
+          },
+          "drag": {
+            "code": "background_unavailable",
+            "reason": "pointer_reading_toolkit",
+            "toolkit": "tk"
+          }
+        },
+        "refused_oracle": {
+          "fixture": "visual-only-canvas/v1",
+          "pid": 62604,
+          "ready": true,
+          "selected": null,
+          "action_count": 0,
+          "event_count": 0,
+          "last_event_pos": null
+        },
+        "final_oracle": {
+          "fixture": "visual-only-canvas/v1",
+          "pid": 62604,
+          "ready": true,
+          "selected": "send",
+          "action_count": 1,
+          "event_count": 1,
+          "last_event_pos": [
+            393,
+            219
+          ]
+        },
+        "elapsed_s": 0.024,
+        "wire": {
+          "request_bytes": 207,
+          "response_bytes": 1501,
+          "response_messages": 1,
+          "total_bytes": 1708
+        },
+        "foreground_preservation": {
+          "before": 1972,
+          "after_refusal": 1972,
+          "after_foreground": 1972,
+          "fixture_pid": 62604
+        },
+        "cursor_preservation": {
+          "before": [
+            169,
+            245
+          ],
+          "after_refusal": [
+            169,
+            245
+          ]
+        },
+        "foreground_route_text": "Sent, effect not verified: Sent click via SendInput to pid 62604 at (474,330) (delivery_mode:foreground)."
+      }
+    },
+    {
+      "task_id": "visual-only-canvas-occlusion-refusal",
+      "title": "Covered visual-only canvas refuses strict-background click without input leakage",
+      "status": "pass",
+      "duration_s": 11.06,
+      "error": "",
+      "details": {
+        "independent_check": "covering Calculator did not bypass the pointer_reading_toolkit refusal: zero oracle events, unchanged foreground, and an unmoved cursor",
+        "refusal": {
+          "code": "background_unavailable",
+          "cause": null,
+          "text": "background_unavailable; This app's toolkit reads the real pointer, so background pixel clicks miss. Act by element (get_window_state, then element_token) or invoke_menu. Retry with delivery_mode:\"foreground\" only if the user allows the window to come forward."
+        },
+        "final_oracle": {
+          "fixture": "visual-only-canvas/v1",
+          "pid": 63680,
+          "ready": true,
+          "selected": null,
+          "action_count": 0,
+          "event_count": 0,
+          "last_event_pos": null
+        },
+        "elapsed_s": 0.028,
+        "wire": {
+          "request_bytes": 207,
+          "response_bytes": 1501,
+          "response_messages": 1,
+          "total_bytes": 1708
+        },
+        "foreground_preservation": {
+          "before": 1972,
+          "after": 1972,
+          "fixture_pid": 63680
+        },
+        "cursor_preservation": {
+          "before": [
+            169,
+            245
+          ],
+          "after": [
+            169,
+            245
+          ]
+        }
+      }
+    },
+    {
+      "task_id": "qt-visual-canvas-click",
+      "title": "Qt custom-painted visual canvas accepts strict-background pixel click",
+      "status": "pass",
+      "duration_s": 11.261,
+      "error": "",
+      "details": {
+        "independent_check": "app-owned loopback oracle selected send exactly once through click, the custom canvas repainted, and the physical cursor was restored",
+        "initial_oracle": {
+          "fixture": "qt-visual-canvas/v1",
+          "pid": 26936,
+          "ready": true,
+          "selected": null,
+          "action_count": 0,
+          "last_button": null,
+          "double_count": 0,
+          "right_count": 0
+        },
+        "final_oracle": {
+          "fixture": "qt-visual-canvas/v1",
+          "pid": 26936,
+          "ready": true,
+          "selected": "send",
+          "action_count": 1,
+          "last_button": "left",
+          "double_count": 0,
+          "right_count": 0
+        },
+        "send_center": [
+          393.5,
+          250.5
+        ],
+        "send_pixels": 35367,
+        "repaint_metrics": {
+          "changed_pixels": 554,
+          "changed_fraction": 0.025828,
+          "dark_pixels": 179,
+          "shape": [
+            330,
+            65
+          ]
+        },
+        "elapsed_s": 0.069,
+        "wire": {
+          "request_bytes": 207,
+          "response_bytes": 576,
+          "response_messages": 1,
+          "total_bytes": 783
+        },
+        "route_text": "Sent, effect not verified: Posted click to pid 26936.",
+        "foreground_preservation": {
+          "before": 1972,
+          "after": 1972,
+          "fixture_pid": 26936
+        },
+        "cursor_preservation": {
+          "before": [
+            169,
+            245
+          ],
+          "after": [
+            169,
+            245
+          ]
+        },
+        "visual_verification": null
+      }
+    },
+    {
+      "task_id": "qt-visual-canvas-double-click",
+      "title": "Qt visual canvas accepts strict-background double-click",
+      "status": "fail",
+      "duration_s": 9.58,
+      "error": "visual canvas oracle state was incomplete: {'fixture': 'qt-visual-canvas/v1', 'pid': 27876, 'ready': True, 'selected': 'send', 'action_count': 2, 'last_button': 'left', 'double_count': 0, 'right_count': 0}",
+      "details": {}
+    },
+    {
+      "task_id": "qt-visual-canvas-right-click",
+      "title": "Qt visual canvas accepts strict-background right-click",
+      "status": "pass",
+      "duration_s": 11.493,
+      "error": "",
+      "details": {
+        "independent_check": "app-owned loopback oracle selected send exactly once through right_click, the custom canvas repainted, and the physical cursor was restored",
+        "initial_oracle": {
+          "fixture": "qt-visual-canvas/v1",
+          "pid": 14808,
+          "ready": true,
+          "selected": null,
+          "action_count": 0,
+          "last_button": null,
+          "double_count": 0,
+          "right_count": 0
+        },
+        "final_oracle": {
+          "fixture": "qt-visual-canvas/v1",
+          "pid": 14808,
+          "ready": true,
+          "selected": "send",
+          "action_count": 1,
+          "last_button": "right",
+          "double_count": 0,
+          "right_count": 1
+        },
+        "send_center": [
+          393.5,
+          250.5
+        ],
+        "send_pixels": 35367,
+        "repaint_metrics": {
+          "changed_pixels": 554,
+          "changed_fraction": 0.025828,
+          "dark_pixels": 179,
+          "shape": [
+            330,
+            65
+          ]
+        },
+        "elapsed_s": 0.057,
+        "wire": {
+          "request_bytes": 212,
+          "response_bytes": 690,
+          "response_messages": 1,
+          "total_bytes": 902
+        },
+        "route_text": "Sent, effect not verified: Posted right-click to pid 14808 at window-pixel (393, 250) → screen-point (474, 331).",
+        "foreground_preservation": {
+          "before": 1972,
+          "after": 1972,
+          "fixture_pid": 14808
+        },
+        "cursor_preservation": {
+          "before": [
+            169,
+            245
+          ],
+          "after": [
+            169,
+            245
+          ]
+        },
+        "visual_verification": null
+      }
+    },
+    {
+      "task_id": "qt-visual-canvas-click-visual-verify",
+      "title": "Qt visual canvas click returns changed-pixel visual verification evidence",
+      "status": "pass",
+      "duration_s": 11.556,
+      "error": "",
+      "details": {
+        "independent_check": "app-owned loopback oracle selected send exactly once through click, the custom canvas repainted, and the physical cursor was restored",
+        "initial_oracle": {
+          "fixture": "qt-visual-canvas/v1",
+          "pid": 65060,
+          "ready": true,
+          "selected": null,
+          "action_count": 0,
+          "last_button": null,
+          "double_count": 0,
+          "right_count": 0
+        },
+        "final_oracle": {
+          "fixture": "qt-visual-canvas/v1",
+          "pid": 65060,
+          "ready": true,
+          "selected": "send",
+          "action_count": 1,
+          "last_button": "left",
+          "double_count": 0,
+          "right_count": 0
+        },
+        "send_center": [
+          393.5,
+          250.5
+        ],
+        "send_pixels": 35367,
+        "repaint_metrics": {
+          "changed_pixels": 554,
+          "changed_fraction": 0.025828,
+          "dark_pixels": 179,
+          "shape": [
+            330,
+            65
+          ]
+        },
+        "elapsed_s": 0.175,
+        "wire": {
+          "request_bytes": 228,
+          "response_bytes": 1139,
+          "response_messages": 1,
+          "total_bytes": 1367
+        },
+        "route_text": "Sent, effect not verified: Posted click to pid 65060.",
+        "foreground_preservation": {
+          "before": 1972,
+          "after": 1972,
+          "fixture_pid": 65060
+        },
+        "cursor_preservation": {
+          "before": [
+            169,
+            245
+          ],
+          "after": [
+            169,
+            245
+          ]
+        },
+        "visual_verification": {
+          "changed_bounds": {
+            "bottom": 431,
+            "left": 289,
+            "right": 500,
+            "top": 159
+          },
+          "changed_pixels": 4447,
+          "effect": "changed",
+          "height": 490,
+          "max_channel_delta": 220,
+          "threshold": 25,
+          "total_pixels": 372400,
+          "width": 760
+        }
+      }
+    },
+    {
+      "task_id": "sdl-game-canvas-click",
+      "title": "SDL accelerated game canvas accepts strict-background pixel click",
+      "status": "pass",
+      "duration_s": 13.418,
+      "error": "",
+      "details": {
+        "independent_check": "app-owned loopback oracle selected send exactly once through click, the custom canvas repainted, and the physical cursor was restored",
+        "initial_oracle": {
+          "fixture": "sdl-game-canvas/v1",
+          "pid": 46376,
+          "ready": true,
+          "render_driver": "direct3d11",
+          "selected": null,
+          "action_count": 0,
+          "last_event_pos": null
+        },
+        "final_oracle": {
+          "fixture": "sdl-game-canvas/v1",
+          "pid": 46376,
+          "ready": true,
+          "render_driver": "direct3d11",
+          "selected": "send",
+          "action_count": 1,
+          "last_event_pos": [
+            393,
+            220
+          ]
+        },
+        "send_center": [
+          393.5,
+          250.5
+        ],
+        "send_pixels": 36312,
+        "repaint_metrics": {
+          "changed_pixels": 9360,
+          "changed_fraction": 0.436364,
+          "dark_pixels": 0,
+          "shape": [
+            330,
+            65
+          ]
+        },
+        "elapsed_s": 0.1,
+        "wire": {
+          "request_bytes": 181,
+          "response_bytes": 575,
+          "response_messages": 1,
+          "total_bytes": 756
+        },
+        "route_text": "Sent, effect not verified: Posted click to pid 46376.",
+        "foreground_preservation": {
+          "before": 1972,
+          "after": 1972,
+          "fixture_pid": 46376
+        },
+        "cursor_preservation": {
+          "before": [
+            169,
+            245
+          ],
+          "after": [
+            169,
+            245
+          ]
+        },
+        "visual_verification": null
+      }
+    },
+    {
+      "task_id": "settings-navigation-read",
+      "title": "Settings navigation exposes System/Display text",
+      "status": "unknown",
+      "duration_s": 0.022,
+      "error": "settings already has a window; refusing to drive a pre-existing window",
+      "details": {}
+    },
+    {
+      "task_id": "browser-form-submit",
+      "title": "Isolated browser fills and submits local HTML form",
+      "status": "pass",
+      "duration_s": 4.396,
+      "error": "",
+      "details": {
+        "independent_check": "fresh semantic_v2 snapshot contained exact result text"
+      }
+    },
+    {
+      "task_id": "multi-window-list",
+      "title": "list_windows sees multiple harness app windows",
+      "status": "pass",
+      "duration_s": 10.146,
+      "error": "",
+      "details": {
+        "independent_check": "list_windows exact ids for both owning pids",
+        "calculator": true,
+        "paint": true
+      }
+    },
+    {
+      "task_id": "verify-state-window-bounds",
+      "title": "verify_state verifies exact window bounds",
+      "status": "pass",
+      "duration_s": 6.922,
+      "error": "",
+      "details": {
+        "verify_state_status": "satisfied"
+      }
+    },
+    {
+      "task_id": "verify-state-document-value",
+      "title": "verify_state verifies Notepad Document value",
+      "status": "pass",
+      "duration_s": 9.258,
+      "error": "",
+      "details": {
+        "verify_state_status": "satisfied"
+      }
+    }
+  ],
+  "summary": {
+    "pass": 36,
+    "fail": 1,
+    "unknown": 2,
+    "total": 39,
+    "duration_s": 352.235
+  }
+}
