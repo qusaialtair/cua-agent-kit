@@ -1,0 +1,37 @@
+{
+  "driver_version": "0.68.0",
+  "driver_path": "C:\\Users\\Work\\Documents\\antigravity\\cua-work\\cua\\libs\\cua-driver\\rust\\target\\debug\\cua-driver.exe",
+  "started_at": "2026-12-02T11:02:38.785323+00:00",
+  "finished_at": "2026-12-02T11:03:06.218239+00:00",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "mcp_server": {
+    "name": "cua-driver",
+    "version": "0.68.0"
+  },
+  "session": "cua-agent-kit-eval-3a91f838",
+  "tasks": [
+    {
+      "task_id": "browser-canvas-multi-stroke-drag",
+      "title": "Isolated Chromium canvas draws disconnected strokes through strict background input",
+      "status": "fail",
+      "duration_s": 12.35,
+      "error": "browser canvas drag shape_match centerline coverage is too low: {'coverage_permille': 0, 'covered_samples': 0, 'expected_samples': 322, 'tolerance_px': 6, 'unexpected_changed_pixels': 0, 'unexpected_permille': 0}; visual={'changed_pixels': 0, 'effect': 'unchanged', 'height': 123, 'max_channel_delta': 0, 'region': {'bottom': 361, 'left': 119, 'right': 337, 'top': 238}, 'shape_match': {'coverage_permille': 0, 'covered_samples': 0, 'expected_samples': 322, 'tolerance_px': 6, 'unexpected_changed_pixels': 0, 'unexpected_permille': 0}, 'threshold': 25, 'total_pixels': 26814, 'width': 218}; route_text='Sent, effect not verified: Sent drag via synthetic pen/touch injection on pid 52404 from screen (174,293) → (364,388) (delivery_mode:background, PostMessage would have been dropped).\\nvisual_verify: unchanged (0 changed px)'; pre_drag_scene={\"browser_z\": 20, \"covering_windows\": [{\"bounds\": {\"height\": 952, \"width\": 1333, \"x\": 40, \"y\": 40}, \"pid\": 52404, \"title\": \"Cua Driver canvas eval - Google Chrome\", \"window_id\": 14816140, \"z_index\": 20}, {\"bounds\": {\"height\": 2088, \"width\": 3840, \"x\": 0, \"y\": 0}, \"pid\": 27888, \"title\": \"Continue Computer Use Research: Read STATE.md and Compare Claude Code with Codex agitated-\", \"window_id\": 67174, \"z_index\": 17}, {\"bounds\": {\"height\": 2077, \"width\": 3820, \"x\": 10, \"y\": 1}, \"pid\": 23580, \"title\": \"Ourboros OS UI / Resume Lead Orchestration\", \"window_id\": 1838598, \"z_index\": 16}, {\"bounds\": {\"height\": 2088, \"width\": 3840, \"x\": 0, \"y\": 11}, \"pid\": 49556, \"title\": \"Settings\", \"window_id\": 3673196, \"z_index\": 3}, {\"bounds\": {\"height\": 2088, \"width\": 3840, \"x\": 0, \"y\": 0}, \"pid\": 1972, \"title\": \"Settings\", \"window_id\": 3345872, \"z_index\": 2}, {\"bounds\": {\"height\": 2160, \"width\": 3840, \"x\": 0, \"y\": 0}, \"pid\": 18872, \"title\": \"Windows Input Experience\", \"window_id\": 196930, \"z_index\": 1}, {\"bounds\": {\"height\": 2638, \"width\": 5280, \"x\": -1440, \"y\": 0}, \"pid\": 21200, \"title\": \"Program Manager\", \"window_id\": 66170, \"z_index\": 0}], \"drag_request\": {\"capture_size\": [1331, 950], \"native_bounds\": {\"height\": 951, \"width\": 1332, \"x\": 69, \"y\": 60}, \"x\": 133, \"y1\": 252, \"y2\": 347}, \"foreground_owner_bounds\": {\"height\": 760, \"width\": 520, \"x\": 2000, \"y\": 650}, \"foreground_owner_z\": 19, \"screen_start\": [202, 312], \"window_from_point\": {\"matches_target_root\": true, \"raw_hwnd\": 3152774, \"root_class\": \"Chrome_WidgetWin_1\", \"root_hwnd\": 14816140, \"root_pid\": 52404, \"root_rect\": [21, 27, 922, 668], \"root_title\": \"Cua Driver canvas eval - Google Chrome\"}}",
+      "details": {}
+    },
+    {
+      "task_id": "browser-canvas-click-variants",
+      "title": "Isolated Chromium canvas reaches DOM double-click and contextmenu oracles through strict background input",
+      "status": "fail",
+      "duration_s": 14.892,
+      "error": "browser DOM oracle did not observe the double-click: {'click': 1, 'double': 0, 'right': 0}",
+      "details": {}
+    }
+  ],
+  "summary": {
+    "pass": 0,
+    "fail": 2,
+    "unknown": 0,
+    "total": 2,
+    "duration_s": 27.433
+  }
+}
