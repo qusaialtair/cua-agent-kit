@@ -1,0 +1,4 @@
+   Compiling platform-windows v0.68.0 (C:\Users\Work\Documents\antigravity\cua-work\cua\libs\cua-driver\rust\crates\platform-windows)
+   Compiling cua-driver-sdk v0.68.0 (C:\Users\Work\Documents\antigravity\cua-work\cua\libs\cua-driver\rust\crates\cua-driver-sdk)
+   Compiling cua-driver v0.68.0 (C:\Users\Work\Documents\antigravity\cua-work\cua\libs\cua-driver\rust\crates\cua-driver)
+    Finished `release` profile [optimized] target(s) in 4m 37s

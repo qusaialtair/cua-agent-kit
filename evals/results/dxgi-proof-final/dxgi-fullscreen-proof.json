@@ -1,0 +1,37 @@
+{
+  "width": 2560,
+  "height": 1440,
+  "status": "pass",
+  "elapsed_s": 0.141,
+  "desktop_elapsed_s": 0.087,
+  "screenshot": "C:\\Users\\Work\\Documents\\antigravity\\cua-work\\cua-agent-kit\\evals\\results\\dxgi-proof-final\\dxgi-fullscreen-proof.png",
+  "screenshot_dimensions": [
+    1456,
+    819
+  ],
+  "center_rgba": [
+    255,
+    0,
+    0,
+    255
+  ],
+  "desktop_screenshot": "C:\\Users\\Work\\Documents\\antigravity\\cua-work\\cua-agent-kit\\evals\\results\\dxgi-proof-final\\dxgi-fullscreen-proof-desktop.png",
+  "desktop_dimensions": [
+    2560,
+    1440
+  ],
+  "desktop_center_rgba": [
+    0,
+    0,
+    255,
+    255
+  ],
+  "fixture_tick": 30,
+  "dxgi_log_lines": [
+    "\u001b[2m2026-12-02T12:11:31.559941Z\u001b[0m \u001b[34mDEBUG\u001b[0m \u001b[2mcua-driver\u001b[0m\u001b[2m:\u001b[0m screenshot: captured window via DXGI Desktop Duplication (2558x1438)"
+  ],
+  "stderr_tail": [
+    "\u001b[2m2026-12-02T12:11:31.103217Z\u001b[0m \u001b[34mDEBUG\u001b[0m \u001b[2mcua_driver::version_check\u001b[0m\u001b[2m:\u001b[0m update check skipped (opt-out / pre-release build)",
+    "\u001b[2m2026-12-02T12:11:31.559941Z\u001b[0m \u001b[34mDEBUG\u001b[0m \u001b[2mcua-driver\u001b[0m\u001b[2m:\u001b[0m screenshot: captured window via DXGI Desktop Duplication (2558x1438)"
+  ]
+}
