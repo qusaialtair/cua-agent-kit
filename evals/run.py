@@ -85,6 +85,8 @@ def configure_win32_ctypes() -> None:
     user32.GetClassNameW.restype = ctypes.c_int
     user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
     user32.GetWindowRect.restype = wintypes.BOOL
+    user32.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, ctypes.c_void_p]
+    user32.SendMessageW.restype = ctypes.c_longlong
     user32.SetWindowPos.argtypes = [
         wintypes.HWND,
         wintypes.HWND,
@@ -751,6 +753,108 @@ def task_notepad_type_text_value(ctx: EvalContext) -> dict[str, Any]:
         cleanup_ok = cleanup_notepad_window(ctx, win, [marker])
         if not cleanup_ok:
             print(f"cleanup-warning: Notepad window {win.window_id} may still be open", file=sys.stderr)
+
+
+def launch_win32_edit_fixture(ctx: EvalContext) -> tuple[subprocess.Popen[Any], OwnedWindow, int]:
+    fixture = Path(__file__).with_name("win32_edit_fixture.py")
+    meta = ctx.temp_root / "win32-edit-fixture.json"
+    if meta.exists():
+        meta.unlink()
+    proc = subprocess.Popen(
+        [sys.executable, str(fixture), str(meta)],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+
+    def ready() -> dict[str, Any] | None:
+        if proc.poll() is not None or not meta.exists():
+            return None
+        try:
+            payload = json.loads(meta.read_text(encoding="utf-8"))
+        except Exception:
+            return None
+        if int(payload.get("pid") or 0) != proc.pid:
+            return None
+        return payload
+
+    payload = None
+    deadline = time.monotonic() + 6.0
+    while time.monotonic() < deadline and payload is None:
+        payload = ready()
+        if payload is None:
+            time.sleep(0.1)
+    if payload is None:
+        if proc.poll() is None:
+            proc.terminate()
+        raise TaskFailure("Win32 edit fixture did not publish its exact window metadata")
+    win = OwnedWindow(
+        kind="win32-edit",
+        pid=int(payload["pid"]),
+        window_id=int(payload["window_id"]),
+        title=str(payload["title"]),
+    )
+    if not wait_until(lambda: exact_window_listed(ctx, win), 4.0, 0.2):
+        proc.terminate()
+        raise TaskFailure("Win32 edit fixture window was not visible to cua-driver")
+    return proc, win, int(payload["edit_hwnd"])
+
+
+def cleanup_win32_edit_fixture(proc: subprocess.Popen[Any] | None) -> None:
+    if proc is None or proc.poll() is not None:
+        return
+    proc.terminate()
+    try:
+        proc.wait(timeout=2)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait(timeout=2)
+
+
+def win32_edit_text(edit_hwnd: int) -> str:
+    user32 = ctypes.windll.user32
+    buffer = ctypes.create_unicode_buffer(2048)
+    user32.SendMessageW(wintypes.HWND(edit_hwnd), 0x000D, len(buffer), ctypes.cast(buffer, ctypes.c_void_p))
+    return buffer.value
+
+
+def win32_edit_select_all(edit_hwnd: int) -> None:
+    user32 = ctypes.windll.user32
+    user32.SendMessageW(wintypes.HWND(edit_hwnd), 0x00B1, 0, ctypes.c_void_p(-1))
+
+
+def task_win32_type_text_replaces_selection(ctx: EvalContext) -> dict[str, Any]:
+    proc: subprocess.Popen[Any] | None = None
+    try:
+        proc, win, edit_hwnd = launch_win32_edit_fixture(ctx)
+        front = ctx.call("bring_to_front", {"pid": win.pid, "window_id": win.window_id}, timeout=15)
+        require_ok(front, "bring Win32 edit fixture forward")
+        time.sleep(0.35)
+        initial = ctx.call(
+            "type_text",
+            {"pid": win.pid, "window_id": win.window_id, "text": "c"},
+            timeout=15,
+        )
+        require_ok(initial, "type initial Win32 edit text")
+        if not wait_until(lambda: win32_edit_text(edit_hwnd) == "c", 2.5, 0.15):
+            raise TaskFailure(f"initial Win32 edit text was {win32_edit_text(edit_hwnd)!r} instead of 'c'")
+        win32_edit_select_all(edit_hwnd)
+        typed = ctx.call(
+            "type_text",
+            {"pid": win.pid, "window_id": win.window_id, "text": "abc"},
+            timeout=20,
+        )
+        require_ok(typed, "type_text replacement over Win32 edit selection")
+        if not wait_until(lambda: win32_edit_text(edit_hwnd) != "c", 2.5, 0.15):
+            raise TaskFailure("Win32 edit value never changed after replacement typing")
+        value = win32_edit_text(edit_hwnd)
+        if value != "abc":
+            raise TaskFailure(f"selection replacement produced {value!r} instead of 'abc'")
+        return {
+            "independent_check": "Win32 EM_GETTEXT/WM_GETTEXT exact value after EM_SETSEL replacement",
+            "typed_result": structured(typed),
+        }
+    finally:
+        cleanup_win32_edit_fixture(proc)
 
 
 def task_notepad_press_key_enter(ctx: EvalContext) -> dict[str, Any]:
@@ -4756,6 +4860,11 @@ TaskFunction = Callable[[EvalContext], dict[str, Any]]
 
 TASKS: list[tuple[str, str, TaskFunction]] = [
     ("notepad-type-text-value", "Notepad new tab + type + verify UIA value", task_notepad_type_text_value),
+    (
+        "win32-type-text-replaces-selection",
+        "Win32 edit PostMessage typing replaces a selection exactly once",
+        task_win32_type_text_replaces_selection,
+    ),
     ("notepad-save-as-file", "Notepad Save As writes exact file to disk", task_notepad_save_as_file),
     ("calculator-multiply-12x34", "Calculator 12 x 34 = 408", task_calculator_multiply),
     ("calculator-run-steps-batch", "Calculator batch through run_steps", task_calculator_run_steps_batch),

@@ -1,0 +1,29 @@
+{
+  "driver_version": "0.68.0",
+  "driver_path": "C:\\Users\\Work\\Documents\\antigravity\\cua-work\\dist\\cua-driver-0.68.0-cua-plus.exe",
+  "started_at": "2026-12-02T11:34:45.852881+00:00",
+  "finished_at": "2026-12-02T11:34:47.025614+00:00",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "mcp_server": {
+    "name": "cua-driver",
+    "version": "0.68.0"
+  },
+  "session": "cua-agent-kit-eval-c40b1313",
+  "tasks": [
+    {
+      "task_id": "win32-type-text-replaces-selection",
+      "title": "Win32 edit PostMessage typing replaces a selection exactly once",
+      "status": "fail",
+      "duration_s": 1.068,
+      "error": "selection replacement produced 'abcc' instead of 'abc'",
+      "details": {}
+    }
+  ],
+  "summary": {
+    "pass": 0,
+    "fail": 1,
+    "unknown": 0,
+    "total": 1,
+    "duration_s": 1.173
+  }
+}
