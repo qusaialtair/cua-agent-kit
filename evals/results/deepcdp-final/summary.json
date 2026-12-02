@@ -1,0 +1,27 @@
+{
+  "driver_sha256": "1cb64d28c5a1c857b475a210d5f73e8525f37abed517dbd6f434e392e97f8a7f",
+  "fixture": "100 nested divs with a semantic button at the deepest level",
+  "prefix_exact_binary": {
+    "status": "fail",
+    "elapsed_s": 20.028,
+    "snapshot_complete": false,
+    "error": "semantic_v2 snapshot waited out the deep-reply timeout"
+  },
+  "postfix_exact_binary": {
+    "status": "pass",
+    "elapsed_s": 0.013,
+    "snapshot_complete": true,
+    "target_found": true
+  },
+  "unit_tests": "3 targeted deep-CDP tests passed",
+  "core_lib_suite": "1474 passed / 0 failed / 2 ignored",
+  "platform_suite": "445 passed / 0 failed / 9 ignored",
+  "exact_browser_matrix": "3 pass / 0 fail / 0 unknown",
+  "exact_browser_rows": [
+    "browser-canvas-click-variants",
+    "browser-keyboard-px-contract",
+    "browser-form-submit"
+  ],
+  "core_integration_boundary": "unfiltered cargo test -p cua-driver-core reaches the unrelated docs capability-manifest test, which rejects a POSIX-style documented application path on this Windows host; the core library suite and targeted CDP tests are green",
+  "ci_quick": "unavailable on this host: rc49 Windows Python launcher not found"
+}

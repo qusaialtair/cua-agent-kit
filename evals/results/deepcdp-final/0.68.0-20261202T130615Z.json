@@ -1,0 +1,145 @@
+{
+  "driver_version": "0.68.0",
+  "driver_path": "C:\\Users\\Work\\Documents\\antigravity\\cua-work\\dist\\cua-driver-0.68.0-cua-plus.exe",
+  "started_at": "2026-12-02T13:05:50.872055+00:00",
+  "finished_at": "2026-12-02T13:06:15.763683+00:00",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "mcp_server": {
+    "name": "cua-driver",
+    "version": "0.68.0"
+  },
+  "session": "cua-agent-kit-eval-25cb675f",
+  "tasks": [
+    {
+      "task_id": "browser-canvas-click-variants",
+      "title": "Isolated Chromium canvas reaches DOM double-click and contextmenu oracles through strict background input",
+      "status": "pass",
+      "duration_s": 10.279,
+      "error": "",
+      "details": {
+        "independent_check": "DOM title oracle observed exactly one click for click, two additional click events plus one dblclick for double_click, and exactly one contextmenu for right_click",
+        "marker": [
+          8,
+          94
+        ],
+        "click_point": [
+          128,
+          204
+        ],
+        "after_single": {
+          "click": 1,
+          "double": 0,
+          "right": 0
+        },
+        "after_double": {
+          "click": 3,
+          "double": 1,
+          "right": 0
+        },
+        "final_counts": {
+          "click": 3,
+          "double": 1,
+          "right": 1
+        },
+        "single_elapsed_s": 0.076,
+        "double_elapsed_s": 0.16,
+        "right_elapsed_s": 0.137,
+        "wire": {
+          "request_bytes": 1420,
+          "response_bytes": 4820,
+          "response_messages": 7,
+          "total_bytes": 6240
+        },
+        "single_route_text": "Sent, effect not verified: Posted click to Chromium pid 61856 at (169,245) (background, no foreground swap).",
+        "double_route_text": "Sent, effect not verified: Injected double-click to pid 61856 at screen (169,245) (background, no foreground swap).",
+        "right_route_text": "Sent, effect not verified: Injected right-click to pid 61856 at screen (169,245) (background, no foreground swap).",
+        "foreground_preservation": {
+          "before": 1972,
+          "after": 1972,
+          "browser_pid": 61856
+        },
+        "cursor_preservation": {
+          "before": [
+            1252,
+            648
+          ],
+          "after": [
+            1252,
+            648
+          ]
+        }
+      }
+    },
+    {
+      "task_id": "browser-keyboard-px-contract",
+      "title": "Isolated Chromium pixel keyboard actions refuse atomically in strict background and deliver through per-call fallback",
+      "status": "pass",
+      "duration_s": 10.594,
+      "error": "",
+      "details": {
+        "independent_check": "strict px keyboard refusals leaked zero DOM click/focus/input/key events; fallback typing reached the input value and fallback Enter reached the keydown oracle exactly once",
+        "strict_type_refusal": {
+          "code": "background_unavailable",
+          "effect": "refused"
+        },
+        "strict_press_refusal": {
+          "code": "background_unavailable",
+          "effect": "refused"
+        },
+        "type_fallback_delta": {
+          "c": 1,
+          "e": 0,
+          "f": 2,
+          "i": 3,
+          "v": 3
+        },
+        "press_fallback_delta": {
+          "c": 1,
+          "e": 1,
+          "f": 2,
+          "i": 0,
+          "v": 0
+        },
+        "final_counts": {
+          "c": 2,
+          "f": 4,
+          "i": 3,
+          "e": 1,
+          "v": 3
+        },
+        "foreground_preservation": {
+          "before": 1972,
+          "after": 1972,
+          "browser_pid": 27156
+        },
+        "cursor_preservation": {
+          "before": [
+            1252,
+            648
+          ],
+          "after": [
+            1252,
+            648
+          ]
+        }
+      }
+    },
+    {
+      "task_id": "browser-form-submit",
+      "title": "Isolated browser fills and submits local HTML form",
+      "status": "pass",
+      "duration_s": 3.934,
+      "error": "",
+      "details": {
+        "independent_check": "fresh semantic_v2 snapshot contained exact result text"
+      }
+    }
+  ],
+  "summary": {
+    "pass": 3,
+    "fail": 0,
+    "unknown": 0,
+    "total": 3,
+    "duration_s": 24.892
+  }
+}

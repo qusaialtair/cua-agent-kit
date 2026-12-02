@@ -1,0 +1,6 @@
+   Compiling cua-driver v0.68.0 (C:\Users\Work\Documents\antigravity\cua-work\cua\libs\cua-driver\rust\crates\cua-driver)
+   Compiling cua-driver-core v0.68.0 (C:\Users\Work\Documents\antigravity\cua-work\cua\libs\cua-driver\rust\crates\cua-driver-core)
+   Compiling cursor-overlay v0.68.0 (C:\Users\Work\Documents\antigravity\cua-work\cua\libs\cua-driver\rust\crates\cursor-overlay)
+   Compiling platform-windows v0.68.0 (C:\Users\Work\Documents\antigravity\cua-work\cua\libs\cua-driver\rust\crates\platform-windows)
+   Compiling cua-driver-sdk v0.68.0 (C:\Users\Work\Documents\antigravity\cua-work\cua\libs\cua-driver\rust\crates\cua-driver-sdk)
+    Finished `release` profile [optimized] target(s) in 5m 06s

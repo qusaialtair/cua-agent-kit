@@ -1,0 +1,40 @@
+test concurrent_pushes_without_a_hook_are_safe ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\cursor_hook_platform_support.rs (target\debug\deps\cursor_hook_platform_support-1b6d900f00907d99.exe)
+
+running 1 test
+test support_is_about_the_platform_not_about_registration ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\cursor_hook_registered.rs (target\debug\deps\cursor_hook_registered-e1e29e5038095a13.exe)
+
+running 1 test
+test registered_hook_receives_events_verbatim_and_keeps_sources_distinct ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\docs_capability_manifests.rs (target\debug\deps\docs_capability_manifests-15c10f0e4f46ec09.exe)
+
+running 2 tests
+test selector_finds_indented_quoted_and_unparseable_manifests ... ok
+test documented_capability_manifests_load_in_bounded_mode ... FAILED
+
+failures:
+
+---- documented_capability_manifests_load_in_bounded_mode stdout ----
+
+thread 'documented_capability_manifests_load_in_bounded_mode' (18896) panicked at crates\cua-driver-core\tests\docs_capability_manifests.rs:125:5:
+documented capability manifests the driver rejects:
+C:\Users\Work\Documents\antigravity\cua-work\cua\docs/content/docs/cua-driver\guides\permissions.mdx:89: application executable identities must be canonical absolute paths
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    documented_capability_manifests_load_in_bounded_mode
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.19s
+
+error: test failed, to rerun pass `-p cua-driver-core --test docs_capability_manifests`
