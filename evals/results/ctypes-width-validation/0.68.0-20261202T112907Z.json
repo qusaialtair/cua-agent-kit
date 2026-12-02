@@ -1,0 +1,381 @@
+{
+  "driver_version": "0.68.0",
+  "driver_path": "C:\\Users\\Work\\Documents\\antigravity\\cua-work\\dist\\cua-driver-0.68.0-cua-plus.exe",
+  "started_at": "2026-12-02T11:28:30.237815+00:00",
+  "finished_at": "2026-12-02T11:29:07.246554+00:00",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "mcp_server": {
+    "name": "cua-driver",
+    "version": "0.68.0"
+  },
+  "session": "cua-agent-kit-eval-f3f1ec6e",
+  "tasks": [
+    {
+      "task_id": "browser-canvas-multi-stroke-drag",
+      "title": "Isolated Chromium canvas draws disconnected strokes through strict background input",
+      "status": "pass",
+      "duration_s": 14.533,
+      "error": "",
+      "details": {
+        "independent_check": "both browser canvas strokes changed while the pen-lift connector stayed unchanged",
+        "first_metrics": {
+          "changed_pixels": 652,
+          "changed_fraction": 0.214474,
+          "dark_pixels": 649,
+          "shape": [
+            190,
+            16
+          ]
+        },
+        "second_metrics": {
+          "changed_pixels": 652,
+          "changed_fraction": 0.214474,
+          "dark_pixels": 649,
+          "shape": [
+            190,
+            16
+          ]
+        },
+        "connector_metrics": {
+          "changed_pixels": 0,
+          "changed_fraction": 0.0,
+          "dark_pixels": 0,
+          "shape": [
+            36,
+            28
+          ]
+        },
+        "marker": [
+          8,
+          94
+        ],
+        "elapsed_s": 0.711,
+        "wire": {
+          "request_bytes": 298,
+          "response_bytes": 1810,
+          "response_messages": 1,
+          "total_bytes": 2108
+        },
+        "visual_verification": {
+          "changed_bounds": {
+            "bottom": 301,
+            "left": 126,
+            "right": 320,
+            "top": 202
+          },
+          "changed_pixels": 1304,
+          "effect": "changed",
+          "height": 123,
+          "max_channel_delta": 238,
+          "region": {
+            "bottom": 313,
+            "left": 114,
+            "right": 332,
+            "top": 190
+          },
+          "shape_match": {
+            "coverage_permille": 1000,
+            "covered_samples": 322,
+            "expected_samples": 322,
+            "tolerance_px": 6,
+            "unexpected_changed_pixels": 0,
+            "unexpected_permille": 0
+          },
+          "threshold": 25,
+          "total_pixels": 26814,
+          "width": 218
+        },
+        "shape_match": {
+          "coverage_permille": 1000,
+          "covered_samples": 322,
+          "expected_samples": 322,
+          "tolerance_px": 6,
+          "unexpected_changed_pixels": 0,
+          "unexpected_permille": 0
+        },
+        "route_text": "Sent, effect not verified: Sent drag via synthetic pen/touch injection on pid 49680 from screen (169,245) → (359,340) (delivery_mode:background, PostMessage would have been dropped).",
+        "foreground_preservation": {
+          "before": 1972,
+          "after": 1972,
+          "browser_pid": 49680
+        },
+        "pre_drag_scene": {
+          "screen_start": [
+            175,
+            244
+          ],
+          "drag_request": {
+            "x": 128,
+            "y1": 204,
+            "y2": 299,
+            "capture_size": [
+              885,
+              632
+            ],
+            "native_bounds": {
+              "height": 633,
+              "width": 886,
+              "x": 47,
+              "y": 40
+            }
+          },
+          "window_from_point": {
+            "raw_hwnd": 4922246,
+            "root_hwnd": 15341562,
+            "root_pid": 49680,
+            "root_title": "Cua Driver canvas eval - Google Chrome",
+            "root_class": "Chrome_WidgetWin_1",
+            "root_rect": [
+              33,
+              40,
+              934,
+              681
+            ],
+            "matches_target_root": true
+          },
+          "browser_z": 20,
+          "foreground_owner_z": 19,
+          "foreground_owner_bounds": {
+            "height": 760,
+            "width": 520,
+            "x": 2000,
+            "y": 650
+          },
+          "covering_windows": [
+            {
+              "pid": 49680,
+              "window_id": 15341562,
+              "title": "Cua Driver canvas eval - Google Chrome",
+              "z_index": 20,
+              "bounds": {
+                "height": 634,
+                "width": 887,
+                "x": 40,
+                "y": 40
+              }
+            },
+            {
+              "pid": 63400,
+              "window_id": 19074304,
+              "title": "*- ------- - Notepad",
+              "z_index": 18,
+              "bounds": {
+                "height": 1019,
+                "width": 1910,
+                "x": 43,
+                "y": 38
+              }
+            },
+            {
+              "pid": 27888,
+              "window_id": 67174,
+              "title": "Continue Computer Use Research: Read STATE.md and Compare Claude Code with Codex agitated-",
+              "z_index": 17,
+              "bounds": {
+                "height": 1392,
+                "width": 2560,
+                "x": 0,
+                "y": 0
+              }
+            },
+            {
+              "pid": 23580,
+              "window_id": 1838598,
+              "title": "Ourboros OS UI / Resume Lead Orchestration",
+              "z_index": 16,
+              "bounds": {
+                "height": 1392,
+                "width": 2560,
+                "x": 0,
+                "y": 0
+              }
+            },
+            {
+              "pid": 63400,
+              "window_id": 50335726,
+              "title": "Untitled - Notepad",
+              "z_index": 6,
+              "bounds": {
+                "height": 1019,
+                "width": 1910,
+                "x": 157,
+                "y": 152
+              }
+            },
+            {
+              "pid": 49556,
+              "window_id": 3673196,
+              "title": "Settings",
+              "z_index": 3,
+              "bounds": {
+                "height": 2088,
+                "width": 3840,
+                "x": 0,
+                "y": 11
+              }
+            },
+            {
+              "pid": 1972,
+              "window_id": 3345872,
+              "title": "Settings",
+              "z_index": 2,
+              "bounds": {
+                "height": 2088,
+                "width": 3840,
+                "x": 0,
+                "y": 0
+              }
+            },
+            {
+              "pid": 18872,
+              "window_id": 196930,
+              "title": "Windows Input Experience",
+              "z_index": 1,
+              "bounds": {
+                "height": 2160,
+                "width": 3840,
+                "x": 0,
+                "y": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "task_id": "browser-canvas-click-variants",
+      "title": "Isolated Chromium canvas reaches DOM double-click and contextmenu oracles through strict background input",
+      "status": "pass",
+      "duration_s": 11.223,
+      "error": "",
+      "details": {
+        "independent_check": "DOM title oracle observed exactly one click for click, two additional click events plus one dblclick for double_click, and exactly one contextmenu for right_click",
+        "marker": [
+          8,
+          94
+        ],
+        "click_point": [
+          128,
+          204
+        ],
+        "after_single": {
+          "click": 1,
+          "double": 0,
+          "right": 0
+        },
+        "after_double": {
+          "click": 3,
+          "double": 1,
+          "right": 0
+        },
+        "final_counts": {
+          "click": 3,
+          "double": 1,
+          "right": 1
+        },
+        "single_elapsed_s": 0.084,
+        "double_elapsed_s": 0.207,
+        "right_elapsed_s": 0.156,
+        "wire": {
+          "request_bytes": 1420,
+          "response_bytes": 4820,
+          "response_messages": 7,
+          "total_bytes": 6240
+        },
+        "single_route_text": "Sent, effect not verified: Posted click to Chromium pid 66672 at (169,245) (background, no foreground swap).",
+        "double_route_text": "Sent, effect not verified: Injected double-click to pid 66672 at screen (169,245) (background, no foreground swap).",
+        "right_route_text": "Sent, effect not verified: Injected right-click to pid 66672 at screen (169,245) (background, no foreground swap).",
+        "foreground_preservation": {
+          "before": 1972,
+          "after": 1972,
+          "browser_pid": 66672
+        },
+        "cursor_preservation": {
+          "before": [
+            1252,
+            648
+          ],
+          "after": [
+            1252,
+            648
+          ]
+        }
+      }
+    },
+    {
+      "task_id": "qt-visual-canvas-double-click",
+      "title": "Qt visual canvas accepts strict-background double-click",
+      "status": "pass",
+      "duration_s": 11.136,
+      "error": "",
+      "details": {
+        "independent_check": "app-owned loopback oracle selected send exactly once through double_click, the custom canvas repainted, and the physical cursor was restored",
+        "initial_oracle": {
+          "fixture": "qt-visual-canvas/v1",
+          "pid": 14044,
+          "ready": true,
+          "selected": null,
+          "action_count": 0,
+          "last_button": null,
+          "double_count": 0,
+          "right_count": 0
+        },
+        "final_oracle": {
+          "fixture": "qt-visual-canvas/v1",
+          "pid": 14044,
+          "ready": true,
+          "selected": "send",
+          "action_count": 1,
+          "last_button": "left",
+          "double_count": 1,
+          "right_count": 0
+        },
+        "send_center": [
+          393.5,
+          250.5
+        ],
+        "send_pixels": 35367,
+        "repaint_metrics": {
+          "changed_pixels": 554,
+          "changed_fraction": 0.025828,
+          "dark_pixels": 179,
+          "shape": [
+            330,
+            65
+          ]
+        },
+        "elapsed_s": 0.196,
+        "wire": {
+          "request_bytes": 214,
+          "response_bytes": 693,
+          "response_messages": 1,
+          "total_bytes": 907
+        },
+        "route_text": "Sent, effect not verified: Injected double-click to pid 14044 at screen (474,331) (background, no foreground swap).",
+        "foreground_preservation": {
+          "before": 1972,
+          "after": 1972,
+          "fixture_pid": 14044
+        },
+        "cursor_preservation": {
+          "before": [
+            1252,
+            648
+          ],
+          "after": [
+            1252,
+            648
+          ]
+        },
+        "visual_verification": null
+      }
+    }
+  ],
+  "summary": {
+    "pass": 3,
+    "fail": 0,
+    "unknown": 0,
+    "total": 3,
+    "duration_s": 37.009
+  }
+}
