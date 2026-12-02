@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Cua web type refusal fixture</title>
+  <style>body{font-family:system-ui;margin:2rem}input{display:block;width:32rem;font:inherit;padding:.4rem}#state{margin-top:1rem;padding:.5rem;border:1px solid #777}</style>
+</head>
+<body>
+  <h1>Web type refusal fixture</h1>
+  <label for="editor">Payload editor</label>
+  <input id="editor" aria-label="Payload editor" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+  <div id="state" role="status" aria-live="polite">value=; mirror=; payload=</div>
+  <script>
+    const editor = document.getElementById('editor');
+    const state = document.getElementById('state');
+    let mirror = '';
+    let payload = '';
+    function render() {
+      state.textContent = `value=${editor.value}; mirror=${mirror}; payload=${payload}`;
+    }
+    editor.addEventListener('input', event => {
+      mirror = event.target.value;
+      if (event.data && event.inputType === 'insertText') payload += event.data;
+      render();
+    });
+    render();
+  </script>
+</body>
+</html>

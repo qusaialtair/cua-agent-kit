@@ -1,0 +1,3 @@
+   Compiling cua-driver-e2e v0.68.0 (C:\Users\Work\Documents\antigravity\cua-work\cua\libs\cua-driver\rust\crates\cua-driver-e2e)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.11s
+  Executable tests\cross_platform_behavior_test.rs (target\debug\deps\cross_platform_behavior_test-bcb92d7ad90a45b5.exe)

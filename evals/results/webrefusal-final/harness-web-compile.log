@@ -1,0 +1,5 @@
+   Compiling platform-windows v0.68.0 (C:\Users\Work\Documents\antigravity\cua-work\cua\libs\cua-driver\rust\crates\platform-windows)
+   Compiling cua-driver-sdk v0.68.0 (C:\Users\Work\Documents\antigravity\cua-work\cua\libs\cua-driver\rust\crates\cua-driver-sdk)
+   Compiling cua-driver-e2e v0.68.0 (C:\Users\Work\Documents\antigravity\cua-work\cua\libs\cua-driver\rust\crates\cua-driver-e2e)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 19.86s
+  Executable tests\harness_web_test.rs (target\debug\deps\harness_web_test-396ffc3db9c4e215.exe)

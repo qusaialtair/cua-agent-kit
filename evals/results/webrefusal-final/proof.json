@@ -1,0 +1,22 @@
+{
+  "status": "pass",
+  "pid": 62044,
+  "window_id": 24516172,
+  "editor_before": {
+    "role": "Edit",
+    "label": "Payload editor",
+    "value": "",
+    "in_web_content": true,
+    "actions": [
+      "set_value",
+      "text"
+    ]
+  },
+  "initial_state_contains_payload_empty": true,
+  "refusal_code": "background_unavailable",
+  "after_refusal_value": "",
+  "post_assignment_value": "assigned",
+  "fallback_ok": true,
+  "fallback_payload_present": true,
+  "final_state_excerpt": "gned-fg; payload=-fg\\\"\", \"page\": {\"title\": \"Cua web type refusal fixture\", \"url\": \"http://127.0.0.1:54929/web-type-refusal.html\"}, \"refs\": [{\"actions\": [\"type\", \"pointer\"], \"frame\": \"main\", \"name\": \"Payload editor\", \"ref\": \"p3:0\", \"role\": \"textbox\", \"states\": {\"editable\": \"plaintext\", \"focusable\": true, \"focused\": true, \"required\": false}, \"value\": \"assigned-fg\", \"visibility\": \"in_viewport\"}, {\"actions\": [\"type\"], \"frame\": \"main\", \"name\": null, \"ref\": \"p3:7\", \"role\": \"generic\", \"states\": {\"editable\": \"plaintext\"}, \"value\": null, \"visibility\": \"unknown\"}, {\"actions\": [\"type\"], \"frame\": \"main\", \"name\": \"assigned-fg\", \"ref\": \"p3:8\", \"role\": \"statictext\", \"states\": {\"editable\": \"plaintext\"}, \"value\": null, \"visibility\": \"unknown\"}], \"snapshot\": {\"complete\": true, \"continuation\": null, \"format\": \"semantic_v2\", \"hint\": null, \"id\": \"p3\", \"node_budget\": 300, \"omitted\": {\"budget\": 0, \"css_hidden\": 0, \"no_layout\": 0, \"not_rendered\": 0, \"offscreen\": 0, \"page_occluded\": 0, \"unknown\": 2, \"unprovable_frame\": 0}, \"scope\": \"viewport\", \"selected_nodes\": 9, \"total_nodes\": 9}, \"status\": \"ok\", \"tab_id\": \"tab-799eaf0f-31f3-44c7-b362-c09de80407ee\", \"target_id\": \"bt-48653328-898e-4925-89dc-7130bf74d83d\"}"
+}
