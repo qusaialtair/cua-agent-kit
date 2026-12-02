@@ -1,0 +1,5 @@
+[1/1] win32-type-text-literal ...
+    fail: literal type_text trailing protocol-tag preservation: invalid_arguments; type_text: unknown argument literal; accepted: allow_foreground_fallback, auto_wait_ms, delay_ms, delivery_mode, element_index, element_token, observe, pid, scope, target, text, ui_tree_revision, visual_verify, window_id, x, y; An argument is missing, misspelled or the wrong type. Check the tool's input schema (tools/list, or `cua-driver describe <tool>`) and resend valid arguments.
+json: C:\Users\Work\Documents\antigravity\cua-work\cua-agent-kit\evals\results\literal-prefix-check\0.68.0-20261202T124031Z.json
+markdown: C:\Users\Work\Documents\antigravity\cua-work\cua-agent-kit\evals\results\literal-prefix-check\0.68.0-20261202T124031Z.md
+summary: 0 pass / 1 fail / 0 unknown of 1

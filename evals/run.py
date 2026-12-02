@@ -857,6 +857,48 @@ def task_win32_type_text_replaces_selection(ctx: EvalContext) -> dict[str, Any]:
         cleanup_win32_edit_fixture(proc)
 
 
+def task_win32_type_text_literal(ctx: EvalContext) -> dict[str, Any]:
+    proc: subprocess.Popen[Any] | None = None
+    try:
+        proc, win, edit_hwnd = launch_win32_edit_fixture(ctx)
+        front = ctx.call("bring_to_front", {"pid": win.pid, "window_id": win.window_id}, timeout=15)
+        require_ok(front, "bring Win32 edit fixture forward")
+        time.sleep(0.35)
+        payload = "alpha</text>"
+        default_typed = ctx.call(
+            "type_text",
+            {"pid": win.pid, "window_id": win.window_id, "text": payload},
+            timeout=20,
+        )
+        require_ok(default_typed, "default type_text trailing protocol-tag sanitization")
+        if not wait_until(lambda: win32_edit_text(edit_hwnd) != "", 2.5, 0.15):
+            raise TaskFailure("default type_text left the Win32 edit empty")
+        default_value = win32_edit_text(edit_hwnd)
+        if default_value != "alpha":
+            raise TaskFailure(f"default type_text produced {default_value!r} instead of sanitized 'alpha'")
+        win32_edit_select_all(edit_hwnd)
+        literal_typed = ctx.call(
+            "type_text",
+            {"pid": win.pid, "window_id": win.window_id, "text": payload, "literal": True},
+            timeout=20,
+        )
+        require_ok(literal_typed, "literal type_text trailing protocol-tag preservation")
+        if not wait_until(lambda: win32_edit_text(edit_hwnd) != default_value, 2.5, 0.15):
+            raise TaskFailure("literal type_text never changed the Win32 edit value")
+        literal_value = win32_edit_text(edit_hwnd)
+        if literal_value != payload:
+            raise TaskFailure(f"literal type_text produced {literal_value!r} instead of exact {payload!r}")
+        return {
+            "independent_check": "Win32 EM_GETTEXT exact values for default sanitization and literal preservation",
+            "default_value": default_value,
+            "literal_value": literal_value,
+            "default_result": structured(default_typed),
+            "literal_result": structured(literal_typed),
+        }
+    finally:
+        cleanup_win32_edit_fixture(proc)
+
+
 def task_notepad_type_text_foreground_no_element(ctx: EvalContext) -> dict[str, Any]:
     marker = unique_text("CUA-KIT-FGTYPE")
     win = notepad_open_window_and_tab(ctx)
@@ -4890,6 +4932,11 @@ TASKS: list[tuple[str, str, TaskFunction]] = [
         "win32-type-text-replaces-selection",
         "Win32 edit PostMessage typing replaces a selection exactly once",
         task_win32_type_text_replaces_selection,
+    ),
+    (
+        "win32-type-text-literal",
+        "Win32 edit type_text literal preserves a trailing protocol-looking closing tag",
+        task_win32_type_text_literal,
     ),
     (
         "notepad-type-text-foreground-no-element",

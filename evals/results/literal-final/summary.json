@@ -1,0 +1,14 @@
+{
+  "driver_sha256": "d41a7c235d9054dc107766945ac3d162de1c349a24c9fe49625d36f0c3edf296",
+  "platform_suite": "444 passed / 0 failed / 9 ignored",
+  "core_text_sanitize": "9 passed / 0 failed",
+  "exact_focused_matrix": "4 pass / 0 fail / 0 unknown",
+  "literal_exact_values": {
+    "default": "alpha",
+    "literal": "alpha</text>"
+  },
+  "web_refusal_regression": "pass",
+  "prefix_old_binary": "failed as expected because literal was an unknown argument",
+  "ci_quick": "unavailable on this host: rc49 Windows Python launcher not found",
+  "cargo_fmt_check": "changed files absent from fmt diff; workspace-wide check is dominated by pre-existing rustfmt drift"
+}

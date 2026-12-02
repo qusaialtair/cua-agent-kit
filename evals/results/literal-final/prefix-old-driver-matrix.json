@@ -1,0 +1,29 @@
+{
+  "driver_version": "0.68.0",
+  "driver_path": "C:\\Users\\Work\\Documents\\antigravity\\cua-work\\dist\\cua-driver-0.68.0-cua-plus.exe",
+  "started_at": "2026-12-02T12:40:30.430750+00:00",
+  "finished_at": "2026-12-02T12:40:31.144598+00:00",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "mcp_server": {
+    "name": "cua-driver",
+    "version": "0.68.0"
+  },
+  "session": "cua-agent-kit-eval-236626fc",
+  "tasks": [
+    {
+      "task_id": "win32-type-text-literal",
+      "title": "Win32 edit type_text literal preserves a trailing protocol-looking closing tag",
+      "status": "fail",
+      "duration_s": 0.642,
+      "error": "literal type_text trailing protocol-tag preservation: invalid_arguments; type_text: unknown argument literal; accepted: allow_foreground_fallback, auto_wait_ms, delay_ms, delivery_mode, element_index, element_token, observe, pid, scope, target, text, ui_tree_revision, visual_verify, window_id, x, y; An argument is missing, misspelled or the wrong type. Check the tool's input schema (tools/list, or `cua-driver describe <tool>`) and resend valid arguments.",
+      "details": {}
+    }
+  ],
+  "summary": {
+    "pass": 0,
+    "fail": 1,
+    "unknown": 0,
+    "total": 1,
+    "duration_s": 0.714
+  }
+}
