@@ -857,6 +857,32 @@ def task_win32_type_text_replaces_selection(ctx: EvalContext) -> dict[str, Any]:
         cleanup_win32_edit_fixture(proc)
 
 
+def task_notepad_type_text_foreground_no_element(ctx: EvalContext) -> dict[str, Any]:
+    marker = unique_text("CUA-KIT-FGTYPE")
+    win = notepad_open_window_and_tab(ctx)
+    try:
+        front = ctx.call("bring_to_front", {"pid": win.pid, "window_id": win.window_id}, timeout=15)
+        require_ok(front, "bring Notepad forward for foreground typing")
+        time.sleep(0.4)
+        click_element(ctx, win, notepad_document(ctx, win))
+        time.sleep(0.25)
+        typed = ctx.call(
+            "type_text",
+            {"pid": win.pid, "window_id": win.window_id, "text": marker, "delivery_mode": "foreground"},
+            timeout=20,
+        )
+        require_ok(typed, "foreground no-element type_text")
+        time.sleep(0.7)
+        value = notepad_document_value(ctx, win)
+        if value != marker:
+            raise TaskFailure(f"foreground no-element typing produced {value!r} instead of the exact marker")
+        return {"independent_check": "get_window_state Document value exact match", "typed_result": structured(typed)}
+    finally:
+        cleanup_ok = cleanup_notepad_window(ctx, win, [marker])
+        if not cleanup_ok:
+            print(f"cleanup-warning: Notepad window {win.window_id} may still be open", file=sys.stderr)
+
+
 def task_notepad_press_key_enter(ctx: EvalContext) -> dict[str, Any]:
     marker = unique_text("CUA-KIT-ENTER")
     win = notepad_open_window_and_tab(ctx)
@@ -4864,6 +4890,11 @@ TASKS: list[tuple[str, str, TaskFunction]] = [
         "win32-type-text-replaces-selection",
         "Win32 edit PostMessage typing replaces a selection exactly once",
         task_win32_type_text_replaces_selection,
+    ),
+    (
+        "notepad-type-text-foreground-no-element",
+        "Notepad foreground no-element typing reaches the focused document exactly",
+        task_notepad_type_text_foreground_no_element,
     ),
     ("notepad-save-as-file", "Notepad Save As writes exact file to disk", task_notepad_save_as_file),
     ("calculator-multiply-12x34", "Calculator 12 x 34 = 408", task_calculator_multiply),

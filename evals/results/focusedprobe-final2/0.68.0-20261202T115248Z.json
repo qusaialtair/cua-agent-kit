@@ -1,0 +1,45 @@
+{
+  "driver_version": "0.68.0",
+  "driver_path": "C:\\Users\\Work\\Documents\\antigravity\\cua-work\\dist\\cua-driver-0.68.0-cua-plus.exe",
+  "started_at": "2026-12-02T11:52:37.860655+00:00",
+  "finished_at": "2026-12-02T11:52:48.107565+00:00",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "mcp_server": {
+    "name": "cua-driver",
+    "version": "0.68.0"
+  },
+  "session": "cua-agent-kit-eval-ced11d76",
+  "tasks": [
+    {
+      "task_id": "notepad-type-text-foreground-no-element",
+      "title": "Notepad foreground no-element typing reaches the focused document exactly",
+      "status": "pass",
+      "duration_s": 10.155,
+      "error": "",
+      "details": {
+        "independent_check": "get_window_state Document value exact match",
+        "typed_result": {
+          "delivery": {
+            "mode": "foreground"
+          },
+          "effect": "confirmed",
+          "evidence": [
+            {
+              "detail": "confirmed",
+              "kind": "value_readback"
+            }
+          ],
+          "route": "accessibility",
+          "summary": "Wrote and verified 25 character(s) in the focused Document; caret is at the document end."
+        }
+      }
+    }
+  ],
+  "summary": {
+    "pass": 1,
+    "fail": 0,
+    "unknown": 0,
+    "total": 1,
+    "duration_s": 10.247
+  }
+}
