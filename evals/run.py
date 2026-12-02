@@ -3412,7 +3412,7 @@ def task_browser_canvas_multi_stroke_drag(ctx: EvalContext) -> dict[str, Any]:
                 + json.dumps(scene_before_drag, sort_keys=True)
             )
         text = content_text(result)
-        if "synthetic-pen injection" not in text and "Posted drag" not in text:
+        if "synthetic pen/touch injection" not in text and "Posted drag" not in text:
             raise TaskFailure(f"browser canvas drag used an unexpected input route: {text}")
         visual = structured(result).get("visual_verification") or {}
         try:
