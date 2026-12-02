@@ -3013,6 +3013,19 @@ def task_browser_canvas_click_variants(ctx: EvalContext) -> dict[str, Any]:
             "delivery_mode": "background",
         }
         ctx.client.reset_wire_stats()
+        single_started = time.monotonic()
+        single_result = ctx.call("click", click_args, timeout=15)
+        single_elapsed = time.monotonic() - single_started
+        require_ok(single_result, "strict-background browser ordinary click")
+        single_text = content_text(single_result)
+        if "Posted click to Chromium" not in single_text or "no foreground swap" not in single_text:
+            raise TaskFailure(f"browser ordinary click used an unexpected route: {single_text}")
+        if not wait_until(lambda: (read_counts() or {}).get("click") == 1, 4.0, 0.2):
+            raise TaskFailure(f"browser DOM oracle did not observe the ordinary click: {read_counts()!r}")
+        after_single = read_counts() or {}
+        if after_single != {"click": 1, "double": 0, "right": 0}:
+            raise TaskFailure(f"browser ordinary-click DOM count sequence was wrong: {after_single!r}")
+
         double_started = time.monotonic()
         double_result = ctx.call("double_click", click_args, timeout=15)
         double_elapsed = time.monotonic() - double_started
@@ -3023,7 +3036,7 @@ def task_browser_canvas_click_variants(ctx: EvalContext) -> dict[str, Any]:
         if not wait_until(lambda: (read_counts() or {}).get("double") == 1, 4.0, 0.2):
             raise TaskFailure(f"browser DOM oracle did not observe the double-click: {read_counts()!r}")
         after_double = read_counts() or {}
-        if after_double != {"click": 2, "double": 1, "right": 0}:
+        if after_double != {"click": 3, "double": 1, "right": 0}:
             raise TaskFailure(f"browser double-click DOM count sequence was wrong: {after_double!r}")
 
         right_started = time.monotonic()
@@ -3037,7 +3050,7 @@ def task_browser_canvas_click_variants(ctx: EvalContext) -> dict[str, Any]:
         if not wait_until(lambda: (read_counts() or {}).get("right") == 1, 4.0, 0.2):
             raise TaskFailure(f"browser DOM oracle did not observe the right-click: {read_counts()!r}")
         final_counts = read_counts() or {}
-        if final_counts != {"click": 2, "double": 1, "right": 1}:
+        if final_counts != {"click": 3, "double": 1, "right": 1}:
             raise TaskFailure(f"browser click-variant final DOM counts were wrong: {final_counts!r}")
 
         foreground_after = active_foreground_pid()
@@ -3051,14 +3064,17 @@ def task_browser_canvas_click_variants(ctx: EvalContext) -> dict[str, Any]:
                 f"strict-background browser click variants moved the physical cursor: {cursor_before} -> {cursor_after}"
             )
         return {
-            "independent_check": "DOM title oracle observed exactly two click events plus one dblclick for double_click and exactly one contextmenu for right_click",
+            "independent_check": "DOM title oracle observed exactly one click for click, two additional click events plus one dblclick for double_click, and exactly one contextmenu for right_click",
             "marker": list(marker),
             "click_point": [click_x, click_y],
+            "after_single": after_single,
             "after_double": after_double,
             "final_counts": final_counts,
+            "single_elapsed_s": round(single_elapsed, 3),
             "double_elapsed_s": round(double_elapsed, 3),
             "right_elapsed_s": round(right_elapsed, 3),
             "wire": wire,
+            "single_route_text": single_text.splitlines()[0] if single_text else "",
             "double_route_text": double_text.splitlines()[0] if double_text else "",
             "right_route_text": right_text.splitlines()[0] if right_text else "",
             "foreground_preservation": {"before": foreground_before, "after": foreground_after, "browser_pid": prepared_pid},
