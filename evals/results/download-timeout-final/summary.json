@@ -1,0 +1,33 @@
+{
+  "driver_sha256": "97948faa30fae4f217b214c092413f1fcdcce213f998f5f47bd5643504779771",
+  "proof": "two slow local browser downloads: timeout_ms=5000 must complete; timeout_ms=1 must refuse before completion and leave no completed file",
+  "prefix_exact_binary": {
+    "status": "fail",
+    "long_completed": true,
+    "short_completed": true,
+    "long_elapsed_s": 2.16,
+    "short_elapsed_s": 2.148,
+    "error": "timeout_ms=1 slow download did not refuse before completion"
+  },
+  "postfix_exact_binary": {
+    "status": "pass",
+    "long_completed": true,
+    "short_completed": false,
+    "long_elapsed_s": 2.17,
+    "short_elapsed_s": 0.012,
+    "short_refusal": {
+      "code": "browser_action_unavailable",
+      "message": "the approved browser download did not complete within 1 ms"
+    }
+  },
+  "unit_tests": "6 browser_download timeout tests passed",
+  "core_lib_suite": "1480 passed / 0 failed / 2 ignored",
+  "platform_suite": "445 passed / 0 failed / 9 ignored",
+  "exact_browser_matrix": "3 pass / 0 fail / 0 unknown",
+  "exact_browser_rows": [
+    "browser-canvas-click-variants",
+    "browser-keyboard-px-contract",
+    "browser-form-submit"
+  ],
+  "ci_quick": "unavailable on this host: rc49 Windows Python launcher not found"
+}

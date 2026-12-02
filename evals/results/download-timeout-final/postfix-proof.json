@@ -1,0 +1,41 @@
+{
+  "destination_root": "C:\\Users\\Work\\AppData\\Local\\Temp\\cua-download-proof-tsi8boj1",
+  "canonical_destination_root": "\\\\?\\C:\\Users\\Work\\AppData\\Local\\Temp\\cua-download-proof-tsi8boj1",
+  "status": "pass",
+  "long": {
+    "ok": true,
+    "elapsed_s": 2.17,
+    "error": "browser download completed",
+    "structured": {
+      "bytes": 5600,
+      "download_id": "cd4aa0d1-0220-4c51-9150-7e9682329757",
+      "status": "completed"
+    }
+  },
+  "short": {
+    "ok": true,
+    "elapsed_s": 0.012,
+    "error": "browser_action_unavailable; the approved browser download did not complete within 1 ms; That ref does not support this action. Read the page again with get_browser_state and pick a ref that lists it, or use another browser tool such as browser_pointer.",
+    "structured": {
+      "hint": "That ref does not support this action. Read the page again with get_browser_state and pick a ref that lists it, or use another browser tool such as browser_pointer.",
+      "next_call": {
+        "arguments": {
+          "session": "download-timeout-1796217493044",
+          "tab_id": "tab-1c86c297-94b6-4349-8f90-0472b6ce74a6",
+          "target_id": "bt-ea5315f2-368a-495f-931e-1157984b7634"
+        },
+        "tool": "get_browser_state"
+      },
+      "refusal": {
+        "code": "browser_action_unavailable",
+        "message": "the approved browser download did not complete within 1 ms"
+      },
+      "status": "refused"
+    }
+  },
+  "long_completed": true,
+  "short_completed": false,
+  "files": [
+    "cd4aa0d1-0220-4c51-9150-7e9682329757"
+  ]
+}

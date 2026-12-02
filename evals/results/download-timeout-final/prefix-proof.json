@@ -1,0 +1,32 @@
+{
+  "destination_root": "C:\\Users\\Work\\AppData\\Local\\Temp\\cua-download-proof-kdkwxhfy",
+  "canonical_destination_root": "\\\\?\\C:\\Users\\Work\\AppData\\Local\\Temp\\cua-download-proof-kdkwxhfy",
+  "status": "fail",
+  "long": {
+    "ok": true,
+    "elapsed_s": 2.16,
+    "error": "browser download completed",
+    "structured": {
+      "bytes": 5600,
+      "download_id": "94a3080f-1b19-43ee-bdab-66e5f1fb206f",
+      "status": "completed"
+    }
+  },
+  "short": {
+    "ok": true,
+    "elapsed_s": 2.148,
+    "error": "browser download completed",
+    "structured": {
+      "bytes": 6000,
+      "download_id": "ff9ea11b-5dc4-4dee-a772-3e095f48804f",
+      "status": "completed"
+    }
+  },
+  "long_completed": true,
+  "short_completed": true,
+  "files": [
+    "94a3080f-1b19-43ee-bdab-66e5f1fb206f",
+    "ff9ea11b-5dc4-4dee-a772-3e095f48804f"
+  ],
+  "error": "timeout_ms=1 slow download did not refuse before completion"
+}
