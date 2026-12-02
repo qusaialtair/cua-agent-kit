@@ -26,14 +26,25 @@ Artifacts:
 
 - `evals/results/dragrestore-debug/` — passing debug-browser/Electron evidence before the display-topology change.
 - `evals/results/dragrestore-final/pen-drag-cursor-proof.json` — exact-binary pen cursor-ownership proof.
-- `evals/results/dragrestore-final/` — exact-release browser/Electron matrix that failed after the host moved into a mixed-monitor/mixed-DPI topology.
-- `evals/results/dragrestore-envcontrol/` — the previously passing debug binary failed identically after that topology change, which is why the focused matrix is not being represented as a regression in `894d6eb`.
+- `evals/results/dragrestore-final/` — exact-release browser/Electron matrix that failed after the host moved into a multi-monitor topology with a negative virtual-desktop origin.
+- `evals/results/dragrestore-envcontrol/` — the previously passing debug binary failed identically after that topology change, which initially kept the failure ambiguous.
+- `evals/results/touch-topology-probe/` — pre-fix exact-binary failure showing synthetic touch injection missing both Chromium and Qt oracles.
+- `evals/results/virtualorigin-debug/` and `evals/results/virtualorigin-final/` — post-fix focused matrix passes.
+- `evals/results/virtualorigin-repeat/` — exact-binary repeat of the historically timing-sensitive browser/Qt click rows.
 
-## Important Windows caveat
+## Windows caveat resolved after handoff
 
-The exact final browser/Electron focused matrix failure is **not certified product evidence against the drag-disclosure patch**. The same failure appeared on the previously passing debug binary without rebuilding, and the failure data shows inconsistent logical/physical window geometry after the host display topology changed. Treat it as a Windows harness/coordinate-space investigation for a future Windows agent.
+The browser/Electron focused-matrix failure was root-caused after the first handoff. It was not a macOS signal and not a regression in the drag-disclosure patch. `InjectSyntheticPointerInput` interprets `ptPixelLocation` relative to the top-left of the virtual desktop, while ordinary Win32 screen coordinates use the primary monitor as `(0,0)`. Once this workstation had a monitor at negative X, injected touch/pen input landed `SM_XVIRTUALSCREEN` pixels away on the wrong monitor.
 
-Do not carry that failure into macOS conclusions. macOS work needs native macOS evidence.
+Driver commit `51dc2620` adapts upstream `74b578af` (#9041, refs #1981) to this branch: taps and every drag sample are converted into injection coordinates, while cursor-ownership restoration remains in ordinary screen coordinates. Validation after the fix:
+
+- Windows platform suite: **428 passed / 0 failed / 9 ignored**.
+- Exact installed Windows binary SHA-256: `9f3deb7c037963700ff4445cfa9283f4dd3600e92b6ad5581f441efdfbef490b`.
+- Exact-binary focused matrix: **4 pass / 0 fail / 0 unknown** for browser click variants, Qt double-click, browser multi-stroke drag, and Electron embedded drag.
+- Exact-binary repeat: browser click variants and Qt double-click passed again.
+- Exact-binary pen-drag cursor proof still passed: ordinary restoration returned the parked cursor and deliberate mid-stroke user movement was preserved.
+
+Do not carry the pre-fix failure into macOS conclusions. macOS work still needs native macOS evidence.
 
 ## Mac-agent operating instructions
 

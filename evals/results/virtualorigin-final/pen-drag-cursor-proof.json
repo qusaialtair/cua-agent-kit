@@ -1,0 +1,39 @@
+{
+  "original_cursor": [
+    1252,
+    648
+  ],
+  "normal": {
+    "ok": true,
+    "before": [
+      2480,
+      1360
+    ],
+    "final": [
+      2480,
+      1360
+    ],
+    "restored": true,
+    "text": "Sent, effect not verified: Sent drag via synthetic pen/touch injection on pid 24044 from screen (221,331) \u2192 (501,331) (delivery_mode:background, PostMessage would have been dropped).",
+    "error": ""
+  },
+  "ownership": {
+    "ok": true,
+    "before": [
+      2480,
+      1360
+    ],
+    "witness": [
+      2480,
+      80
+    ],
+    "final": [
+      2480,
+      80
+    ],
+    "left_at_witness": true,
+    "returned_to_before": false,
+    "text": "Sent, effect not verified: Sent drag via synthetic pen/touch injection on pid 24044 from screen (221,331) \u2192 (501,331) (delivery_mode:background, PostMessage would have been dropped).",
+    "error": ""
+  }
+}
