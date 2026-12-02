@@ -1,0 +1,36 @@
+{
+  "settle_then_inject": {
+    "ok": true,
+    "elapsed_s": 0.569,
+    "before": {
+      "click": 0,
+      "double": 0,
+      "right": 0
+    },
+    "after": {
+      "click": 0,
+      "double": 0,
+      "right": 1
+    },
+    "right_delta": 1,
+    "text": "Sent, effect not verified: Injected right-click to pid 65724 at screen (261,291) (background, no foreground swap).",
+    "error": ""
+  },
+  "persistent_refusal": {
+    "ok": false,
+    "elapsed_s": 2.21,
+    "before": {
+      "click": 0,
+      "double": 0,
+      "right": 1
+    },
+    "after": {
+      "click": 0,
+      "double": 0,
+      "right": 1
+    },
+    "right_delta": 0,
+    "text": "Background delivery is not available for target window class 'Chrome_WidgetWin_1' on this event kind (mouse_click): background coordinate injection cannot reach this target at (261,291) \u2014 it is occluded by another window (occluder hwnd=0x550954 pid=53172 class='ShellHandwritingCanvas {EVAL-53172}' title='Shell Handwriting Canvas'; raising it would break the no-foreground contract). Escalate to delivery_mode:\"foreground\".. Retry this action with delivery_mode:\"foreground\"; Cua Driver will activate the target for the action and restore the previous foreground afterward.\nNext: No background route for this action. Try an element action, invoke_menu, a shortcut or the browser tools first. Retry with delivery_mode:\"foreground\" only if the user allows the window to come forward. Otherwise report the step as blocked.",
+    "error": "background_occluded; No background route for this action. Try an element action, invoke_menu, a shortcut or the browser tools first. Retry with delivery_mode:\"foreground\" only if the user allows the window to come forward. Otherwise report the step as blocked."
+  }
+}
