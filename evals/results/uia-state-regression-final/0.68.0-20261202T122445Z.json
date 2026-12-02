@@ -1,0 +1,83 @@
+{
+  "driver_version": "0.68.0",
+  "driver_path": "C:\\Users\\Work\\Documents\\antigravity\\cua-work\\dist\\cua-driver-0.68.0-cua-plus.exe",
+  "started_at": "2026-12-02T12:24:11.169186+00:00",
+  "finished_at": "2026-12-02T12:24:45.282476+00:00",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "mcp_server": {
+    "name": "cua-driver",
+    "version": "0.68.0"
+  },
+  "session": "cua-agent-kit-eval-4dfb4b05",
+  "tasks": [
+    {
+      "task_id": "notepad-type-text-value",
+      "title": "Notepad new tab + type + verify UIA value",
+      "status": "pass",
+      "duration_s": 8.741,
+      "error": "",
+      "details": {
+        "effect": "confirmed",
+        "route": "accessibility",
+        "independent_check": "get_window_state Document value exact match",
+        "elapsed_s": 0.235,
+        "latency_budget_s": 0.3,
+        "visual_verification": {
+          "changed_bounds": {
+            "bottom": 1006,
+            "left": 16,
+            "right": 509,
+            "top": 20
+          },
+          "changed_pixels": 1898,
+          "effect": "changed",
+          "height": 1017,
+          "max_channel_delta": 249,
+          "threshold": 25,
+          "total_pixels": 1940436,
+          "width": 1908
+        }
+      }
+    },
+    {
+      "task_id": "notepad-keyboard-command-inventory",
+      "title": "Notepad UIA inventory exposes access and accelerator keys",
+      "status": "pass",
+      "duration_s": 12.751,
+      "error": "",
+      "details": {
+        "independent_check": "Notepad UIA inventory exposes the File menu access key and, after semantic expansion, New tab accelerator/access metadata without sending keyboard input",
+        "file_access_key": "Alt, F",
+        "new_tab_accelerator_key": "Ctrl+N",
+        "new_tab_access_key": "Alt, N"
+      }
+    },
+    {
+      "task_id": "browser-form-submit",
+      "title": "Isolated browser fills and submits local HTML form",
+      "status": "pass",
+      "duration_s": 4.119,
+      "error": "",
+      "details": {
+        "independent_check": "fresh semantic_v2 snapshot contained exact result text"
+      }
+    },
+    {
+      "task_id": "verify-state-document-value",
+      "title": "verify_state verifies Notepad Document value",
+      "status": "pass",
+      "duration_s": 8.42,
+      "error": "",
+      "details": {
+        "verify_state_status": "satisfied"
+      }
+    }
+  ],
+  "summary": {
+    "pass": 4,
+    "fail": 0,
+    "unknown": 0,
+    "total": 4,
+    "duration_s": 34.113
+  }
+}

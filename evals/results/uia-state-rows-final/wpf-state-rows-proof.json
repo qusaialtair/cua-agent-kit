@@ -1,0 +1,10 @@
+{
+  "harness_pid": 56564,
+  "status": "pass",
+  "window_id": 9311498,
+  "checkbox_before": "- [20] CheckBox \"I agree\" [id=chk-agreed selected=false actions=[toggle]]",
+  "checkbox_after": "- [20] CheckBox \"I agree\" [id=chk-agreed selected=true actions=[toggle]]",
+  "label_before": "- Text \"agreed=False, prio=Low\" [id=lbl-chk-state]",
+  "label_after": "- Text \"agreed=True, prio=Low\" [id=lbl-chk-state]",
+  "click_text": "Sent, effect not verified: Performed SendInput click on [20] at screen (1271,469) (delivery_mode:foreground)."
+}
