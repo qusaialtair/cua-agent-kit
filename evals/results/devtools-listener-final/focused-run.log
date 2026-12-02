@@ -1,0 +1,9 @@
+[1/3] browser-canvas-click-variants ...
+    pass: ok
+[2/3] browser-keyboard-px-contract ...
+    pass: ok
+[3/3] browser-form-submit ...
+    pass: ok
+json: C:\Users\Work\Documents\antigravity\cua-work\cua-agent-kit\evals\results\devtools-listener-final\0.68.0-20261202T125516Z.json
+markdown: C:\Users\Work\Documents\antigravity\cua-work\cua-agent-kit\evals\results\devtools-listener-final\0.68.0-20261202T125516Z.md
+summary: 3 pass / 0 fail / 0 unknown of 3

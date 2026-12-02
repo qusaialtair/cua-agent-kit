@@ -1,0 +1,14 @@
+{
+  "driver_sha256": "7016703b9d5a415739b34105ea83520acc80a07d940f7567f24a7d3b48d0f8aa",
+  "native_listener_tests": "5 passed / 0 failed",
+  "platform_suite": "445 passed / 0 failed / 9 ignored",
+  "exact_browser_matrix": "3 pass / 0 fail / 0 unknown",
+  "exact_browser_rows": [
+    "browser-canvas-click-variants",
+    "browser-keyboard-px-contract",
+    "browser-form-submit"
+  ],
+  "host_windows_version": "10.0.26200.8653",
+  "evidence_boundary": "The upstream failure was observed on Windows 11 10.0.26300.9818. This host did not reproduce endpoint-owner mismatch before the fix, so exact-browser evidence proves no regression while the new unit test simulates unreliable dwState rows.",
+  "ci_quick": "unavailable on this host: rc49 Windows Python launcher not found"
+}

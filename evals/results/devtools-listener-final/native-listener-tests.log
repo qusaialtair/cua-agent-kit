@@ -1,0 +1,18 @@
+   Compiling platform-windows v0.68.0 (C:\Users\Work\Documents\antigravity\cua-work\cua\libs\cua-driver\rust\crates\platform-windows)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.10s
+     Running unittests src\lib.rs (target\debug\deps\platform_windows-416cb0d5f54449c7.exe)
+
+running 5 tests
+test browser_platform::tests::native_listener_selection_preserves_owner_and_deduplicates_rows ... ok
+test browser_platform::tests::native_listener_discovery_refuses_when_both_families_fail ... ok
+test browser_platform::tests::native_listener_discovery_ignores_unreliable_row_states ... ok
+test browser_platform::tests::native_listener_discovery_keeps_ipv4_when_ipv6_is_unavailable ... ok
+test browser_platform::tests::native_listener_selection_requires_loopback_and_process_tree ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 449 filtered out; finished in 0.00s
+
+     Running tests\stub_menu_registry.rs (target\debug\deps\stub_menu_registry-b5fd83d181318684.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
