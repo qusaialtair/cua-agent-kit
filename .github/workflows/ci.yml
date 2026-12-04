@@ -12,51 +12,30 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-      - name: Compile Python files
-        run: >
-          python -m py_compile
-          tools/resolve.py
-          tools/cascade_form.py
-          tools/pixel_act.py
-          evals/cua_mcp.py
-          evals/pngdiff.py
-          evals/run.py
-          evals/browser_lane_bakeoff.py
-          evals/hybrid_download_proof.py
-          evals/hybrid_occlusion_proof.py
-          tests/test_installers.py
-          tests/test_tools.py
-      - name: Ruff check
+      - name: Compile all Python files
+        run: |
+          python -m compileall -q tools evals tests
+      - name: Ruff check and format
         run: |
           python -m pip install ruff
-          python -m ruff check tools evals/cua_mcp.py evals/pngdiff.py evals/run.py tests
-          python -m ruff format --check tools evals/cua_mcp.py evals/pngdiff.py evals/run.py tests
-      - name: Provision stub cua-driver for Windows installer tests
-        shell: powershell
-        run: |
-          $bin = Join-Path $env:LOCALAPPDATA "Programs\Cua\cua-driver\bin"
-          New-Item -ItemType Directory -Force -Path $bin | Out-Null
-          $exe = Join-Path $bin "cua-driver.exe"
-          if (-not (Test-Path -LiteralPath $exe)) {
-            $cs = 'public class Program { public static void Main() { System.Console.WriteLine("cua-driver 0.0-test"); } }'
-            Add-Type -TypeDefinition $cs -OutputAssembly $exe -OutputType ConsoleApplication
-          }
-      - name: Unit tests
+          python -m ruff check tools evals tests
+          python -m ruff format --check tools evals tests
+      - name: Python unit tests
         run: |
           python tests/test_installers.py
           python tests/test_tools.py
-      - name: PowerShell parser smoke
-        shell: pwsh
+          python tests/test_vision_and_preflight.py
+          python tests/test_fusion_export.py
+      - name: PowerShell installer regression suite
+        shell: powershell
         run: |
-          $errors = $null
-          [System.Management.Automation.PSParser]::Tokenize((Get-Content -Raw install.ps1), [ref]$errors) | Out-Null
-          if ($errors.Count) { $errors | Format-List; exit 1 }
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/Test-Installer.ps1
 
   shell-installer:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Test shell installer merge and idempotence in a temporary HOME
+      - name: Test shell installer executable bit, Antigravity skills, hybrid skills, and idempotence
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"
@@ -64,14 +43,18 @@ jobs:
           printf '%s\n' '#!/bin/sh' 'echo cua-driver 0.0-test' > "$tmp/bin/cua-driver"
           chmod +x "$tmp/bin/cua-driver"
           export HOME="$tmp/home"
-          bash ./install.sh --driver-path "$tmp/bin/cua-driver" --agents claude,codex,cursor > first.log
-          bash ./install.sh --driver-path "$tmp/bin/cua-driver" --agents claude,codex,cursor > second.log
+          ./install.sh --driver-path "$tmp/bin/cua-driver" --agents antigravity,claude,codex,cursor --hybrid-skills fusion360 > first.log
+          ./install.sh --driver-path "$tmp/bin/cua-driver" --agents antigravity,claude,codex,cursor --hybrid-skills fusion360 > second.log
           python3 - <<'PYTEST'
           import json, pathlib, os
           home = pathlib.Path(os.environ['HOME'])
           data = json.loads((home/'.claude.json').read_text())
           assert data['mcpServers']['cua-driver']['args'] == ['mcp']
+          agy = json.loads((home/'.gemini'/'config'/'mcp_config.json').read_text())
+          assert agy['mcpServers']['cua-driver']['args'] == ['mcp']
           assert '[mcp_servers.cua-driver]' in (home/'.codex'/'config.toml').read_text()
           assert (home/'.claude'/'skills'/'cua-computer-use'/'SKILL.md').exists()
+          assert (home/'.gemini'/'config'/'skills'/'cua-computer-use'/'SKILL.md').exists()
+          assert (home/'.gemini'/'config'/'skills'/'hybrid-fusion360'/'SKILL.md').exists()
           PYTEST
           grep -q 'unchanged:' second.log

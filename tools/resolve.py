@@ -24,6 +24,7 @@ def _machine_config() -> dict:
     "browser_node_root": "...", "vlm_root": "...", "cua_s1_src": "...", "checkpoint": "..."}.
     Resolution order everywhere stays: explicit flag > env var > this config > PATH/standard dirs."""
     import json
+
     for cand in (Path.home() / ".cua-agent-kit.json",):
         try:
             if cand.is_file():
@@ -182,7 +183,9 @@ def resolve_llama_server(explicit: str | None = None) -> str:
         if found:
             return found
 
-    raise FileNotFoundError("llama-server executable not found; pass --llama-server, set LLAMA_SERVER, or add llama_server to ~/.cua-agent-kit.json")
+    raise FileNotFoundError(
+        "llama-server executable not found; pass --llama-server, set LLAMA_SERVER, or add llama_server to ~/.cua-agent-kit.json"
+    )
 
 
 def resolve_vlm_files(

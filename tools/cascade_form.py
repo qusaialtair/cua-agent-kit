@@ -46,7 +46,13 @@ def _load_resolvers() -> tuple[Any, Any]:
 
 
 def ab(cmd_prefix: list[str], args: list[str], session: str) -> str:
-    cp = subprocess.run([*cmd_prefix, *args, "--session", session], capture_output=True, text=True, timeout=30)
+    cp = subprocess.run(
+        [*cmd_prefix, *args, "--session", session],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
     if cp.returncode:
         raise RuntimeError((cp.stderr + cp.stdout).strip()[:500])
     return cp.stdout

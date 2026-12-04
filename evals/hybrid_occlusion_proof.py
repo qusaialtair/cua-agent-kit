@@ -30,7 +30,13 @@ OUT = EVAL_DIR / "results" / "v2-8-hybrid-download"
 
 
 def ab(cmd_prefix: list[str], args: list[str], timeout: int = 30) -> str:
-    cp = subprocess.run([*cmd_prefix, *args, "--session", SESSION], capture_output=True, text=True, timeout=timeout)
+    cp = subprocess.run(
+        [*cmd_prefix, *args, "--session", SESSION],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+    )
     return cp.stdout + cp.stderr
 
 

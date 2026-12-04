@@ -88,7 +88,7 @@ try {
     Invoke-Test "Dry-run writes zero files" {
         $homeDir = Join-Path $scratch "dryrun"
         New-Item -ItemType Directory -Force -Path $homeDir | Out-Null
-        $res = Invoke-InstallerWithTempHome $homeDir @("-DryRun", "-SkipDriverInstall", "-Agents", "antigravity,claude,codex,cursor,gemini")
+        $res = Invoke-InstallerWithTempHome $homeDir @("-DryRun", "-SkipDriverInstall", "-DriverPath", $dummyDriver, "-Agents", "antigravity,claude,codex,cursor,gemini")
         Assert-True ($res.ExitCode -eq 0) "Exit $($res.ExitCode): $($res.Output)"
         Assert-True ($res.Output -match '\[dry-run\]') "Expected [dry-run] output"
         $files = @(Get-ChildItem -LiteralPath $homeDir -Recurse -File)

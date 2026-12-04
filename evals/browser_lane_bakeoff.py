@@ -219,7 +219,13 @@ def run_playwright(node_root: str | None, url: str) -> dict[str, Any]:
 
 
 def ab(cmd_prefix: list[str], args: list[str], session: str) -> str:
-    cp = subprocess.run([*cmd_prefix, *args, "--session", session], capture_output=True, text=True, timeout=30)
+    cp = subprocess.run(
+        [*cmd_prefix, *args, "--session", session],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
     if cp.returncode:
         raise RuntimeError((cp.stderr + cp.stdout).strip()[:500])
     return cp.stdout
@@ -308,7 +314,9 @@ def main() -> None:
         lanes.append(one_lane("cua-driver typed browser", lambda _i: run_cua(driver), a.runs))
         lanes.append(one_lane("Playwright MCP", lambda _i: run_playwright(a.node_root, url), a.runs))
         lanes.append(one_lane("agent-browser CLI", lambda i: run_agent_browser(ab_cmd, url, i), a.runs))
-        creds = [k for k in ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GOOGLE_API_KEY", "GEMINI_API_KEY"] if os.environ.get(k)]
+        creds = [
+            k for k in ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GOOGLE_API_KEY", "GEMINI_API_KEY"] if os.environ.get(k)
+        ]
         lanes.append(
             {
                 "lane": "Stagehand primitives",

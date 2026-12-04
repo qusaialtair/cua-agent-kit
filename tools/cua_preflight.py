@@ -29,7 +29,7 @@ def _load_resolvers() -> tuple[Any, Any]:
 
 def _run_version(cmd: list[str]) -> str:
     try:
-        cp = subprocess.run([*cmd, "--version"], capture_output=True, text=True, timeout=8)
+        cp = subprocess.run([*cmd, "--version"], check=False, capture_output=True, text=True, timeout=8)
         out = (cp.stdout or cp.stderr).strip()
         return out.splitlines()[0] if out else f"exit {cp.returncode}"
     except Exception as exc:
@@ -38,7 +38,13 @@ def _run_version(cmd: list[str]) -> str:
 
 def _detect_driver_flavor(driver_path: str) -> str:
     try:
-        cp = subprocess.run([driver_path, "describe", "get_window_state"], capture_output=True, text=True, timeout=8)
+        cp = subprocess.run(
+            [driver_path, "describe", "get_window_state"],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=8,
+        )
         text = cp.stdout + "\n" + cp.stderr
         if '"detail"' in text and '"drill"' in text:
             return "cua-plus"

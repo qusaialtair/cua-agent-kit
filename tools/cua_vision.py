@@ -105,7 +105,9 @@ def read_png(path: str | Path) -> tuple[int, int, bytearray]:
         elif ctype == b"IEND":
             break
     if bit_depth != 8 or interlace != 0 or color_type not in (2, 6):
-        raise ValueError(f"unsupported PNG format: bit_depth={bit_depth}, color_type={color_type}, interlace={interlace}")
+        raise ValueError(
+            f"unsupported PNG format: bit_depth={bit_depth}, color_type={color_type}, interlace={interlace}"
+        )
     bpp = 3 if color_type == 2 else 4
     stride = width * bpp
     inflated = zlib.decompress(bytes(idat))
@@ -415,7 +417,9 @@ def main() -> None:
     g = sub.add_parser("grid", help="overlay a screenshot-space coordinate grid (with optional crop/zoom/marks)")
     g.add_argument("input", help="input PNG path")
     g.add_argument("output", help="output PNG path")
-    g.add_argument("--step", type=int, help="grid spacing in original screenshot pixels (default 100, or 25 with --crop)")
+    g.add_argument(
+        "--step", type=int, help="grid spacing in original screenshot pixels (default 100, or 25 with --crop)"
+    )
     g.add_argument("--crop", help="crop rectangle x1,y1,x2,y2 in original screenshot pixels")
     g.add_argument("--scale", type=int, default=1, help="integer upscale factor for fine toolbar crops")
     g.add_argument("--mark", action="append", default=[], help="mark x,y[:label] in original screenshot pixels")
