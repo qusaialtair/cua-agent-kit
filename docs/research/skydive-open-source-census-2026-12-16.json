@@ -1,0 +1,6740 @@
+[
+  {
+    "full_name": "Piyusinha/open-skydive-alternative",
+    "description": "Open-source Skydive alternative for Mac: a voice computer-use agent that acts while you speak. Works with ChatGPT, Claude, OpenRouter or any model. Freefall-style overlay, on-device speech, MIT.",
+    "html_url": "https://github.com/Piyusinha/open-skydive-alternative",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Python",
+    "created_at": "2026-12-15T12:07:42Z",
+    "pushed_at": "2026-12-16T14:19:01Z",
+    "default_branch": "master",
+    "size": 1410,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 316,
+    "top_exts": [
+      [
+        ".py",
+        190
+      ],
+      [
+        ".svg",
+        34
+      ],
+      [
+        ".png",
+        27
+      ],
+      [
+        ".md",
+        26
+      ],
+      [
+        ".swift",
+        23
+      ],
+      [
+        ".sh",
+        3
+      ]
+    ]
+  },
+  {
+    "full_name": "saadkamal/opensky",
+    "description": "The best open-source alternative to OpenAI Skydive for macOS, Windows and Linux. Control your desktop by voice or text with ChatGPT or Gemini Live, or run offline with Ollama and Whisper.",
+    "html_url": "https://github.com/saadkamal/opensky",
+    "stargazers_count": 1719,
+    "forks_count": 301,
+    "open_issues_count": 50,
+    "language": "JavaScript",
+    "created_at": "2026-12-14T22:23:08Z",
+    "pushed_at": "2026-12-16T14:18:00Z",
+    "default_branch": "main",
+    "size": 83209,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 365,
+    "top_exts": [
+      [
+        ".js",
+        129
+      ],
+      [
+        ".md",
+        90
+      ],
+      [
+        ".png",
+        28
+      ],
+      [
+        ".jsonl",
+        21
+      ],
+      [
+        ".jpg",
+        15
+      ],
+      [
+        ".json",
+        13
+      ]
+    ]
+  },
+  {
+    "full_name": "Samad126/ghosthand",
+    "description": "Open-source Rust alternative to OpenAI Skydive: a fast, interruptible computer-use agent with REST/WS/MCP APIs",
+    "html_url": "https://github.com/Samad126/ghosthand",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Rust",
+    "created_at": "2026-12-16T06:49:51Z",
+    "pushed_at": "2026-12-16T14:16:51Z",
+    "default_branch": "main",
+    "size": 780,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 135,
+    "top_exts": [
+      [
+        ".rs",
+        105
+      ],
+      [
+        ".toml",
+        12
+      ],
+      [
+        ".png",
+        3
+      ],
+      [
+        ".yml",
+        2
+      ],
+      [
+        "(none)",
+        2
+      ],
+      [
+        ".sh",
+        2
+      ]
+    ]
+  },
+  {
+    "full_name": "Mars-CRM-Agent/OpenSkydive",
+    "description": "Intent-level background computer use for any AI agent (independent, not affiliated with OpenAI)",
+    "html_url": "https://github.com/Mars-CRM-Agent/OpenSkydive",
+    "stargazers_count": 18,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "JavaScript",
+    "created_at": "2026-12-15T12:05:46Z",
+    "pushed_at": "2026-12-16T14:19:22Z",
+    "default_branch": "main",
+    "size": 25984,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 654,
+    "top_exts": [
+      [
+        ".js",
+        197
+      ],
+      [
+        ".swift",
+        117
+      ],
+      [
+        ".cs",
+        73
+      ],
+      [
+        ".png",
+        48
+      ],
+      [
+        ".md",
+        46
+      ],
+      [
+        ".rs",
+        41
+      ]
+    ]
+  },
+  {
+    "full_name": "weishuyue/SkydiveKit",
+    "description": "An independent open-source experiment inspired by OpenAI Skydive. Rust + Tauri computer use, interruptible actions, stale-screen checks and a zero-key playground.",
+    "html_url": "https://github.com/weishuyue/SkydiveKit",
+    "stargazers_count": 29,
+    "forks_count": 4,
+    "open_issues_count": 0,
+    "language": "Rust",
+    "created_at": "2026-12-15T13:53:51Z",
+    "pushed_at": "2026-12-16T14:16:22Z",
+    "default_branch": "main",
+    "size": 17649,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 458,
+    "top_exts": [
+      [
+        ".js",
+        157
+      ],
+      [
+        ".png",
+        63
+      ],
+      [
+        ".mjs",
+        41
+      ],
+      [
+        ".md",
+        34
+      ],
+      [
+        ".json",
+        30
+      ],
+      [
+        ".py",
+        23
+      ]
+    ]
+  },
+  {
+    "full_name": "elreco/opendive",
+    "description": "Open-source alternative to OpenAI Skydive for Windows, macOS and Linux. Control apps by voice or text with ChatGPT, Gemini Live or offline Ollama and Whisper.",
+    "html_url": "https://github.com/elreco/opendive",
+    "stargazers_count": 1,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "JavaScript",
+    "created_at": "2026-12-16T11:29:10Z",
+    "pushed_at": "2026-12-16T14:14:58Z",
+    "default_branch": "main",
+    "size": 58709,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 391,
+    "top_exts": [
+      [
+        ".js",
+        136
+      ],
+      [
+        ".md",
+        91
+      ],
+      [
+        ".png",
+        26
+      ],
+      [
+        ".jsonl",
+        21
+      ],
+      [
+        ".svg",
+        20
+      ],
+      [
+        ".jpg",
+        15
+      ]
+    ]
+  },
+  {
+    "full_name": "walidboulanouar/freefall",
+    "description": "The #1 open-source alternative to OpenAI Skydive. Talk, it clicks. Voice + screen agent for macOS that works with any model.",
+    "html_url": "https://github.com/walidboulanouar/freefall",
+    "stargazers_count": 14486,
+    "forks_count": 2563,
+    "open_issues_count": 956,
+    "language": "Python",
+    "created_at": "2026-12-15T00:03:35Z",
+    "pushed_at": "2026-12-16T14:14:42Z",
+    "default_branch": "main",
+    "size": 9228,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 666,
+    "top_exts": [
+      [
+        ".py",
+        289
+      ],
+      [
+        ".swift",
+        164
+      ],
+      [
+        ".rs",
+        75
+      ],
+      [
+        ".json",
+        19
+      ],
+      [
+        ".sh",
+        16
+      ],
+      [
+        ".wav",
+        16
+      ]
+    ]
+  },
+  {
+    "full_name": "lymvista/DeskDive",
+    "description": "Open-source 16 MB Rust alternative to OpenAI Skydive for Linux, Windows & macOS. <6 ms capture, DeepSeek / Gemini Live / Ollama / any model + stdio MCP.",
+    "html_url": "https://github.com/lymvista/DeskDive",
+    "stargazers_count": 339,
+    "forks_count": 42,
+    "open_issues_count": 11,
+    "language": "Rust",
+    "created_at": "2026-12-15T09:45:49Z",
+    "pushed_at": "2026-12-16T14:12:22Z",
+    "default_branch": "main",
+    "size": 5560,
+    "license": "Apache-2.0",
+    "fork": false,
+    "file_count": 177,
+    "top_exts": [
+      [
+        ".rs",
+        90
+      ],
+      [
+        ".py",
+        21
+      ],
+      [
+        ".png",
+        17
+      ],
+      [
+        ".txt",
+        11
+      ],
+      [
+        ".md",
+        8
+      ],
+      [
+        ".yml",
+        7
+      ]
+    ]
+  },
+  {
+    "full_name": "cyanseek/OpenSkydive-Windows",
+    "description": "Portable open-source Windows desktop assistant. OpenAI Skydive alternative. Point and speak. Click buttons at the mouse cursor. Voice commands control Excel/PowerPoint charts and screen annotation. Ask about a screen region in Mandarin. Confirm before sending a screenshot and clicking. · 开源屏幕助手。中文语音控制电脑、屏幕标注和图表。鼠标指着说“点击这里”。圈选后问语音助手，发送截图前确认选区。免安装下载",
+    "html_url": "https://github.com/cyanseek/OpenSkydive-Windows",
+    "stargazers_count": 1,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "C#",
+    "created_at": "2026-12-16T06:00:13Z",
+    "pushed_at": "2026-12-16T14:17:26Z",
+    "default_branch": "main",
+    "size": 10015,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 175,
+    "top_exts": [
+      [
+        ".cs",
+        33
+      ],
+      [
+        ".png",
+        22
+      ],
+      [
+        ".html",
+        17
+      ],
+      [
+        ".vtt",
+        12
+      ],
+      [
+        ".jpg",
+        12
+      ],
+      [
+        ".mp4",
+        12
+      ]
+    ]
+  },
+  {
+    "full_name": "techman44/dive-deck-mac",
+    "description": "An independent, open-source Mac assistant inspired by OpenAI’s Skydive. Give it a task by voice or text, steer it across apps and use your own model. Built in Swift.",
+    "html_url": "https://github.com/techman44/dive-deck-mac",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Swift",
+    "created_at": "2026-12-16T11:39:43Z",
+    "pushed_at": "2026-12-16T14:09:43Z",
+    "default_branch": "main",
+    "size": 7458,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 151,
+    "top_exts": [
+      [
+        ".swift",
+        102
+      ],
+      [
+        ".png",
+        17
+      ],
+      [
+        ".sh",
+        8
+      ],
+      [
+        ".md",
+        7
+      ],
+      [
+        ".mp4",
+        3
+      ],
+      [
+        ".py",
+        3
+      ]
+    ]
+  },
+  {
+    "full_name": "craftlab-ai/skycraft",
+    "description": "Open-source real-time desktop agent for Windows and Linux: watches your screen, acts on mouse and keyboard, and you can interrupt it instantly. Early prototype. Inspired by OpenAI Skydive.",
+    "html_url": "https://github.com/craftlab-ai/skycraft",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 1,
+    "language": "Python",
+    "created_at": "2026-12-16T00:44:29Z",
+    "pushed_at": "2026-12-16T14:09:31Z",
+    "default_branch": "main",
+    "size": 659,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 107,
+    "top_exts": [
+      [
+        ".py",
+        66
+      ],
+      [
+        ".rs",
+        14
+      ],
+      [
+        ".toml",
+        6
+      ],
+      [
+        ".md",
+        6
+      ],
+      [
+        ".sh",
+        5
+      ],
+      [
+        ".yaml",
+        4
+      ]
+    ]
+  },
+  {
+    "full_name": "ThinkFlowLab/openSkydive",
+    "description": "Open-source alternative to OpenAI Skydive. Control your desktop by voice, text or MCP with any model. macOS, Windows and Linux.",
+    "html_url": "https://github.com/ThinkFlowLab/openSkydive",
+    "stargazers_count": 20,
+    "forks_count": 3,
+    "open_issues_count": 5,
+    "language": "Python",
+    "created_at": "2026-12-15T21:38:45Z",
+    "pushed_at": "2026-12-16T14:15:43Z",
+    "default_branch": "main",
+    "size": 9796,
+    "license": "Apache-2.0",
+    "fork": false,
+    "file_count": 243,
+    "top_exts": [
+      [
+        ".py",
+        67
+      ],
+      [
+        ".ts",
+        52
+      ],
+      [
+        ".rs",
+        28
+      ],
+      [
+        ".png",
+        20
+      ],
+      [
+        ".svg",
+        15
+      ],
+      [
+        ".sh",
+        10
+      ]
+    ]
+  },
+  {
+    "full_name": "UllrAI/OpenSkydive",
+    "description": "🔥 An open-source alternative to OpenAI Skydive for macOS, built with SwiftUI and AppKit. Use on-device speech or text for screen guidance and interruptible actions with OpenRouter.",
+    "html_url": "https://github.com/UllrAI/OpenSkydive",
+    "stargazers_count": 12,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Swift",
+    "created_at": "2026-12-15T07:05:11Z",
+    "pushed_at": "2026-12-16T14:05:44Z",
+    "default_branch": "main",
+    "size": 9069,
+    "license": "Apache-2.0",
+    "fork": false,
+    "file_count": 127,
+    "top_exts": [
+      [
+        ".webp",
+        31
+      ],
+      [
+        ".md",
+        27
+      ],
+      [
+        ".swift",
+        21
+      ],
+      [
+        ".html",
+        17
+      ],
+      [
+        "(none)",
+        7
+      ],
+      [
+        ".js",
+        7
+      ]
+    ]
+  },
+  {
+    "full_name": "Verisw/dsh-skydive",
+    "description": "Skydive-style real-time desktop pilot for DeepSeek Harness — 鲸鱼娘帮你干活",
+    "html_url": "https://github.com/Verisw/dsh-skydive",
+    "stargazers_count": 2,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "JavaScript",
+    "created_at": "2026-12-16T00:00:28Z",
+    "pushed_at": "2026-12-16T14:05:19Z",
+    "default_branch": "main",
+    "size": 6262,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 39,
+    "top_exts": [
+      [
+        ".mjs",
+        11
+      ],
+      [
+        ".js",
+        10
+      ],
+      [
+        ".md",
+        4
+      ],
+      [
+        ".yml",
+        2
+      ],
+      [
+        "(none)",
+        2
+      ],
+      [
+        ".swift",
+        2
+      ]
+    ]
+  },
+  {
+    "full_name": "simplexai-labs/open-skydive",
+    "description": null,
+    "html_url": "https://github.com/simplexai-labs/open-skydive",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Swift",
+    "created_at": "2026-12-15T08:10:19Z",
+    "pushed_at": "2026-12-16T14:01:38Z",
+    "default_branch": "main",
+    "size": 1417,
+    "license": null,
+    "fork": false,
+    "file_count": 83,
+    "top_exts": [
+      [
+        ".ts",
+        47
+      ],
+      [
+        ".swift",
+        16
+      ],
+      [
+        ".json",
+        9
+      ],
+      [
+        "(none)",
+        2
+      ],
+      [
+        ".mjs",
+        2
+      ],
+      [
+        ".yaml",
+        2
+      ]
+    ]
+  },
+  {
+    "full_name": "shahan27348/saydo",
+    "description": "Saydo: free open-source OpenAI Skydive alternative. AI computer-use agent: say it, it clicks and types for you. Any model, Windows/macOS/Linux.",
+    "html_url": "https://github.com/shahan27348/saydo",
+    "stargazers_count": 1,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Python",
+    "created_at": "2026-12-16T11:10:12Z",
+    "pushed_at": "2026-12-16T14:01:36Z",
+    "default_branch": "main",
+    "size": 828,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 47,
+    "top_exts": [
+      [
+        ".py",
+        22
+      ],
+      [
+        ".png",
+        6
+      ],
+      [
+        "(none)",
+        4
+      ],
+      [
+        ".yml",
+        2
+      ],
+      [
+        ".md",
+        2
+      ],
+      [
+        ".html",
+        2
+      ]
+    ]
+  },
+  {
+    "full_name": "yuwenGueen/clouddive",
+    "description": "支持 CNB + GitHub Codespaces 双后端的开源云端 Skydive 与持久化 Linux 桌面：为 AI Agent 提供按需唤醒、20fps 高清流、动态标注、零摩擦接管、加密存档与内置多厂商实时语音",
+    "html_url": "https://github.com/yuwenGueen/clouddive",
+    "stargazers_count": 1,
+    "forks_count": 1,
+    "open_issues_count": 0,
+    "language": "Python",
+    "created_at": "2026-12-15T16:10:39Z",
+    "pushed_at": "2026-12-16T14:00:08Z",
+    "default_branch": "main",
+    "size": 615,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 61,
+    "top_exts": [
+      [
+        ".mjs",
+        23
+      ],
+      [
+        ".py",
+        10
+      ],
+      [
+        "(none)",
+        7
+      ],
+      [
+        ".md",
+        5
+      ],
+      [
+        ".yml",
+        4
+      ],
+      [
+        ".html",
+        3
+      ]
+    ]
+  },
+  {
+    "full_name": "Valen-Team/open-skydive",
+    "description": "Open-source, cross-platform alternative to OpenAI Skydive for macOS, Windows and Linux. Steer and annotate your desktop by voice or text with local ASR, OCR and click approval.",
+    "html_url": "https://github.com/Valen-Team/open-skydive",
+    "stargazers_count": 137,
+    "forks_count": 36,
+    "open_issues_count": 5,
+    "language": "JavaScript",
+    "created_at": "2026-12-15T05:01:15Z",
+    "pushed_at": "2026-12-16T13:59:44Z",
+    "default_branch": "main",
+    "size": 53600,
+    "license": "Apache-2.0",
+    "fork": false,
+    "file_count": 277,
+    "top_exts": [
+      [
+        ".mjs",
+        151
+      ],
+      [
+        ".json",
+        20
+      ],
+      [
+        ".mp4",
+        17
+      ],
+      [
+        ".gif",
+        16
+      ],
+      [
+        ".md",
+        14
+      ],
+      [
+        ".html",
+        14
+      ]
+    ]
+  },
+  {
+    "full_name": "mmlong818/voxpilot",
+    "description": "An open-source alternative to OpenAI Skydive for Windows & macOS (built on Freefall, MIT; tested with OpenAI GPT)",
+    "html_url": "https://github.com/mmlong818/voxpilot",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Python",
+    "created_at": "2026-12-15T13:14:49Z",
+    "pushed_at": "2026-12-16T13:59:09Z",
+    "default_branch": "main",
+    "size": 2227,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 348,
+    "top_exts": [
+      [
+        ".py",
+        147
+      ],
+      [
+        ".swift",
+        86
+      ],
+      [
+        ".rs",
+        39
+      ],
+      [
+        ".ts",
+        11
+      ],
+      [
+        ".md",
+        10
+      ],
+      [
+        ".yml",
+        7
+      ]
+    ]
+  },
+  {
+    "full_name": "EschatiaLabs/localdive",
+    "description": "The fully local, free and open source alternative to OpenAI Skydive: audio computer use for Mac, Windows and Linux, all on your machine. Talk to your computer. A decision model picks each action,Deixis points and clicks, listens, VoxCPM or a local voice talks back and language model answers. Use all four parts or only the clicker.",
+    "html_url": "https://github.com/EschatiaLabs/localdive",
+    "stargazers_count": 261,
+    "forks_count": 38,
+    "open_issues_count": 48,
+    "language": "Python",
+    "created_at": "2026-12-15T01:30:06Z",
+    "pushed_at": "2026-12-16T13:58:59Z",
+    "default_branch": "main",
+    "size": 3107,
+    "license": "Apache-2.0",
+    "fork": false,
+    "file_count": 245,
+    "top_exts": [
+      [
+        ".py",
+        123
+      ],
+      [
+        ".md",
+        48
+      ],
+      [
+        ".yml",
+        17
+      ],
+      [
+        ".json",
+        16
+      ],
+      [
+        ".png",
+        11
+      ],
+      [
+        "(none)",
+        6
+      ]
+    ]
+  },
+  {
+    "full_name": "anirajkumar/OpenClick",
+    "description": "Free Alternative to SkyDive :)",
+    "html_url": "https://github.com/anirajkumar/OpenClick",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Swift",
+    "created_at": "2026-12-16T05:58:26Z",
+    "pushed_at": "2026-12-16T13:56:00Z",
+    "default_branch": "main",
+    "size": 1150,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 56,
+    "top_exts": [
+      [
+        ".swift",
+        43
+      ],
+      [
+        ".md",
+        4
+      ],
+      [
+        "(none)",
+        3
+      ],
+      [
+        ".yml",
+        2
+      ],
+      [
+        ".plist",
+        1
+      ],
+      [
+        ".entitlements",
+        1
+      ]
+    ]
+  },
+  {
+    "full_name": "ml-rust/gliderun",
+    "description": "Open-source OpenAI Skydive alternative — multi-OS, multi-provider voice & text desktop AI agent in Rust for macOS, Windows, and Linux",
+    "html_url": "https://github.com/ml-rust/gliderun",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Rust",
+    "created_at": "2026-12-16T13:04:26Z",
+    "pushed_at": "2026-12-16T13:53:22Z",
+    "default_branch": "main",
+    "size": 1974,
+    "license": "Apache-2.0",
+    "fork": false,
+    "file_count": 104,
+    "top_exts": [
+      [
+        ".svg",
+        24
+      ],
+      [
+        ".rs",
+        19
+      ],
+      [
+        ".png",
+        13
+      ],
+      [
+        ".md",
+        8
+      ],
+      [
+        ".json",
+        7
+      ],
+      [
+        ".toml",
+        5
+      ]
+    ]
+  },
+  {
+    "full_name": "Mrkennyhungry/dsh-skydive",
+    "description": null,
+    "html_url": "https://github.com/Mrkennyhungry/dsh-skydive",
+    "stargazers_count": 1,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Python",
+    "created_at": "2026-12-15T15:12:27Z",
+    "pushed_at": "2026-12-16T14:16:35Z",
+    "default_branch": "main",
+    "size": 2030,
+    "license": null,
+    "fork": false,
+    "file_count": 298,
+    "top_exts": [
+      [
+        ".py",
+        164
+      ],
+      [
+        ".md",
+        77
+      ],
+      [
+        ".json",
+        14
+      ],
+      [
+        ".mjs",
+        11
+      ],
+      [
+        ".txt",
+        10
+      ],
+      [
+        ".csv",
+        5
+      ]
+    ]
+  },
+  {
+    "full_name": "vinghunter-blip/skydiveai",
+    "description": "Open-source desktop assistant for macOS, Windows and Linux. Local commands, vision and approval before each action. https://skydiveai.app",
+    "html_url": "https://github.com/vinghunter-blip/skydiveai",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "JavaScript",
+    "created_at": "2026-12-16T10:05:57Z",
+    "pushed_at": "2026-12-16T14:10:21Z",
+    "default_branch": "main",
+    "size": 760,
+    "license": "Apache-2.0",
+    "fork": false,
+    "file_count": 104,
+    "top_exts": [
+      [
+        ".mjs",
+        41
+      ],
+      [
+        ".swift",
+        11
+      ],
+      [
+        ".json",
+        10
+      ],
+      [
+        ".js",
+        9
+      ],
+      [
+        "(none)",
+        5
+      ],
+      [
+        ".yml",
+        4
+      ]
+    ]
+  },
+  {
+    "full_name": "AiChaosN/Claude4Dive",
+    "description": "OpenAI's Skydive is impressive, but macOS-only, so I had Claude Code build a Windows version.  Claude4Dive: talk, and Claude drives your PC with its own pointer and circles things on screen. Local speech-to-text + Claude API. ",
+    "html_url": "https://github.com/AiChaosN/Claude4Dive",
+    "stargazers_count": 1,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Python",
+    "created_at": "2026-12-15T06:03:31Z",
+    "pushed_at": "2026-12-16T13:37:52Z",
+    "default_branch": "main",
+    "size": 1254,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 34,
+    "top_exts": [
+      [
+        ".py",
+        16
+      ],
+      [
+        ".png",
+        4
+      ],
+      [
+        ".html",
+        3
+      ],
+      [
+        "(none)",
+        2
+      ],
+      [
+        ".md",
+        2
+      ],
+      [
+        ".txt",
+        2
+      ]
+    ]
+  },
+  {
+    "full_name": "hrabanazviking/RuneForgeAI-SnowFall",
+    "description": "SnowFall is an open-source, Linux-only clean-room reimplementation of OpenAI Skydive and freefall: talk or type, and an AI watches your screen and drives mouse and keyboard in real time — any model, safety-gated by Hugr Gate, interruptible instantly.",
+    "html_url": "https://github.com/hrabanazviking/RuneForgeAI-SnowFall",
+    "stargazers_count": 2,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Python",
+    "created_at": "2026-12-15T12:46:16Z",
+    "pushed_at": "2026-12-16T14:15:51Z",
+    "default_branch": "main",
+    "size": 31577,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 544,
+    "top_exts": [
+      [
+        ".md",
+        239
+      ],
+      [
+        ".py",
+        194
+      ],
+      [
+        ".json",
+        66
+      ],
+      [
+        ".png",
+        11
+      ],
+      [
+        ".cpp",
+        11
+      ],
+      [
+        ".h",
+        9
+      ]
+    ]
+  },
+  {
+    "full_name": "shahroodazerov-stack/local-skydive",
+    "description": null,
+    "html_url": "https://github.com/shahroodazerov-stack/local-skydive",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Python",
+    "created_at": "2026-12-16T02:38:20Z",
+    "pushed_at": "2026-12-16T13:28:10Z",
+    "default_branch": "main",
+    "size": 10780,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 627,
+    "top_exts": [
+      [
+        ".py",
+        299
+      ],
+      [
+        ".swift",
+        146
+      ],
+      [
+        ".rs",
+        59
+      ],
+      [
+        ".sh",
+        16
+      ],
+      [
+        ".wav",
+        16
+      ],
+      [
+        ".png",
+        15
+      ]
+    ]
+  },
+  {
+    "full_name": "xfey/skydive-skills",
+    "description": "GUI skills for openai-skydive",
+    "html_url": "https://github.com/xfey/skydive-skills",
+    "stargazers_count": 1,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Python",
+    "created_at": "2026-12-16T02:42:38Z",
+    "pushed_at": "2026-12-16T14:19:03Z",
+    "default_branch": "main",
+    "size": 20527,
+    "license": "NOASSERTION",
+    "fork": false,
+    "file_count": 13152,
+    "top_exts": [
+      [
+        ".svg",
+        6645
+      ],
+      [
+        ".md",
+        6295
+      ],
+      [
+        ".png",
+        144
+      ],
+      [
+        ".json",
+        51
+      ],
+      [
+        ".html",
+        5
+      ],
+      [
+        ".txt",
+        3
+      ]
+    ]
+  },
+  {
+    "full_name": "MiG-NJU/MiniSkydive",
+    "description": "MiniSkydive: An Open-Source Exploration of OpenAI's Skydive",
+    "html_url": "https://github.com/MiG-NJU/MiniSkydive",
+    "stargazers_count": 53,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Python",
+    "created_at": "2026-12-16T06:32:18Z",
+    "pushed_at": "2026-12-16T13:22:35Z",
+    "default_branch": "main",
+    "size": 62140,
+    "license": "Apache-2.0",
+    "fork": false,
+    "file_count": 92,
+    "top_exts": [
+      [
+        ".py",
+        41
+      ],
+      [
+        ".swift",
+        19
+      ],
+      [
+        ".sh",
+        7
+      ],
+      [
+        ".md",
+        5
+      ],
+      [
+        ".png",
+        4
+      ],
+      [
+        ".svg",
+        4
+      ]
+    ]
+  },
+  {
+    "full_name": "iamvaar-dev/nodsky",
+    "description": "Open-source alternative to OpenAI Skydive for macOS — talk or type, with every desktop step verified live.",
+    "html_url": "https://github.com/iamvaar-dev/nodsky",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 12,
+    "language": "TypeScript",
+    "created_at": "2026-12-16T13:02:48Z",
+    "pushed_at": "2026-12-16T13:22:26Z",
+    "default_branch": "main",
+    "size": 106967,
+    "license": "Apache-2.0",
+    "fork": false,
+    "file_count": 1834,
+    "top_exts": [
+      [
+        ".ts",
+        981
+      ],
+      [
+        ".tsx",
+        156
+      ],
+      [
+        ".mjs",
+        125
+      ],
+      [
+        ".md",
+        113
+      ],
+      [
+        ".css",
+        79
+      ],
+      [
+        ".svg",
+        73
+      ]
+    ]
+  },
+  {
+    "full_name": "OttoOps/opendyv",
+    "description": "Cross-platform native Rust client for OpenAI Skydive (Linux Wayland/X11, Windows, macOS)",
+    "html_url": "https://github.com/OttoOps/opendyv",
+    "stargazers_count": 17,
+    "forks_count": 3,
+    "open_issues_count": 22,
+    "language": "Rust",
+    "created_at": "2026-12-14T23:18:07Z",
+    "pushed_at": "2026-12-16T13:09:01Z",
+    "default_branch": "main",
+    "size": 3032,
+    "license": "Apache-2.0",
+    "fork": false,
+    "file_count": 186,
+    "top_exts": [
+      [
+        ".rs",
+        101
+      ],
+      [
+        ".md",
+        29
+      ],
+      [
+        ".yml",
+        11
+      ],
+      [
+        "(none)",
+        10
+      ],
+      [
+        ".toml",
+        10
+      ],
+      [
+        ".sh",
+        8
+      ]
+    ]
+  },
+  {
+    "full_name": "mrstarnge09/Skydive-for-Windows-E.V.E.-Desktop-Co-Pilot-",
+    "description": "Built a Windows 11 desktop implementation inspired by macOS Skydive—combining real-time live screen streaming, full-duplex voice interaction, transparent click-through visual overlays, and direct Win32 desktop automation.",
+    "html_url": "https://github.com/mrstarnge09/Skydive-for-Windows-E.V.E.-Desktop-Co-Pilot-",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Python",
+    "created_at": "2026-12-16T05:53:01Z",
+    "pushed_at": "2026-12-16T12:54:01Z",
+    "default_branch": "main",
+    "size": 2459,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 23,
+    "top_exts": [
+      [
+        ".py",
+        12
+      ],
+      [
+        "(none)",
+        2
+      ],
+      [
+        ".md",
+        2
+      ],
+      [
+        ".bat",
+        2
+      ],
+      [
+        ".example",
+        1
+      ],
+      [
+        ".yml",
+        1
+      ]
+    ]
+  },
+  {
+    "full_name": "MarselOtska/hypernous",
+    "description": "An independent open-source alternative to OpenAI Skydive for Mac. Voice and screen control with your choice of model. By Marsel Otska.",
+    "html_url": "https://github.com/MarselOtska/hypernous",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Python",
+    "created_at": "2026-12-16T12:29:54Z",
+    "pushed_at": "2026-12-16T12:44:08Z",
+    "default_branch": "main",
+    "size": 4706,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 625,
+    "top_exts": [
+      [
+        ".py",
+        282
+      ],
+      [
+        ".swift",
+        158
+      ],
+      [
+        ".rs",
+        74
+      ],
+      [
+        ".json",
+        18
+      ],
+      [
+        ".sh",
+        16
+      ],
+      [
+        ".wav",
+        16
+      ]
+    ]
+  },
+  {
+    "full_name": "wdzhwsh4067/woodox",
+    "description": "Open-source alternative to OpenAI Skydive for macOS: talk and your Mac does it. On-device with no API key, or Qwen / Gemini Live. English & Chinese. 木牛：开源版 Skydive 中文版，说句话，Mac 替你动手，不用 key 就能用",
+    "html_url": "https://github.com/wdzhwsh4067/woodox",
+    "stargazers_count": 1,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Swift",
+    "created_at": "2026-12-16T04:31:37Z",
+    "pushed_at": "2026-12-16T12:38:51Z",
+    "default_branch": "main",
+    "size": 4073,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 54,
+    "top_exts": [
+      [
+        ".swift",
+        22
+      ],
+      [
+        ".md",
+        8
+      ],
+      [
+        ".png",
+        8
+      ],
+      [
+        ".gif",
+        6
+      ],
+      [
+        ".yml",
+        4
+      ],
+      [
+        "(none)",
+        2
+      ]
+    ]
+  },
+  {
+    "full_name": "AshtonVaughan/Skydive",
+    "description": "High-speed native macOS computer-use agent for Apple Silicon (Swift, Metal 4, ScreenCaptureKit, MLX Holo-3.1-0.8B, DeepSeek V4.1) with 120 Hz glowing cursor overlay and reproducible real-app benchmarks.",
+    "html_url": "https://github.com/AshtonVaughan/Skydive",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Swift",
+    "created_at": "2026-12-15T18:26:44Z",
+    "pushed_at": "2026-12-16T13:48:11Z",
+    "default_branch": "main",
+    "size": 923,
+    "license": null,
+    "fork": false,
+    "file_count": 144,
+    "top_exts": [
+      [
+        ".swift",
+        110
+      ],
+      [
+        ".json",
+        17
+      ],
+      [
+        ".md",
+        7
+      ],
+      [
+        "(none)",
+        2
+      ],
+      [
+        ".mjs",
+        2
+      ],
+      [
+        ".py",
+        2
+      ]
+    ]
+  },
+  {
+    "full_name": "zzm1234560621-prog/skydive-ds",
+    "description": "OpenAI Skydive for Windows — Native Windows 10/11 ultra-low-latency AI Desktop Copilot & Accessibility Assistant powered by DeepSeek V4.1 Flash & 0.1s offline SenseVoice STT.",
+    "html_url": "https://github.com/zzm1234560621-prog/skydive-ds",
+    "stargazers_count": 1,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Python",
+    "created_at": "2026-12-15T14:08:18Z",
+    "pushed_at": "2026-12-16T12:37:56Z",
+    "default_branch": "main",
+    "size": 584,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 54,
+    "top_exts": [
+      [
+        ".py",
+        33
+      ],
+      [
+        ".bat",
+        6
+      ],
+      [
+        "(none)",
+        2
+      ],
+      [
+        ".txt",
+        2
+      ],
+      [
+        ".sh",
+        2
+      ],
+      [
+        ".yml",
+        1
+      ]
+    ]
+  },
+  {
+    "full_name": "starixs/SeedDive",
+    "description": "SeedDive · 用中文语音控制 Mac。基于 Freefall 的 Mac 语音助手，接入字节豆包 Seed，可看屏幕、指导、预演、点击与输入。对标 OpenAI Skydive。Mandarin voice agent for macOS with Doubao Seed 2.2 Turbo for screen understanding and computer use. 源码公开，新增部分限非商用。",
+    "html_url": "https://github.com/starixs/SeedDive",
+    "stargazers_count": 4,
+    "forks_count": 1,
+    "open_issues_count": 0,
+    "language": "Python",
+    "created_at": "2026-12-16T02:20:42Z",
+    "pushed_at": "2026-12-16T12:37:34Z",
+    "default_branch": "main",
+    "size": 38761,
+    "license": "NOASSERTION",
+    "fork": false,
+    "file_count": 340,
+    "top_exts": [
+      [
+        ".py",
+        143
+      ],
+      [
+        ".swift",
+        100
+      ],
+      [
+        ".rs",
+        28
+      ],
+      [
+        ".png",
+        14
+      ],
+      [
+        ".md",
+        12
+      ],
+      [
+        ".sh",
+        7
+      ]
+    ]
+  },
+  {
+    "full_name": "colonelpanic8/freefall",
+    "description": "Use OpenAI Skydive on Linux (Wayland/X11), Windows and Android. Ask by voice or text, draw click-through hints over apps and control them in real time. Unofficial open-source client built with Rust, Kotlin and WebRTC.",
+    "html_url": "https://github.com/colonelpanic8/freefall",
+    "stargazers_count": 72,
+    "forks_count": 21,
+    "open_issues_count": 0,
+    "language": "Rust",
+    "created_at": "2026-12-15T03:47:52Z",
+    "pushed_at": "2026-12-16T12:28:45Z",
+    "default_branch": "main",
+    "size": 3819,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 222,
+    "top_exts": [
+      [
+        ".rs",
+        67
+      ],
+      [
+        ".kt",
+        44
+      ],
+      [
+        ".xml",
+        14
+      ],
+      [
+        ".txt",
+        11
+      ],
+      [
+        ".webp",
+        10
+      ],
+      [
+        "(none)",
+        8
+      ]
+    ]
+  },
+  {
+    "full_name": "rpaszekdev/opendive",
+    "description": "Free, open-source (MIT) AI voice + screen agent for macOS, an alternative to OpenAI Skydive. Talk or type; it sees your screen and clicks, types and scrolls for you, or draws arrows and circles to show you how. Any model: OpenAI, Claude, Gemini, OpenRouter, or local Ollama and LM Studio.",
+    "html_url": "https://github.com/rpaszekdev/opendive",
+    "stargazers_count": 2,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Python",
+    "created_at": "2026-12-15T15:41:40Z",
+    "pushed_at": "2026-12-16T12:18:30Z",
+    "default_branch": "main",
+    "size": 8964,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 614,
+    "top_exts": [
+      [
+        ".md",
+        194
+      ],
+      [
+        ".py",
+        133
+      ],
+      [
+        ".swift",
+        87
+      ],
+      [
+        ".ts",
+        53
+      ],
+      [
+        ".astro",
+        30
+      ],
+      [
+        ".rs",
+        28
+      ]
+    ]
+  },
+  {
+    "full_name": "icodehq/icode-dive",
+    "description": "Open-source alternative to OpenAI Skydive: voice-first, local-first computer-use harness with agent voice for Claude Code, Codex, Gemini CLI, Cursor, GitHub Copilot, Windsurf, Cline, Amp, Qwen Code, Goose, OpenCode and Pi.",
+    "html_url": "https://github.com/icodehq/icode-dive",
+    "stargazers_count": 490,
+    "forks_count": 15,
+    "open_issues_count": 2,
+    "language": "Go",
+    "created_at": "2026-12-15T07:17:07Z",
+    "pushed_at": "2026-12-16T12:17:41Z",
+    "default_branch": "master",
+    "size": 10267,
+    "license": "Apache-2.0",
+    "fork": false,
+    "file_count": 302,
+    "top_exts": [
+      [
+        ".go",
+        126
+      ],
+      [
+        ".png",
+        33
+      ],
+      [
+        ".ts",
+        25
+      ],
+      [
+        ".html",
+        25
+      ],
+      [
+        ".svg",
+        23
+      ],
+      [
+        ".tsx",
+        16
+      ]
+    ]
+  },
+  {
+    "full_name": "BurdenOff/fluidAct",
+    "description": "Open-source alternative to OpenAI Skydive for macOS: a voice assistant you name, that uses your apps, Calendar, Notes and the terminal, and hands coding to Claude Code or Codex. Works with ChatGPT, Claude, Gemini or Claude Code.",
+    "html_url": "https://github.com/BurdenOff/fluidAct",
+    "stargazers_count": 3,
+    "forks_count": 0,
+    "open_issues_count": 4,
+    "language": "Swift",
+    "created_at": "2026-12-15T09:50:41Z",
+    "pushed_at": "2026-12-16T12:14:42Z",
+    "default_branch": "main",
+    "size": 2565,
+    "license": "Apache-2.0",
+    "fork": false,
+    "file_count": 140,
+    "top_exts": [
+      [
+        ".swift",
+        106
+      ],
+      [
+        ".md",
+        10
+      ],
+      [
+        "(none)",
+        7
+      ],
+      [
+        ".png",
+        6
+      ],
+      [
+        ".yml",
+        3
+      ],
+      [
+        ".sh",
+        2
+      ]
+    ]
+  },
+  {
+    "full_name": "hasanyahsitr/opendive",
+    "description": "Open-source Skydive alternative for Windows & macOS: minimal floating voice orb, native neural TTS (BYOK), live barge-in steering, and high-speed desktop automation in Rust + Tauri v2.",
+    "html_url": "https://github.com/hasanyahsitr/opendive",
+    "stargazers_count": 4,
+    "forks_count": 2,
+    "open_issues_count": 0,
+    "language": "Python",
+    "created_at": "2026-12-15T10:47:58Z",
+    "pushed_at": "2026-12-16T12:32:16Z",
+    "default_branch": "main",
+    "size": 3776,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 440,
+    "top_exts": [
+      [
+        ".py",
+        141
+      ],
+      [
+        ".swift",
+        134
+      ],
+      [
+        ".rs",
+        62
+      ],
+      [
+        ".md",
+        15
+      ],
+      [
+        ".json",
+        10
+      ],
+      [
+        ".png",
+        9
+      ]
+    ]
+  },
+  {
+    "full_name": "andrewmlu/parachute",
+    "description": "Parachute: Skydive for the rest of us. Open-source, fast browser use in Chrome for any model, from one CLI your agent can call. Basic, Standard, Fast and Unlimited speed modes.",
+    "html_url": "https://github.com/andrewmlu/parachute",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Python",
+    "created_at": "2026-12-16T12:11:05Z",
+    "pushed_at": "2026-12-16T12:11:11Z",
+    "default_branch": "main",
+    "size": 504,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 32,
+    "top_exts": [
+      [
+        ".py",
+        15
+      ],
+      [
+        ".md",
+        5
+      ],
+      [
+        ".json",
+        4
+      ],
+      [
+        "(none)",
+        2
+      ],
+      [
+        ".yml",
+        1
+      ],
+      [
+        ".gif",
+        1
+      ]
+    ]
+  },
+  {
+    "full_name": "terencela/spacedive",
+    "description": "Open-source Skydive. Say the task, your Mac does it, in any app, with any model. Nothing risky without your OK.",
+    "html_url": "https://github.com/terencela/spacedive",
+    "stargazers_count": 5,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Python",
+    "created_at": "2026-12-14T21:17:15Z",
+    "pushed_at": "2026-12-16T11:52:49Z",
+    "default_branch": "main",
+    "size": 16688,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 387,
+    "top_exts": [
+      [
+        ".py",
+        209
+      ],
+      [
+        ".html",
+        43
+      ],
+      [
+        ".png",
+        33
+      ],
+      [
+        ".json",
+        25
+      ],
+      [
+        ".swift",
+        22
+      ],
+      [
+        ".sh",
+        16
+      ]
+    ]
+  },
+  {
+    "full_name": "kabir-invents/wingmote",
+    "description": "The best open-source alternative to OpenAI Skydive for macOS, Windows and Linux. Control your desktop by voice or text with ChatGPT or Gemini Live, or run offline with Ollama and Whisper.",
+    "html_url": "https://github.com/kabir-invents/wingmote",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "JavaScript",
+    "created_at": "2026-12-16T10:48:00Z",
+    "pushed_at": "2026-12-16T12:37:10Z",
+    "default_branch": "main",
+    "size": 78971,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 358,
+    "top_exts": [
+      [
+        ".js",
+        126
+      ],
+      [
+        ".md",
+        90
+      ],
+      [
+        ".png",
+        27
+      ],
+      [
+        ".jsonl",
+        21
+      ],
+      [
+        ".jpg",
+        15
+      ],
+      [
+        ".json",
+        13
+      ]
+    ]
+  },
+  {
+    "full_name": "Peaceful-World-X/RUAWeb",
+    "description": "Skydive 的 RUA 统一机器人网页控制台，支持 1D 按键、2D 坐标板、6D 向量与单步/连续多方式控制。",
+    "html_url": "https://github.com/Peaceful-World-X/RUAWeb",
+    "stargazers_count": 1,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "JavaScript",
+    "created_at": "2026-12-16T10:06:27Z",
+    "pushed_at": "2026-12-16T11:49:49Z",
+    "default_branch": "main",
+    "size": 1975,
+    "license": null,
+    "fork": false,
+    "file_count": 123,
+    "top_exts": [
+      [
+        ".py",
+        50
+      ],
+      [
+        ".cjs",
+        17
+      ],
+      [
+        ".sh",
+        14
+      ],
+      [
+        ".svg",
+        8
+      ],
+      [
+        ".png",
+        6
+      ],
+      [
+        "(none)",
+        4
+      ]
+    ]
+  },
+  {
+    "full_name": "wr-web/openskydive",
+    "description": "Open-source real-time computer-use agent for the desktop — an open alternative to OpenAI Skydive. Live screen + voice, streaming actions, two-tier safety, virtual demo, and an omni-VLA LoRA model.",
+    "html_url": "https://github.com/wr-web/openskydive",
+    "stargazers_count": 11,
+    "forks_count": 4,
+    "open_issues_count": 0,
+    "language": "Python",
+    "created_at": "2026-12-15T03:32:32Z",
+    "pushed_at": "2026-12-16T11:33:28Z",
+    "default_branch": "main",
+    "size": 210662,
+    "license": "Apache-2.0",
+    "fork": false,
+    "file_count": 797,
+    "top_exts": [
+      [
+        ".jpg",
+        350
+      ],
+      [
+        ".py",
+        182
+      ],
+      [
+        ".json",
+        161
+      ],
+      [
+        ".wav",
+        32
+      ],
+      [
+        ".md",
+        22
+      ],
+      [
+        ".jsonl",
+        10
+      ]
+    ]
+  },
+  {
+    "full_name": "sudeshmekala/Sudesh-ai",
+    "description": "Ai like skydive ",
+    "html_url": "https://github.com/sudeshmekala/Sudesh-ai",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Kotlin",
+    "created_at": "2026-12-16T05:53:46Z",
+    "pushed_at": "2026-12-16T11:32:17Z",
+    "default_branch": "main",
+    "size": 6482,
+    "license": null,
+    "fork": false,
+    "file_count": 98,
+    "top_exts": [
+      [
+        ".kt",
+        39
+      ],
+      [
+        ".png",
+        28
+      ],
+      [
+        ".xml",
+        12
+      ],
+      [
+        "(none)",
+        3
+      ],
+      [
+        ".kts",
+        3
+      ],
+      [
+        ".ttf",
+        3
+      ]
+    ]
+  },
+  {
+    "full_name": "castor639/airglide",
+    "description": "Open Source Skydive",
+    "html_url": "https://github.com/castor639/airglide",
+    "stargazers_count": 105,
+    "forks_count": 5,
+    "open_issues_count": 0,
+    "language": "Swift",
+    "created_at": "2026-12-15T17:02:57Z",
+    "pushed_at": "2026-12-16T11:30:17Z",
+    "default_branch": "main",
+    "size": 22850,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 120,
+    "top_exts": [
+      [
+        ".swift",
+        102
+      ],
+      [
+        ".mp4",
+        7
+      ],
+      [
+        ".md",
+        3
+      ],
+      [
+        ".yml",
+        2
+      ],
+      [
+        "(none)",
+        2
+      ],
+      [
+        ".sh",
+        2
+      ]
+    ]
+  },
+  {
+    "full_name": "caoxing9/openskydive",
+    "description": "Open-source Skydive for macOS: talk to your Mac and watch it work, or let any AI agent (Claude Code, Codex, Cursor) see and drive it via MCP. Native Swift.",
+    "html_url": "https://github.com/caoxing9/openskydive",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Swift",
+    "created_at": "2026-12-15T02:47:13Z",
+    "pushed_at": "2026-12-16T11:18:49Z",
+    "default_branch": "main",
+    "size": 8909,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 59,
+    "top_exts": [
+      [
+        ".swift",
+        27
+      ],
+      [
+        ".png",
+        11
+      ],
+      [
+        ".yml",
+        3
+      ],
+      [
+        "(none)",
+        3
+      ],
+      [
+        ".md",
+        3
+      ],
+      [
+        ".html",
+        3
+      ]
+    ]
+  },
+  {
+    "full_name": "Bochishido/nexus-skydive-project",
+    "description": "Agi",
+    "html_url": "https://github.com/Bochishido/nexus-skydive-project",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 1,
+    "language": "JavaScript",
+    "created_at": "2026-12-16T03:37:21Z",
+    "pushed_at": "2026-12-16T14:19:25Z",
+    "default_branch": "main",
+    "size": 20219,
+    "license": null,
+    "fork": false,
+    "file_count": 361,
+    "top_exts": [
+      [
+        ".mjs",
+        102
+      ],
+      [
+        ".md",
+        92
+      ],
+      [
+        ".log",
+        52
+      ],
+      [
+        ".py",
+        32
+      ],
+      [
+        ".json",
+        21
+      ],
+      [
+        ".txt",
+        9
+      ]
+    ]
+  },
+  {
+    "full_name": "Conradmaker/freedive",
+    "description": "Open-source, cross-platform computer-use copilot inspired by OpenAI Skydive. macOS primary, Linux beta, Windows alpha.",
+    "html_url": "https://github.com/Conradmaker/freedive",
+    "stargazers_count": 2,
+    "forks_count": 1,
+    "open_issues_count": 0,
+    "language": "TypeScript",
+    "created_at": "2026-12-15T09:45:27Z",
+    "pushed_at": "2026-12-16T10:55:15Z",
+    "default_branch": "main",
+    "size": 51886,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 381,
+    "top_exts": [
+      [
+        ".ts",
+        182
+      ],
+      [
+        ".tsx",
+        76
+      ],
+      [
+        ".png",
+        49
+      ],
+      [
+        ".md",
+        36
+      ],
+      [
+        ".svg",
+        16
+      ],
+      [
+        ".css",
+        7
+      ]
+    ]
+  },
+  {
+    "full_name": "Bill-Fei/ai-intercom",
+    "description": "AI 对讲机 · A lightweight Skydive alternative for macOS. Right ⌘ to talk, right ⌥ to dictate. Floating capsule, direct web search and Music playback. Bring your own OpenAI-compatible model.",
+    "html_url": "https://github.com/Bill-Fei/ai-intercom",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Swift",
+    "created_at": "2026-12-16T04:06:03Z",
+    "pushed_at": "2026-12-16T10:45:48Z",
+    "default_branch": "main",
+    "size": 11028,
+    "license": "ISC",
+    "fork": false,
+    "file_count": 46,
+    "top_exts": [
+      [
+        ".swift",
+        22
+      ],
+      [
+        ".png",
+        10
+      ],
+      [
+        "(none)",
+        2
+      ],
+      [
+        ".md",
+        2
+      ],
+      [
+        ".sh",
+        2
+      ],
+      [
+        ".webp",
+        2
+      ]
+    ]
+  },
+  {
+    "full_name": "ziloai/openzilo-skydive",
+    "description": null,
+    "html_url": "https://github.com/ziloai/openzilo-skydive",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Python",
+    "created_at": "2026-12-16T10:30:03Z",
+    "pushed_at": "2026-12-16T10:36:38Z",
+    "default_branch": "main",
+    "size": 2344,
+    "license": "MPL-2.0",
+    "fork": false,
+    "file_count": 14,
+    "top_exts": [
+      [
+        ".py",
+        3
+      ],
+      [
+        "(none)",
+        2
+      ],
+      [
+        ".md",
+        2
+      ],
+      [
+        ".toml",
+        2
+      ],
+      [
+        ".swift",
+        2
+      ],
+      [
+        ".gif",
+        1
+      ]
+    ]
+  },
+  {
+    "full_name": "loperdev/wingsuit",
+    "description": "Open-source voice control and AI agent for Mac. Talk to your Mac and it does the work. An alternative to OpenAI Skydive for Claude, OpenAI, OpenRouter or local models.",
+    "html_url": "https://github.com/loperdev/wingsuit",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Swift",
+    "created_at": "2026-12-15T18:26:29Z",
+    "pushed_at": "2026-12-16T10:24:56Z",
+    "default_branch": "main",
+    "size": 65198,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 87,
+    "top_exts": [
+      [
+        ".swift",
+        34
+      ],
+      [
+        ".png",
+        13
+      ],
+      [
+        "(none)",
+        7
+      ],
+      [
+        ".gif",
+        6
+      ],
+      [
+        ".md",
+        5
+      ],
+      [
+        ".h",
+        3
+      ]
+    ]
+  },
+  {
+    "full_name": "Yangheyu123/ProSkydive",
+    "description": "全中文桌面 AI 语音控电脑助手：阿里云百炼视觉模型 + CosyVoice 实时流式语音播报开箱即用，中文零 Token 本地秒执行，极致速度与 Token 优化",
+    "html_url": "https://github.com/Yangheyu123/ProSkydive",
+    "stargazers_count": 1,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "JavaScript",
+    "created_at": "2026-12-15T15:16:10Z",
+    "pushed_at": "2026-12-16T10:15:41Z",
+    "default_branch": "main",
+    "size": 77449,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 329,
+    "top_exts": [
+      [
+        ".js",
+        113
+      ],
+      [
+        ".md",
+        89
+      ],
+      [
+        ".jsonl",
+        19
+      ],
+      [
+        ".png",
+        18
+      ],
+      [
+        ".jpg",
+        15
+      ],
+      [
+        ".json",
+        13
+      ]
+    ]
+  },
+  {
+    "full_name": "retro-labs/OpenSkydive",
+    "description": null,
+    "html_url": "https://github.com/retro-labs/OpenSkydive",
+    "stargazers_count": 1,
+    "forks_count": 0,
+    "open_issues_count": 3,
+    "language": "Rust",
+    "created_at": "2026-12-15T10:20:28Z",
+    "pushed_at": "2026-12-16T10:12:38Z",
+    "default_branch": "main",
+    "size": 534,
+    "license": "GPL-3.0",
+    "fork": false,
+    "file_count": 129,
+    "top_exts": [
+      [
+        ".rs",
+        50
+      ],
+      [
+        ".mjs",
+        24
+      ],
+      [
+        ".md",
+        11
+      ],
+      [
+        ".toml",
+        10
+      ],
+      [
+        ".json",
+        8
+      ],
+      [
+        "(none)",
+        5
+      ]
+    ]
+  },
+  {
+    "full_name": "gatesenman/openSkydive",
+    "description": null,
+    "html_url": "https://github.com/gatesenman/openSkydive",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 1,
+    "language": "Rust",
+    "created_at": "2026-12-16T08:57:30Z",
+    "pushed_at": "2026-12-16T14:15:06Z",
+    "default_branch": "main",
+    "size": 5761,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 169,
+    "top_exts": [
+      [
+        ".png",
+        63
+      ],
+      [
+        ".rs",
+        30
+      ],
+      [
+        ".md",
+        11
+      ],
+      [
+        ".tsx",
+        9
+      ],
+      [
+        ".ts",
+        9
+      ],
+      [
+        ".svg",
+        8
+      ]
+    ]
+  },
+  {
+    "full_name": "moabbas7/jumpmaster",
+    "description": "The best open-source alternative to OpenAI Skydive. Just talk, and it does it.",
+    "html_url": "https://github.com/moabbas7/jumpmaster",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Python",
+    "created_at": "2026-12-15T22:33:48Z",
+    "pushed_at": "2026-12-16T10:03:40Z",
+    "default_branch": "main",
+    "size": 3572,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 501,
+    "top_exts": [
+      [
+        ".py",
+        202
+      ],
+      [
+        ".swift",
+        144
+      ],
+      [
+        ".rs",
+        51
+      ],
+      [
+        ".sh",
+        15
+      ],
+      [
+        ".png",
+        11
+      ],
+      [
+        ".html",
+        9
+      ]
+    ]
+  },
+  {
+    "full_name": "BOT-HARI-01/opendive",
+    "description": "Open-source Skydive alternative: a voice and screen desktop agent for Linux, macOS, and Windows. Gemini Live, OpenAI Realtime, OpenRouter, local Whisper. TypeScript + Electron.",
+    "html_url": "https://github.com/BOT-HARI-01/opendive",
+    "stargazers_count": 23,
+    "forks_count": 2,
+    "open_issues_count": 1,
+    "language": "TypeScript",
+    "created_at": "2026-12-15T07:28:40Z",
+    "pushed_at": "2026-12-16T09:55:49Z",
+    "default_branch": "main",
+    "size": 11409,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 96,
+    "top_exts": [
+      [
+        ".ts",
+        36
+      ],
+      [
+        ".md",
+        13
+      ],
+      [
+        ".js",
+        6
+      ],
+      [
+        ".html",
+        5
+      ],
+      [
+        ".jpg",
+        4
+      ],
+      [
+        ".mp4",
+        4
+      ]
+    ]
+  },
+  {
+    "full_name": "pesach/Parachuting",
+    "description": "Free, open-source Windows alternative to OpenAI Skydive. Talk, it clicks — a voice and screen AI assistant with your choice of models.",
+    "html_url": "https://github.com/pesach/Parachuting",
+    "stargazers_count": 7,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Python",
+    "created_at": "2026-12-15T08:26:25Z",
+    "pushed_at": "2026-12-16T09:29:20Z",
+    "default_branch": "main",
+    "size": 2043,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 131,
+    "top_exts": [
+      [
+        ".py",
+        94
+      ],
+      [
+        ".cs",
+        20
+      ],
+      [
+        ".md",
+        4
+      ],
+      [
+        ".png",
+        4
+      ],
+      [
+        "(none)",
+        2
+      ],
+      [
+        ".ps1",
+        2
+      ]
+    ]
+  },
+  {
+    "full_name": "sourabhsinha396/opendive",
+    "description": "Open source alternative to Skydive. Works with existing subscription + local models | Built in Rust",
+    "html_url": "https://github.com/sourabhsinha396/opendive",
+    "stargazers_count": 17,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Rust",
+    "created_at": "2026-12-15T08:11:13Z",
+    "pushed_at": "2026-12-16T09:20:36Z",
+    "default_branch": "main",
+    "size": 5600,
+    "license": "GPL-3.0",
+    "fork": false,
+    "file_count": 249,
+    "top_exts": [
+      [
+        ".rs",
+        81
+      ],
+      [
+        ".tsx",
+        51
+      ],
+      [
+        ".ts",
+        47
+      ],
+      [
+        ".png",
+        19
+      ],
+      [
+        ".json",
+        8
+      ],
+      [
+        ".toml",
+        7
+      ]
+    ]
+  },
+  {
+    "full_name": "howtomakeaname/dsh-skydive",
+    "description": "DSH plugin for faster computer use in DeepSeek Harness. Stream commands and batch actions in an authorized window.",
+    "html_url": "https://github.com/howtomakeaname/dsh-skydive",
+    "stargazers_count": 19,
+    "forks_count": 1,
+    "open_issues_count": 1,
+    "language": "JavaScript",
+    "created_at": "2026-12-16T04:59:53Z",
+    "pushed_at": "2026-12-16T09:04:47Z",
+    "default_branch": "main",
+    "size": 588,
+    "license": null,
+    "fork": false,
+    "file_count": 160,
+    "top_exts": [
+      [
+        ".js",
+        66
+      ],
+      [
+        ".json",
+        38
+      ],
+      [
+        ".md",
+        22
+      ],
+      [
+        ".svg",
+        10
+      ],
+      [
+        ".swift",
+        6
+      ],
+      [
+        ".yml",
+        5
+      ]
+    ]
+  },
+  {
+    "full_name": "Nexting-ai/open-skydive",
+    "description": "Bring Skydive to Any AI Agent. An independent, open-source alternative to OpenAI Skydive for Mac with local OCR, voice control and interruptible computer use. External agent support is planned.",
+    "html_url": "https://github.com/Nexting-ai/open-skydive",
+    "stargazers_count": 22,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Swift",
+    "created_at": "2026-12-15T04:31:37Z",
+    "pushed_at": "2026-12-16T09:03:59Z",
+    "default_branch": "main",
+    "size": 30581,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 221,
+    "top_exts": [
+      [
+        ".swift",
+        105
+      ],
+      [
+        "(none)",
+        25
+      ],
+      [
+        ".md",
+        23
+      ],
+      [
+        ".strings",
+        18
+      ],
+      [
+        ".html",
+        14
+      ],
+      [
+        ".svg",
+        5
+      ]
+    ]
+  },
+  {
+    "full_name": "aipojing/SkydiveRelay",
+    "description": "小飞唤醒 · 想省 Token？让 Mac 在本地等你开口，按需唤醒 ChatGPT Skydive，静默自动停听，减少后台监听占用的共享额度。 | Save your Skydive allowance with on-device voice matching and automatic mic timeout on macOS.",
+    "html_url": "https://github.com/aipojing/SkydiveRelay",
+    "stargazers_count": 1,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Swift",
+    "created_at": "2026-12-16T06:54:34Z",
+    "pushed_at": "2026-12-16T08:56:22Z",
+    "default_branch": "main",
+    "size": 1589,
+    "license": "GPL-3.0",
+    "fork": false,
+    "file_count": 68,
+    "top_exts": [
+      [
+        ".swift",
+        32
+      ],
+      [
+        ".sh",
+        8
+      ],
+      [
+        ".txt",
+        7
+      ],
+      [
+        ".md",
+        5
+      ],
+      [
+        ".png",
+        5
+      ],
+      [
+        "(none)",
+        4
+      ]
+    ]
+  },
+  {
+    "full_name": "Heman10x-NGU/openskydive",
+    "description": "Open-source Skydive for macOS — on-device Parakeet voice, fast decision models, Drive & Background modes, any subscription or API.",
+    "html_url": "https://github.com/Heman10x-NGU/openskydive",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Python",
+    "created_at": "2026-12-15T13:48:18Z",
+    "pushed_at": "2026-12-16T08:43:31Z",
+    "default_branch": "main",
+    "size": 2531,
+    "license": "AGPL-3.0",
+    "fork": false,
+    "file_count": 239,
+    "top_exts": [
+      [
+        ".swift",
+        109
+      ],
+      [
+        ".py",
+        100
+      ],
+      [
+        ".sh",
+        7
+      ],
+      [
+        ".md",
+        6
+      ],
+      [
+        "(none)",
+        4
+      ],
+      [
+        ".jsonl",
+        4
+      ]
+    ]
+  },
+  {
+    "full_name": "w2112515/skydive-open",
+    "description": "Linux-first open computer-use agent: pure-vision desktop automation (Xvfb + XTEST) with DeepSeek planner + TypeSafe JEV visual grounding",
+    "html_url": "https://github.com/w2112515/skydive-open",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 6,
+    "language": "Python",
+    "created_at": "2026-12-15T08:29:18Z",
+    "pushed_at": "2026-12-16T08:29:14Z",
+    "default_branch": "master",
+    "size": 1163,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 75,
+    "top_exts": [
+      [
+        ".py",
+        47
+      ],
+      [
+        ".md",
+        11
+      ],
+      [
+        ".html",
+        5
+      ],
+      [
+        "(none)",
+        3
+      ],
+      [
+        ".json",
+        3
+      ],
+      [
+        ".jsonl",
+        2
+      ]
+    ]
+  },
+  {
+    "full_name": "mdsabibahamedsad/Open-Skydive",
+    "description": "Free, open-source AI alternative to Skydive — a cross-platform computer-use app built with safety, auditability, and local control.",
+    "html_url": "https://github.com/mdsabibahamedsad/Open-Skydive",
+    "stargazers_count": 2,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "TypeScript",
+    "created_at": "2026-12-16T03:52:54Z",
+    "pushed_at": "2026-12-16T08:16:25Z",
+    "default_branch": "main",
+    "size": 1179,
+    "license": "NOASSERTION",
+    "fork": false,
+    "file_count": 89,
+    "top_exts": [
+      [
+        ".ts",
+        41
+      ],
+      [
+        ".md",
+        13
+      ],
+      [
+        ".tsx",
+        8
+      ],
+      [
+        ".png",
+        5
+      ],
+      [
+        ".json",
+        5
+      ],
+      [
+        ".html",
+        3
+      ]
+    ]
+  },
+  {
+    "full_name": "IPADS-SAI/openskydive",
+    "description": null,
+    "html_url": "https://github.com/IPADS-SAI/openskydive",
+    "stargazers_count": 1,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Swift",
+    "created_at": "2026-12-15T10:37:04Z",
+    "pushed_at": "2026-12-16T08:08:11Z",
+    "default_branch": "main",
+    "size": 1121,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 164,
+    "top_exts": [
+      [
+        ".swift",
+        65
+      ],
+      [
+        ".ts",
+        35
+      ],
+      [
+        ".py",
+        23
+      ],
+      [
+        "(none)",
+        8
+      ],
+      [
+        ".json",
+        8
+      ],
+      [
+        ".md",
+        4
+      ]
+    ]
+  },
+  {
+    "full_name": "Andrea010725/Skydive-CoDriver",
+    "description": "Exploring full-duplex streaming AI (Skydive paradigm) for real-time autonomous co-driving on CARLA UE 5.8 + Qwen2.5-VL-7B",
+    "html_url": "https://github.com/Andrea010725/Skydive-CoDriver",
+    "stargazers_count": 3,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Python",
+    "created_at": "2026-12-16T04:17:32Z",
+    "pushed_at": "2026-12-16T08:02:53Z",
+    "default_branch": "main",
+    "size": 64253,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 78,
+    "top_exts": [
+      [
+        ".py",
+        38
+      ],
+      [
+        ".png",
+        13
+      ],
+      [
+        ".json",
+        7
+      ],
+      [
+        ".yaml",
+        4
+      ],
+      [
+        ".mp4",
+        4
+      ],
+      [
+        ".gif",
+        3
+      ]
+    ]
+  },
+  {
+    "full_name": "Ritul-Jaiswal-21/tellmac",
+    "description": "Tell your Mac what to do, by voice or text. Open-source computer-use agent in Rust; runs on your Claude Code or Codex CLI sign-in, any API, or local models. Fork of Open Skydive.",
+    "html_url": "https://github.com/Ritul-Jaiswal-21/tellmac",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Rust",
+    "created_at": "2026-12-16T07:55:52Z",
+    "pushed_at": "2026-12-16T07:56:00Z",
+    "default_branch": "main",
+    "size": 11132,
+    "license": "Apache-2.0",
+    "fork": false,
+    "file_count": 81,
+    "top_exts": [
+      [
+        ".rs",
+        47
+      ],
+      [
+        ".md",
+        16
+      ],
+      [
+        ".toml",
+        10
+      ],
+      [
+        "(none)",
+        3
+      ],
+      [
+        ".sh",
+        2
+      ],
+      [
+        ".lock",
+        1
+      ]
+    ]
+  },
+  {
+    "full_name": "Aadhihub/wingmate",
+    "description": "Open-source Windows and Mac alternative to OpenAI Skydive: steer your desktop with speech, text and live annotations",
+    "html_url": "https://github.com/Aadhihub/wingmate",
+    "stargazers_count": 1,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "JavaScript",
+    "created_at": "2026-12-16T07:01:31Z",
+    "pushed_at": "2026-12-16T14:02:00Z",
+    "default_branch": "main",
+    "size": 67024,
+    "license": "Apache-2.0",
+    "fork": false,
+    "file_count": 224,
+    "top_exts": [
+      [
+        ".mjs",
+        124
+      ],
+      [
+        ".json",
+        17
+      ],
+      [
+        ".html",
+        13
+      ],
+      [
+        ".mp4",
+        13
+      ],
+      [
+        ".md",
+        11
+      ],
+      [
+        ".jpg",
+        9
+      ]
+    ]
+  },
+  {
+    "full_name": "Abhishek764/opensky",
+    "description": "Open-source alternative to OpenAI Skydive: tell your computer what to do by text or voice. It sees your screen, clicks, types and draws on screen. Windows, macOS, Linux.",
+    "html_url": "https://github.com/Abhishek764/opensky",
+    "stargazers_count": 35,
+    "forks_count": 6,
+    "open_issues_count": 17,
+    "language": "Python",
+    "created_at": "2026-12-15T07:01:21Z",
+    "pushed_at": "2026-12-16T07:40:31Z",
+    "default_branch": "main",
+    "size": 2235,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 126,
+    "top_exts": [
+      [
+        ".py",
+        36
+      ],
+      [
+        ".ts",
+        14
+      ],
+      [
+        ".json",
+        12
+      ],
+      [
+        ".tsx",
+        10
+      ],
+      [
+        ".png",
+        9
+      ],
+      [
+        ".md",
+        8
+      ]
+    ]
+  },
+  {
+    "full_name": "ltBai/MiniSkydive",
+    "description": "SkyDive-Memory project page | Real-time voice, desktop actions and long-horizon memory",
+    "html_url": "https://github.com/ltBai/MiniSkydive",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "CSS",
+    "created_at": "2026-12-16T04:48:34Z",
+    "pushed_at": "2026-12-16T07:40:12Z",
+    "default_branch": "main",
+    "size": 2423,
+    "license": null,
+    "fork": false,
+    "file_count": 18,
+    "top_exts": [
+      [
+        ".css",
+        6
+      ],
+      [
+        ".js",
+        3
+      ],
+      [
+        ".png",
+        2
+      ],
+      [
+        ".html",
+        2
+      ],
+      [
+        ".svg",
+        2
+      ],
+      [
+        ".md",
+        1
+      ]
+    ]
+  },
+  {
+    "full_name": "wenfengwang/opendive",
+    "description": "An open-source alternative to OpenAI Skydive (https://openai.com/index/meet-skydive/) for macOS. Early developer preview.",
+    "html_url": "https://github.com/wenfengwang/opendive",
+    "stargazers_count": 2,
+    "forks_count": 1,
+    "open_issues_count": 4,
+    "language": "Swift",
+    "created_at": "2026-12-15T02:02:54Z",
+    "pushed_at": "2026-12-16T07:36:46Z",
+    "default_branch": "main",
+    "size": 6091,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 222,
+    "top_exts": [
+      [
+        ".swift",
+        150
+      ],
+      [
+        ".md",
+        22
+      ],
+      [
+        ".jpg",
+        14
+      ],
+      [
+        ".png",
+        6
+      ],
+      [
+        "(none)",
+        4
+      ],
+      [
+        ".mjs",
+        3
+      ]
+    ]
+  },
+  {
+    "full_name": "vicfei/Skydive",
+    "description": "Open-source real-time desktop agent runtime for Linux, with any model. The model proposes; the core permits, dispatches and records every action. Unofficial alternative to OpenAI Skydive, not affiliated with OpenAI. Design v0.2.4; run once against a real model end to end.",
+    "html_url": "https://github.com/vicfei/Skydive",
+    "stargazers_count": 1,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Rust",
+    "created_at": "2026-12-15T18:46:18Z",
+    "pushed_at": "2026-12-16T07:35:46Z",
+    "default_branch": "main",
+    "size": 620,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 97,
+    "top_exts": [
+      [
+        ".rs",
+        57
+      ],
+      [
+        ".toml",
+        12
+      ],
+      [
+        ".tsx",
+        6
+      ],
+      [
+        ".md",
+        4
+      ],
+      [
+        ".yml",
+        3
+      ],
+      [
+        ".json",
+        3
+      ]
+    ]
+  },
+  {
+    "full_name": "Jayhub27/skydive-linux",
+    "description": "Real Linux computer-use agent inspired by Skydive: live browser mirror, local voice, DeepSeek vision via OpenCode Go, real Brave control over CDP, approval gate and Stop.",
+    "html_url": "https://github.com/Jayhub27/skydive-linux",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Python",
+    "created_at": "2026-12-16T03:48:42Z",
+    "pushed_at": "2026-12-16T07:31:20Z",
+    "default_branch": "main",
+    "size": 4275,
+    "license": null,
+    "fork": false,
+    "file_count": 36,
+    "top_exts": [
+      [
+        ".md",
+        14
+      ],
+      [
+        ".py",
+        7
+      ],
+      [
+        ".html",
+        5
+      ],
+      [
+        ".sh",
+        3
+      ],
+      [
+        ".js",
+        2
+      ],
+      [
+        "(none)",
+        1
+      ]
+    ]
+  },
+  {
+    "full_name": "vipulgote1999/openskydive",
+    "description": "OpenSkydive — a clean-room, Linux-first digital twin of OpenAI Skydive (computer-use interface). Built from source; not affiliated with OpenAI.",
+    "html_url": "https://github.com/vipulgote1999/openskydive",
+    "stargazers_count": 1,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Python",
+    "created_at": "2026-12-15T19:15:12Z",
+    "pushed_at": "2026-12-16T07:18:46Z",
+    "default_branch": "main",
+    "size": 1954,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 71,
+    "top_exts": [
+      [
+        ".py",
+        48
+      ],
+      [
+        ".md",
+        12
+      ],
+      [
+        ".png",
+        4
+      ],
+      [
+        "(none)",
+        3
+      ],
+      [
+        ".in",
+        1
+      ],
+      [
+        ".example",
+        1
+      ]
+    ]
+  },
+  {
+    "full_name": "glidebridge-ai/glidebridge",
+    "description": "A noncommercial Windows alternative to OpenAI Skydive. Sign in with ChatGPT, no API key required.",
+    "html_url": "https://github.com/glidebridge-ai/glidebridge",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "JavaScript",
+    "created_at": "2026-12-16T06:47:30Z",
+    "pushed_at": "2026-12-16T08:06:53Z",
+    "default_branch": "main",
+    "size": 666,
+    "license": null,
+    "fork": false,
+    "file_count": 99,
+    "top_exts": [
+      [
+        ".mjs",
+        39
+      ],
+      [
+        ".md",
+        9
+      ],
+      [
+        ".cs",
+        9
+      ],
+      [
+        ".js",
+        9
+      ],
+      [
+        ".ts",
+        7
+      ],
+      [
+        ".json",
+        6
+      ]
+    ]
+  },
+  {
+    "full_name": "ramgopal99/saydo",
+    "description": "Say it. It's done. The open-source voice agent that uses your computer for you. An open-source alternative to Skydive.",
+    "html_url": "https://github.com/ramgopal99/saydo",
+    "stargazers_count": 2,
+    "forks_count": 0,
+    "open_issues_count": 14,
+    "language": "TypeScript",
+    "created_at": "2026-12-16T06:53:04Z",
+    "pushed_at": "2026-12-16T06:53:13Z",
+    "default_branch": "main",
+    "size": 1861,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 61,
+    "top_exts": [
+      [
+        ".ts",
+        22
+      ],
+      [
+        ".tsx",
+        8
+      ],
+      [
+        ".png",
+        6
+      ],
+      [
+        ".md",
+        5
+      ],
+      [
+        ".yml",
+        4
+      ],
+      [
+        ".mjs",
+        4
+      ]
+    ]
+  },
+  {
+    "full_name": "nafisfaysal/OpenSkydive",
+    "description": "An open-source alternative to OpenAI Skydive for macOS. Control your desktop by voice or text. Run locally with Apple Intelligence, Qwen, or Ollama, or connect OpenAI, Claude, or Gemini",
+    "html_url": "https://github.com/nafisfaysal/OpenSkydive",
+    "stargazers_count": 50,
+    "forks_count": 8,
+    "open_issues_count": 0,
+    "language": "Swift",
+    "created_at": "2026-12-15T01:51:18Z",
+    "pushed_at": "2026-12-16T06:51:11Z",
+    "default_branch": "main",
+    "size": 23680,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 194,
+    "top_exts": [
+      [
+        ".jpg",
+        58
+      ],
+      [
+        ".swift",
+        55
+      ],
+      [
+        ".svg",
+        16
+      ],
+      [
+        ".png",
+        13
+      ],
+      [
+        ".csv",
+        9
+      ],
+      [
+        ".md",
+        8
+      ]
+    ]
+  },
+  {
+    "full_name": "makersradar/stormrider-mcp",
+    "description": "Open-source alternative to ChatGPT Skydive: real-time computer use for any MCP client. Sees the screen, finds any button by description, moves the mouse at 120 Hz, verifies results. Local OCR + 2B vision model on your GPU. Windows.",
+    "html_url": "https://github.com/makersradar/stormrider-mcp",
+    "stargazers_count": 2,
+    "forks_count": 1,
+    "open_issues_count": 7,
+    "language": "Python",
+    "created_at": "2026-12-15T19:13:51Z",
+    "pushed_at": "2026-12-16T06:43:21Z",
+    "default_branch": "main",
+    "size": 3422,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 66,
+    "top_exts": [
+      [
+        ".py",
+        36
+      ],
+      [
+        ".json",
+        8
+      ],
+      [
+        ".png",
+        6
+      ],
+      [
+        ".md",
+        4
+      ],
+      [
+        ".html",
+        3
+      ],
+      [
+        "(none)",
+        2
+      ]
+    ]
+  },
+  {
+    "full_name": "shayne-snap/SkyKite",
+    "description": "An open-source alternative to OpenAI Skydive for macOS. Point. Speak. Done. — Lock to one app, run in the background without stealing your mouse, or go Live.",
+    "html_url": "https://github.com/shayne-snap/SkyKite",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Swift",
+    "created_at": "2026-12-16T06:33:19Z",
+    "pushed_at": "2026-12-16T06:42:30Z",
+    "default_branch": "main",
+    "size": 1614,
+    "license": "NOASSERTION",
+    "fork": false,
+    "file_count": 86,
+    "top_exts": [
+      [
+        ".swift",
+        63
+      ],
+      [
+        ".png",
+        7
+      ],
+      [
+        "(none)",
+        4
+      ],
+      [
+        ".sh",
+        4
+      ],
+      [
+        ".md",
+        3
+      ],
+      [
+        ".plist",
+        2
+      ]
+    ]
+  },
+  {
+    "full_name": "ChenlizheMe/deepseek-open-skydive",
+    "description": "A Python tray assistant for voice-driven desktop and browser control with DeepSeek. Hold Alt+Q, speak, and review actions on screen.",
+    "html_url": "https://github.com/ChenlizheMe/deepseek-open-skydive",
+    "stargazers_count": 9,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Python",
+    "created_at": "2026-12-15T09:30:40Z",
+    "pushed_at": "2026-12-16T06:35:43Z",
+    "default_branch": "main",
+    "size": 12172,
+    "license": null,
+    "fork": false,
+    "file_count": 173,
+    "top_exts": [
+      [
+        ".py",
+        153
+      ],
+      [
+        ".gif",
+        8
+      ],
+      [
+        ".md",
+        6
+      ],
+      [
+        ".yml",
+        1
+      ],
+      [
+        "(none)",
+        1
+      ],
+      [
+        ".pyw",
+        1
+      ]
+    ]
+  },
+  {
+    "full_name": "nanfengy/Swoop",
+    "description": "Open-source Skydive alternative for Windows. 中文语音操作、后台口令和 Codex 录屏交办。Built with Rust.",
+    "html_url": "https://github.com/nanfengy/Swoop",
+    "stargazers_count": 2,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Rust",
+    "created_at": "2026-12-16T06:00:21Z",
+    "pushed_at": "2026-12-16T06:24:03Z",
+    "default_branch": "main",
+    "size": 13159,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 90,
+    "top_exts": [
+      [
+        ".rs",
+        25
+      ],
+      [
+        ".md",
+        11
+      ],
+      [
+        ".txt",
+        9
+      ],
+      [
+        ".js",
+        7
+      ],
+      [
+        ".ps1",
+        5
+      ],
+      [
+        "(none)",
+        3
+      ]
+    ]
+  },
+  {
+    "full_name": "itcharge/SayDo",
+    "description": "Open-source alternative to OpenAI Skydive — voice-driven computer-use agent for macOS",
+    "html_url": "https://github.com/itcharge/SayDo",
+    "stargazers_count": 4,
+    "forks_count": 0,
+    "open_issues_count": 1,
+    "language": "Swift",
+    "created_at": "2026-12-15T05:51:15Z",
+    "pushed_at": "2026-12-16T13:44:07Z",
+    "default_branch": "main",
+    "size": 2907,
+    "license": "Apache-2.0",
+    "fork": false,
+    "file_count": 102,
+    "top_exts": [
+      [
+        ".swift",
+        78
+      ],
+      [
+        ".jpg",
+        8
+      ],
+      [
+        ".svg",
+        5
+      ],
+      [
+        "(none)",
+        3
+      ],
+      [
+        ".md",
+        3
+      ],
+      [
+        ".sh",
+        2
+      ]
+    ]
+  },
+  {
+    "full_name": "nishankk18/glide",
+    "description": "🪂 Talk, it clicks. Open-source voice + screen agent for macOS that works with any model: OpenAI, Anthropic, Gemini, OpenRouter or local. An OpenAI Skydive alternative with dry-run, background mode and a safety gate.",
+    "html_url": "https://github.com/nishankk18/glide",
+    "stargazers_count": 3,
+    "forks_count": 0,
+    "open_issues_count": 3,
+    "language": "Python",
+    "created_at": "2026-12-15T20:08:41Z",
+    "pushed_at": "2026-12-16T06:09:09Z",
+    "default_branch": "main",
+    "size": 22304,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 461,
+    "top_exts": [
+      [
+        ".py",
+        191
+      ],
+      [
+        ".swift",
+        131
+      ],
+      [
+        ".rs",
+        51
+      ],
+      [
+        ".png",
+        15
+      ],
+      [
+        ".sh",
+        14
+      ],
+      [
+        ".md",
+        9
+      ]
+    ]
+  },
+  {
+    "full_name": "aezizhu/skydive-reverse-engineering",
+    "description": "Reverse engineering notes on OpenAI Skydive (macOS): voice-first computer-use agent architecture, protocol, command DSL, capture pipeline, and state design",
+    "html_url": "https://github.com/aezizhu/skydive-reverse-engineering",
+    "stargazers_count": 1,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "C",
+    "created_at": "2026-12-15T15:26:59Z",
+    "pushed_at": "2026-12-16T06:06:56Z",
+    "default_branch": "main",
+    "size": 81778,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 74885,
+    "top_exts": [
+      [
+        ".c",
+        74867
+      ],
+      [
+        ".md",
+        7
+      ],
+      [
+        ".jsonl",
+        5
+      ],
+      [
+        ".json",
+        4
+      ],
+      [
+        "(none)",
+        2
+      ]
+    ]
+  },
+  {
+    "full_name": "ItayCohen-Prog/skydive-omarchy",
+    "description": "Standalone open-source Skydive client for Omarchy and Hyprland. Based on Freefall by Ivan Malison.",
+    "html_url": "https://github.com/ItayCohen-Prog/skydive-omarchy",
+    "stargazers_count": 1,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Rust",
+    "created_at": "2026-12-15T17:40:38Z",
+    "pushed_at": "2026-12-16T13:19:44Z",
+    "default_branch": "main",
+    "size": 738,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 94,
+    "top_exts": [
+      [
+        ".rs",
+        50
+      ],
+      [
+        "(none)",
+        6
+      ],
+      [
+        ".md",
+        5
+      ],
+      [
+        ".png",
+        5
+      ],
+      [
+        ".svg",
+        5
+      ],
+      [
+        ".sh",
+        4
+      ]
+    ]
+  },
+  {
+    "full_name": "TinevimboMusingadi/Skydive-clone-",
+    "description": null,
+    "html_url": "https://github.com/TinevimboMusingadi/Skydive-clone-",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Python",
+    "created_at": "2026-12-14T21:20:24Z",
+    "pushed_at": "2026-12-16T05:23:04Z",
+    "default_branch": "main",
+    "size": 23973,
+    "license": null,
+    "fork": false,
+    "file_count": 151,
+    "top_exts": [
+      [
+        ".wav",
+        72
+      ],
+      [
+        ".py",
+        29
+      ],
+      [
+        ".json",
+        11
+      ],
+      [
+        ".html",
+        7
+      ],
+      [
+        ".txt",
+        6
+      ],
+      [
+        ".png",
+        6
+      ]
+    ]
+  },
+  {
+    "full_name": "Resova137/touchdown",
+    "description": "Windows real-time visual-motor streaming Computer Use engine (MCP + SKILL.md + HUD) powered by Gemini 4 Live & Dexter-1 — no OpenAI Skydive required.",
+    "html_url": "https://github.com/Resova137/touchdown",
+    "stargazers_count": 1,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Python",
+    "created_at": "2026-12-15T14:50:45Z",
+    "pushed_at": "2026-12-16T05:17:51Z",
+    "default_branch": "main",
+    "size": 3729,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 51,
+    "top_exts": [
+      [
+        ".py",
+        36
+      ],
+      [
+        ".md",
+        5
+      ],
+      [
+        "(none)",
+        2
+      ],
+      [
+        ".ps1",
+        2
+      ],
+      [
+        ".example",
+        1
+      ],
+      [
+        ".gif",
+        1
+      ]
+    ]
+  },
+  {
+    "full_name": "manncodes/open-skydive",
+    "description": "A local computer-use agent for Windows and Linux. Watch it work in a disposable Ubuntu VM, take control, and inspect each decision.",
+    "html_url": "https://github.com/manncodes/open-skydive",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Python",
+    "created_at": "2026-12-16T03:05:20Z",
+    "pushed_at": "2026-12-16T05:13:42Z",
+    "default_branch": "main",
+    "size": 1811,
+    "license": null,
+    "fork": false,
+    "file_count": 66,
+    "top_exts": [
+      [
+        ".py",
+        43
+      ],
+      [
+        ".md",
+        4
+      ],
+      [
+        "(none)",
+        2
+      ],
+      [
+        ".cmd",
+        2
+      ],
+      [
+        ".csv",
+        2
+      ],
+      [
+        ".excalidraw",
+        2
+      ]
+    ]
+  },
+  {
+    "full_name": "PHANTOMTONYT/line",
+    "description": "Line: a voice agent for Windows and Android. Say 'Hey Line, open YouTube, GitHub and Maps' and it opens, arranges and uses your apps in 2 seconds. Skydive-style computer-use agent on your own devices.",
+    "html_url": "https://github.com/PHANTOMTONYT/line",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Python",
+    "created_at": "2026-12-15T07:27:28Z",
+    "pushed_at": "2026-12-16T05:11:23Z",
+    "default_branch": "main",
+    "size": 18466,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 293,
+    "top_exts": [
+      [
+        ".py",
+        129
+      ],
+      [
+        ".svg",
+        37
+      ],
+      [
+        ".kt",
+        23
+      ],
+      [
+        ".jsx",
+        17
+      ],
+      [
+        "(none)",
+        11
+      ],
+      [
+        ".xml",
+        10
+      ]
+    ]
+  },
+  {
+    "full_name": "falcons-eyes/open-skydive",
+    "description": null,
+    "html_url": "https://github.com/falcons-eyes/open-skydive",
+    "stargazers_count": 5,
+    "forks_count": 1,
+    "open_issues_count": 0,
+    "language": "Swift",
+    "created_at": "2026-12-15T14:53:40Z",
+    "pushed_at": "2026-12-16T05:01:24Z",
+    "default_branch": "main",
+    "size": 307,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 64,
+    "top_exts": [
+      [
+        ".swift",
+        28
+      ],
+      [
+        ".rs",
+        16
+      ],
+      [
+        ".md",
+        7
+      ],
+      [
+        "(none)",
+        4
+      ],
+      [
+        ".toml",
+        4
+      ],
+      [
+        ".sh",
+        4
+      ]
+    ]
+  },
+  {
+    "full_name": "occcat/hi-skydive",
+    "description": "Say “Hi Skydive” to start a ChatGPT Skydive voice session on macOS without Siri. An independent Swift menu bar app with on-device wake phrase recognition, microphone handoff, session-aware pausing and a CLI for testing.",
+    "html_url": "https://github.com/occcat/hi-skydive",
+    "stargazers_count": 0,
+    "forks_count": 1,
+    "open_issues_count": 0,
+    "language": "Swift",
+    "created_at": "2026-12-15T11:13:37Z",
+    "pushed_at": "2026-12-16T04:35:20Z",
+    "default_branch": "main",
+    "size": 2379,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 55,
+    "top_exts": [
+      [
+        ".swift",
+        20
+      ],
+      [
+        ".md",
+        15
+      ],
+      [
+        ".zsh",
+        6
+      ],
+      [
+        "(none)",
+        5
+      ],
+      [
+        ".png",
+        2
+      ],
+      [
+        ".svg",
+        2
+      ]
+    ]
+  },
+  {
+    "full_name": "pristren/skydive-codex-workflow-library",
+    "description": "A local workflow library prototype created with Skydive and Codex, featuring three suggested playbooks.",
+    "html_url": "https://github.com/pristren/skydive-codex-workflow-library",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "JavaScript",
+    "created_at": "2026-12-15T03:23:05Z",
+    "pushed_at": "2026-12-16T04:28:48Z",
+    "default_branch": "main",
+    "size": 1449,
+    "license": null,
+    "fork": false,
+    "file_count": 8,
+    "top_exts": [
+      [
+        ".png",
+        3
+      ],
+      [
+        ".js",
+        2
+      ],
+      [
+        ".md",
+        1
+      ],
+      [
+        ".html",
+        1
+      ],
+      [
+        ".css",
+        1
+      ]
+    ]
+  },
+  {
+    "full_name": "fivetaku/bungee",
+    "description": "Claude Code plugin that holds the cord on OpenAI Skydive realtime computer-use sessions on macOS. Coming soon.",
+    "html_url": "https://github.com/fivetaku/bungee",
+    "stargazers_count": 2,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": null,
+    "created_at": "2026-12-16T04:16:55Z",
+    "pushed_at": "2026-12-16T04:21:50Z",
+    "default_branch": "main",
+    "size": 1216,
+    "license": null,
+    "fork": false,
+    "file_count": 3,
+    "top_exts": [
+      [
+        ".md",
+        2
+      ],
+      [
+        ".png",
+        1
+      ]
+    ]
+  },
+  {
+    "full_name": "Rikinshah787/open-skydive",
+    "description": "🪂 Talk to your computer and watch it work. Open-source, real-time computer-use agent for macOS in Rust: live voice + screen video to Gemini Live / OpenAI Realtime, 42 ms on-device reflexes, any model (Ollama, OpenAI, Claude, Hermes, Qwen-VL), skills and MCP. An experimental open-source alternative to OpenAI Skydive for macOS.",
+    "html_url": "https://github.com/Rikinshah787/open-skydive",
+    "stargazers_count": 20,
+    "forks_count": 2,
+    "open_issues_count": 0,
+    "language": "Rust",
+    "created_at": "2026-12-14T21:10:35Z",
+    "pushed_at": "2026-12-16T04:06:51Z",
+    "default_branch": "main",
+    "size": 11047,
+    "license": "Apache-2.0",
+    "fork": false,
+    "file_count": 91,
+    "top_exts": [
+      [
+        ".rs",
+        42
+      ],
+      [
+        ".md",
+        16
+      ],
+      [
+        ".toml",
+        8
+      ],
+      [
+        ".png",
+        5
+      ],
+      [
+        "(none)",
+        4
+      ],
+      [
+        ".html",
+        3
+      ]
+    ]
+  },
+  {
+    "full_name": "LLYlab/LDCS",
+    "description": "LDCS - LLY DSH Core Skydive: an open-source, voice-driven computer-use prototype on DeepSeek Harness (SenseVoice + CUA/PYSH).",
+    "html_url": "https://github.com/LLYlab/LDCS",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Python",
+    "created_at": "2026-12-16T03:49:59Z",
+    "pushed_at": "2026-12-16T03:52:45Z",
+    "default_branch": "main",
+    "size": 968,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 42,
+    "top_exts": [
+      [
+        ".py",
+        16
+      ],
+      [
+        ".md",
+        4
+      ],
+      [
+        ".png",
+        4
+      ],
+      [
+        "(none)",
+        3
+      ],
+      [
+        ".json",
+        3
+      ],
+      [
+        ".js",
+        3
+      ]
+    ]
+  },
+  {
+    "full_name": "gasxchenzho/kestrel",
+    "description": "The best open-source alternative to OpenAI Skydive: a native macOS voice and screen agent (computer use) for any model — Claude, OpenAI, Gemini, Qwen, local models, or your ChatGPT plan.",
+    "html_url": "https://github.com/gasxchenzho/kestrel",
+    "stargazers_count": 1,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Swift",
+    "created_at": "2026-12-16T02:31:29Z",
+    "pushed_at": "2026-12-16T03:36:28Z",
+    "default_branch": "main",
+    "size": 11464,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 93,
+    "top_exts": [
+      [
+        ".swift",
+        35
+      ],
+      [
+        ".png",
+        21
+      ],
+      [
+        ".html",
+        14
+      ],
+      [
+        ".json",
+        7
+      ],
+      [
+        ".md",
+        6
+      ],
+      [
+        ".sh",
+        3
+      ]
+    ]
+  },
+  {
+    "full_name": "BuiltByJL/skydive-memory",
+    "description": "Skycall — Project memory for Skydive on Mac. Find rules in local guides, remember app sequences and review workflow drafts.",
+    "html_url": "https://github.com/BuiltByJL/skydive-memory",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Swift",
+    "created_at": "2026-12-15T22:10:14Z",
+    "pushed_at": "2026-12-16T03:18:14Z",
+    "default_branch": "main",
+    "size": 1551,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 68,
+    "top_exts": [
+      [
+        ".swift",
+        32
+      ],
+      [
+        ".sh",
+        12
+      ],
+      [
+        ".md",
+        11
+      ],
+      [
+        ".yml",
+        3
+      ],
+      [
+        ".png",
+        3
+      ],
+      [
+        "(none)",
+        2
+      ]
+    ]
+  },
+  {
+    "full_name": "NAVEENKCG/skydive",
+    "description": null,
+    "html_url": "https://github.com/NAVEENKCG/skydive",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": null,
+    "created_at": "2026-12-16T03:02:18Z",
+    "pushed_at": "2026-12-16T03:03:32Z",
+    "default_branch": "main",
+    "size": 9414,
+    "license": null,
+    "fork": false,
+    "file_count": 1,
+    "top_exts": [
+      [
+        ".zip",
+        1
+      ]
+    ]
+  },
+  {
+    "full_name": "qiming520/ds-skydive",
+    "description": "AX-first computer control for DeepSeek Harness: drive macOS apps by reading the accessibility tree, without screenshots.",
+    "html_url": "https://github.com/qiming520/ds-skydive",
+    "stargazers_count": 1,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Swift",
+    "created_at": "2026-12-15T08:22:37Z",
+    "pushed_at": "2026-12-16T01:59:54Z",
+    "default_branch": "main",
+    "size": 667,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 37,
+    "top_exts": [
+      [
+        ".md",
+        8
+      ],
+      [
+        ".swift",
+        7
+      ],
+      [
+        ".png",
+        5
+      ],
+      [
+        "(none)",
+        4
+      ],
+      [
+        ".json",
+        4
+      ],
+      [
+        ".js",
+        2
+      ]
+    ]
+  },
+  {
+    "full_name": "Slldyd2077/LumaDesk",
+    "description": "Remote desktop for Windows and macOS, designed for people and computer-use agents like Skydive. One-time invitations and native input. 为 Mac 上的 Skydive 操作 Windows 远程桌面而设计。",
+    "html_url": "https://github.com/Slldyd2077/LumaDesk",
+    "stargazers_count": 1,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "JavaScript",
+    "created_at": "2026-12-15T06:45:45Z",
+    "pushed_at": "2026-12-16T01:47:24Z",
+    "default_branch": "main",
+    "size": 2115,
+    "license": "Apache-2.0",
+    "fork": false,
+    "file_count": 286,
+    "top_exts": [
+      [
+        ".cjs",
+        139
+      ],
+      [
+        ".md",
+        42
+      ],
+      [
+        ".js",
+        28
+      ],
+      [
+        ".svg",
+        14
+      ],
+      [
+        ".css",
+        13
+      ],
+      [
+        ".cs",
+        10
+      ]
+    ]
+  },
+  {
+    "full_name": "Qian-456/xianyin-browser",
+    "description": "弦音 Xianyin · 面向 Windows 的桌面操作助手，目标是成为 Skydive 的低成本替代方案。让 Agent 抓住网页关键信息，持续规划多步任务，也能直接操作本机应用。",
+    "html_url": "https://github.com/Qian-456/xianyin-browser",
+    "stargazers_count": 1,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Python",
+    "created_at": "2026-12-15T16:13:55Z",
+    "pushed_at": "2026-12-16T12:53:55Z",
+    "default_branch": "main",
+    "size": 1182,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 98,
+    "top_exts": [
+      [
+        ".py",
+        78
+      ],
+      [
+        ".md",
+        8
+      ],
+      [
+        ".txt",
+        4
+      ],
+      [
+        ".html",
+        3
+      ],
+      [
+        "(none)",
+        2
+      ],
+      [
+        ".js",
+        2
+      ]
+    ]
+  },
+  {
+    "full_name": "zzzeal2026/SkyRise",
+    "description": "An open-source Windows desktop assistant inspired by OpenAI Skydive. Point and speak to edit a canvas, revise moves before confirming, or highlight controls in other apps.",
+    "html_url": "https://github.com/zzzeal2026/SkyRise",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Rust",
+    "created_at": "2026-12-15T08:09:37Z",
+    "pushed_at": "2026-12-16T01:09:15Z",
+    "default_branch": "main",
+    "size": 515,
+    "license": "Apache-2.0",
+    "fork": false,
+    "file_count": 64,
+    "top_exts": [
+      [
+        ".rs",
+        21
+      ],
+      [
+        ".md",
+        7
+      ],
+      [
+        ".py",
+        7
+      ],
+      [
+        ".cs",
+        5
+      ],
+      [
+        "(none)",
+        4
+      ],
+      [
+        ".json",
+        4
+      ]
+    ]
+  },
+  {
+    "full_name": "jiangjiangshishi123/skydive-doubao-qianwen",
+    "description": null,
+    "html_url": "https://github.com/jiangjiangshishi123/skydive-doubao-qianwen",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Python",
+    "created_at": "2026-12-15T17:06:55Z",
+    "pushed_at": "2026-12-16T00:45:20Z",
+    "default_branch": "main",
+    "size": 7394,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 338,
+    "top_exts": [
+      [
+        ".py",
+        143
+      ],
+      [
+        ".swift",
+        99
+      ],
+      [
+        ".rs",
+        28
+      ],
+      [
+        ".png",
+        15
+      ],
+      [
+        ".html",
+        9
+      ],
+      [
+        ".md",
+        7
+      ]
+    ]
+  },
+  {
+    "full_name": "zaoann8/open-skydive",
+    "description": "OpenAI Skydive 的非官方开源实现，支持在 macOS 上用语音或文字预览、确认和执行桌面操作。",
+    "html_url": "https://github.com/zaoann8/open-skydive",
+    "stargazers_count": 0,
+    "forks_count": 1,
+    "open_issues_count": 0,
+    "language": null,
+    "created_at": "2026-12-16T03:03:05Z",
+    "pushed_at": "2026-12-16T00:37:20Z",
+    "default_branch": "main",
+    "size": 3810,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 216,
+    "top_exts": [
+      [
+        ".py",
+        97
+      ],
+      [
+        ".swift",
+        88
+      ],
+      [
+        ".png",
+        9
+      ],
+      [
+        ".sh",
+        6
+      ],
+      [
+        "(none)",
+        4
+      ],
+      [
+        ".md",
+        3
+      ]
+    ]
+  },
+  {
+    "full_name": "Melinda-Mel/OpenSkydive",
+    "description": "ChatGPT Skydive 只向 Pro / Business Premium 开放？开源平替：说句话，Mac 自己动手。边说边识别、话停就出手，比通用 Computer Use 更跟手；豆包听懂中文，DeepSeek 看懂屏幕。无需订阅，自备 Key 或本地模型。 | Open-source ChatGPT Skydive alt (Pro/Business Premium only): streaming speech + DeepSeek vision, faster than generic computer-use loops. BYO key or local models.",
+    "html_url": "https://github.com/Melinda-Mel/OpenSkydive",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 2,
+    "language": "JavaScript",
+    "created_at": "2026-12-15T23:30:12Z",
+    "pushed_at": "2026-12-16T00:16:54Z",
+    "default_branch": "main",
+    "size": 80161,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 349,
+    "top_exts": [
+      [
+        ".js",
+        109
+      ],
+      [
+        ".md",
+        90
+      ],
+      [
+        ".png",
+        38
+      ],
+      [
+        ".jsonl",
+        21
+      ],
+      [
+        ".jpg",
+        15
+      ],
+      [
+        ".json",
+        13
+      ]
+    ]
+  },
+  {
+    "full_name": "Bharyang/skydune",
+    "description": "Open-source alternative to OpenAI Skydive for voice and text desktop control on Windows, macOS, and Linux.",
+    "html_url": "https://github.com/Bharyang/skydune",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 2,
+    "language": "JavaScript",
+    "created_at": "2026-12-15T23:58:09Z",
+    "pushed_at": "2026-12-16T00:14:41Z",
+    "default_branch": "main",
+    "size": 79408,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 333,
+    "top_exts": [
+      [
+        ".js",
+        103
+      ],
+      [
+        ".md",
+        90
+      ],
+      [
+        ".png",
+        27
+      ],
+      [
+        ".jsonl",
+        21
+      ],
+      [
+        ".jpg",
+        15
+      ],
+      [
+        ".json",
+        13
+      ]
+    ]
+  },
+  {
+    "full_name": "Open-Dev-Society/OpenSkydive",
+    "description": "An independent, open-source Mac voice assistant inspired by OpenAI Skydive. Control apps with SwiftUI, Apple Intelligence, Claude, Codex, Ollama and more.",
+    "html_url": "https://github.com/Open-Dev-Society/OpenSkydive",
+    "stargazers_count": 1,
+    "forks_count": 1,
+    "open_issues_count": 0,
+    "language": "Swift",
+    "created_at": "2026-12-14T22:45:13Z",
+    "pushed_at": "2026-12-15T23:24:41Z",
+    "default_branch": "main",
+    "size": 4250,
+    "license": "AGPL-3.0",
+    "fork": false,
+    "file_count": 93,
+    "top_exts": [
+      [
+        ".swift",
+        36
+      ],
+      [
+        ".md",
+        9
+      ],
+      [
+        ".svg",
+        8
+      ],
+      [
+        ".txt",
+        5
+      ],
+      [
+        "(none)",
+        4
+      ],
+      [
+        ".webp",
+        4
+      ]
+    ]
+  },
+  {
+    "full_name": "AnshKanyadi/freedive",
+    "description": "Open source alternative to OpenAI's Skydive. Real-time computer use for any model: tell your computer what to do, by voice or text, and watch it happen.",
+    "html_url": "https://github.com/AnshKanyadi/freedive",
+    "stargazers_count": 1,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Rust",
+    "created_at": "2026-12-15T08:29:29Z",
+    "pushed_at": "2026-12-15T22:51:35Z",
+    "default_branch": "main",
+    "size": 1185,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 68,
+    "top_exts": [
+      [
+        ".rs",
+        31
+      ],
+      [
+        ".toml",
+        9
+      ],
+      [
+        ".svg",
+        9
+      ],
+      [
+        ".md",
+        6
+      ],
+      [
+        ".yml",
+        5
+      ],
+      [
+        ".png",
+        3
+      ]
+    ]
+  },
+  {
+    "full_name": "inematds/le-sua-mente",
+    "description": "A IA vai ler sua mente: kit para pedir do jeito que a IA adianta (Skydive), sem enviar nem apagar por engano. Guia PT/EN/ES.",
+    "html_url": "https://github.com/inematds/le-sua-mente",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "HTML",
+    "created_at": "2026-12-15T22:28:57Z",
+    "pushed_at": "2026-12-15T22:29:11Z",
+    "default_branch": "main",
+    "size": 2335,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 34,
+    "top_exts": [
+      [
+        ".jpg",
+        10
+      ],
+      [
+        ".py",
+        8
+      ],
+      [
+        ".md",
+        7
+      ],
+      [
+        "(none)",
+        3
+      ],
+      [
+        ".html",
+        3
+      ],
+      [
+        ".yml",
+        1
+      ]
+    ]
+  },
+  {
+    "full_name": "47thtechcorner/RayCodes_Freefall_Agent",
+    "description": "Freefall GitHub:  OpenAI Skydive Clone Runs 736ms Two-Brain AI + MCP! Local Ollama & Windows PR #62 guide.",
+    "html_url": "https://github.com/47thtechcorner/RayCodes_Freefall_Agent",
+    "stargazers_count": 8,
+    "forks_count": 3,
+    "open_issues_count": 0,
+    "language": "HTML",
+    "created_at": "2026-12-15T22:08:30Z",
+    "pushed_at": "2026-12-15T22:08:36Z",
+    "default_branch": "main",
+    "size": 6,
+    "license": null,
+    "fork": false,
+    "file_count": 7,
+    "top_exts": [
+      [
+        ".md",
+        4
+      ],
+      [
+        "(none)",
+        1
+      ],
+      [
+        ".json",
+        1
+      ],
+      [
+        ".html",
+        1
+      ]
+    ]
+  },
+  {
+    "full_name": "Steelman-Labs/open-skydive",
+    "description": "Agentic voice control for your Mac, open-source analog to OpenAI Skydive",
+    "html_url": "https://github.com/Steelman-Labs/open-skydive",
+    "stargazers_count": 129,
+    "forks_count": 13,
+    "open_issues_count": 5,
+    "language": "Python",
+    "created_at": "2026-12-14T23:13:09Z",
+    "pushed_at": "2026-12-15T22:01:06Z",
+    "default_branch": "main",
+    "size": 894,
+    "license": "Apache-2.0",
+    "fork": false,
+    "file_count": 77,
+    "top_exts": [
+      [
+        ".py",
+        62
+      ],
+      [
+        ".md",
+        5
+      ],
+      [
+        "(none)",
+        3
+      ],
+      [
+        ".qml",
+        3
+      ],
+      [
+        ".example",
+        1
+      ],
+      [
+        ".yml",
+        1
+      ]
+    ]
+  },
+  {
+    "full_name": "tomamateimihaii/Skydive-Lab",
+    "description": "The OVERFIT experiment in local computer use. Qwen3-VL, a NumPy inference engine, supervised Windows tools, and a 2048 controller with recorded runs.",
+    "html_url": "https://github.com/tomamateimihaii/Skydive-Lab",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Python",
+    "created_at": "2026-12-15T21:56:20Z",
+    "pushed_at": "2026-12-15T21:56:44Z",
+    "default_branch": "main",
+    "size": 2850,
+    "license": null,
+    "fork": false,
+    "file_count": 134,
+    "top_exts": [
+      [
+        ".py",
+        49
+      ],
+      [
+        ".json",
+        34
+      ],
+      [
+        ".md",
+        13
+      ],
+      [
+        ".png",
+        9
+      ],
+      [
+        ".html",
+        7
+      ],
+      [
+        ".js",
+        7
+      ]
+    ]
+  },
+  {
+    "full_name": "tapsboy/freefall",
+    "description": "OSS OpenAI Skydive - Work in Progress",
+    "html_url": "https://github.com/tapsboy/freefall",
+    "stargazers_count": 1,
+    "forks_count": 0,
+    "open_issues_count": 2,
+    "language": "Python",
+    "created_at": "2026-12-15T00:12:23Z",
+    "pushed_at": "2026-12-15T21:39:24Z",
+    "default_branch": "main",
+    "size": 756,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 51,
+    "top_exts": [
+      [
+        ".py",
+        18
+      ],
+      [
+        ".swift",
+        16
+      ],
+      [
+        ".md",
+        10
+      ],
+      [
+        "(none)",
+        3
+      ],
+      [
+        ".png",
+        1
+      ],
+      [
+        ".plist",
+        1
+      ]
+    ]
+  },
+  {
+    "full_name": "KleinDokja23/Skydive-voice",
+    "description": "A macOS menu bar app that reads Skydive replies aloud with built-in voices or local Kokoro and Paradee voice packs.",
+    "html_url": "https://github.com/KleinDokja23/Skydive-voice",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Swift",
+    "created_at": "2026-12-15T18:43:22Z",
+    "pushed_at": "2026-12-15T21:29:44Z",
+    "default_branch": "main",
+    "size": 1383,
+    "license": null,
+    "fork": false,
+    "file_count": 19,
+    "top_exts": [
+      [
+        ".swift",
+        11
+      ],
+      [
+        ".command",
+        2
+      ],
+      [
+        ".py",
+        2
+      ],
+      [
+        "(none)",
+        1
+      ],
+      [
+        ".plist",
+        1
+      ],
+      [
+        ".icns",
+        1
+      ]
+    ]
+  },
+  {
+    "full_name": "chrisjay629/skydive-reader",
+    "description": "Give Skydive a voice in ChatGPT for Mac. This free beta reads on-screen notes aloud as they appear, with on-device voices and no per-minute fees.",
+    "html_url": "https://github.com/chrisjay629/skydive-reader",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Swift",
+    "created_at": "2026-12-15T11:52:39Z",
+    "pushed_at": "2026-12-15T20:20:50Z",
+    "default_branch": "main",
+    "size": 830,
+    "license": null,
+    "fork": false,
+    "file_count": 26,
+    "top_exts": [
+      [
+        ".swift",
+        15
+      ],
+      [
+        ".png",
+        3
+      ],
+      [
+        ".sh",
+        3
+      ],
+      [
+        "(none)",
+        1
+      ],
+      [
+        ".md",
+        1
+      ],
+      [
+        ".icns",
+        1
+      ]
+    ]
+  },
+  {
+    "full_name": "HardikCoder45/swan",
+    "description": "A free, open-source alternative to ChatGPT Skydive for macOS. Control Mac apps by voice, ask about your screen, and annotate your desktop.",
+    "html_url": "https://github.com/HardikCoder45/swan",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Swift",
+    "created_at": "2026-12-15T19:59:25Z",
+    "pushed_at": "2026-12-15T20:09:40Z",
+    "default_branch": "main",
+    "size": 1836,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 87,
+    "top_exts": [
+      [
+        ".swift",
+        39
+      ],
+      [
+        ".cjs",
+        26
+      ],
+      [
+        ".md",
+        6
+      ],
+      [
+        ".sh",
+        3
+      ],
+      [
+        "(none)",
+        2
+      ],
+      [
+        ".png",
+        2
+      ]
+    ]
+  },
+  {
+    "full_name": "tejassachdeva2710/Glide",
+    "description": "Open-source alternative to OpenAI Skydive for Windows — real-time voice + screen desktop agent that works with any model.",
+    "html_url": "https://github.com/tejassachdeva2710/Glide",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 3,
+    "language": "Python",
+    "created_at": "2026-12-15T19:39:59Z",
+    "pushed_at": "2026-12-15T20:04:38Z",
+    "default_branch": "main",
+    "size": 8397,
+    "license": "NOASSERTION",
+    "fork": false,
+    "file_count": 446,
+    "top_exts": [
+      [
+        ".py",
+        162
+      ],
+      [
+        ".swift",
+        125
+      ],
+      [
+        ".rs",
+        51
+      ],
+      [
+        ".sh",
+        15
+      ],
+      [
+        ".png",
+        15
+      ],
+      [
+        ".md",
+        11
+      ]
+    ]
+  },
+  {
+    "full_name": "abuzar0013/spacedive",
+    "description": "Open-source alternative to OpenAI Skydive: a real-time AI voice agent for macOS. Control your Mac by voice with computer use over the Gemini Live API. It sees the screen, clicks, types, scrolls and opens apps. Native Swift, bring your own API key.",
+    "html_url": "https://github.com/abuzar0013/spacedive",
+    "stargazers_count": 24,
+    "forks_count": 2,
+    "open_issues_count": 0,
+    "language": "Swift",
+    "created_at": "2026-12-15T09:50:14Z",
+    "pushed_at": "2026-12-15T19:44:21Z",
+    "default_branch": "main",
+    "size": 1302,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 34,
+    "top_exts": [
+      [
+        ".swift",
+        22
+      ],
+      [
+        ".sh",
+        5
+      ],
+      [
+        "(none)",
+        2
+      ],
+      [
+        ".md",
+        1
+      ],
+      [
+        ".png",
+        1
+      ],
+      [
+        ".icns",
+        1
+      ]
+    ]
+  },
+  {
+    "full_name": "AnCoSONG/anti-skydive",
+    "description": "Detect superhuman-speed computer-use operations and raise a global error.",
+    "html_url": "https://github.com/AnCoSONG/anti-skydive",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Kotlin",
+    "created_at": "2026-12-15T04:11:39Z",
+    "pushed_at": "2026-12-15T18:59:43Z",
+    "default_branch": "master",
+    "size": 515,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 177,
+    "top_exts": [
+      [
+        ".md",
+        43
+      ],
+      [
+        ".kt",
+        26
+      ],
+      [
+        ".swift",
+        24
+      ],
+      [
+        ".ts",
+        18
+      ],
+      [
+        ".json",
+        16
+      ],
+      [
+        "(none)",
+        9
+      ]
+    ]
+  },
+  {
+    "full_name": "ShengqianChen/Skydive-Humanoid",
+    "description": "A browser task for Skydive to control a Unitree G1 in MuJoCo, with Anchor 1 whole-body tracking, dexterous hands and RGB-D views.",
+    "html_url": "https://github.com/ShengqianChen/Skydive-Humanoid",
+    "stargazers_count": 12,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Python",
+    "created_at": "2026-12-15T18:14:58Z",
+    "pushed_at": "2026-12-15T18:35:58Z",
+    "default_branch": "main",
+    "size": 125316,
+    "license": "Apache-2.0",
+    "fork": false,
+    "file_count": 139,
+    "top_exts": [
+      [
+        ".stl",
+        73
+      ],
+      [
+        ".png",
+        9
+      ],
+      [
+        ".obj",
+        9
+      ],
+      [
+        ".py",
+        7
+      ],
+      [
+        "(none)",
+        5
+      ],
+      [
+        ".svg",
+        5
+      ]
+    ]
+  },
+  {
+    "full_name": "anzal1/openskydive",
+    "description": "Talk to your computer and watch it work, with any model as the brain. An open, plug-anything take on desktop agents like Skydive.",
+    "html_url": "https://github.com/anzal1/openskydive",
+    "stargazers_count": 2,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Python",
+    "created_at": "2026-12-15T09:26:44Z",
+    "pushed_at": "2026-12-16T08:35:08Z",
+    "default_branch": "main",
+    "size": 2242,
+    "license": "Apache-2.0",
+    "fork": false,
+    "file_count": 21,
+    "top_exts": [
+      [
+        ".mjs",
+        5
+      ],
+      [
+        "(none)",
+        3
+      ],
+      [
+        ".md",
+        3
+      ],
+      [
+        ".mp4",
+        2
+      ],
+      [
+        ".json",
+        2
+      ],
+      [
+        ".py",
+        2
+      ]
+    ]
+  },
+  {
+    "full_name": "x3r081/antigravity-computer-use",
+    "description": "Your open source alternative to Skydive - For Antigravity",
+    "html_url": "https://github.com/x3r081/antigravity-computer-use",
+    "stargazers_count": 3,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "JavaScript",
+    "created_at": "2026-12-14T20:16:33Z",
+    "pushed_at": "2026-12-15T17:52:04Z",
+    "default_branch": "main",
+    "size": 1416,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 41,
+    "top_exts": [
+      [
+        ".mjs",
+        19
+      ],
+      [
+        ".md",
+        8
+      ],
+      [
+        ".py",
+        4
+      ],
+      [
+        "(none)",
+        3
+      ],
+      [
+        ".json",
+        2
+      ],
+      [
+        ".html",
+        2
+      ]
+    ]
+  },
+  {
+    "full_name": "kareem-g/swoop",
+    "description": "OpenAI Skydive Linux Alternative — talk, it clicks. Voice + screen agent for Linux that works with any model.",
+    "html_url": "https://github.com/kareem-g/swoop",
+    "stargazers_count": 2,
+    "forks_count": 0,
+    "open_issues_count": 1,
+    "language": "Python",
+    "created_at": "2026-12-15T09:49:20Z",
+    "pushed_at": "2026-12-15T17:47:25Z",
+    "default_branch": "main",
+    "size": 10872,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 55,
+    "top_exts": [
+      [
+        ".py",
+        27
+      ],
+      [
+        ".png",
+        9
+      ],
+      [
+        ".sh",
+        6
+      ],
+      [
+        "(none)",
+        3
+      ],
+      [
+        ".gif",
+        2
+      ],
+      [
+        ".mp4",
+        2
+      ]
+    ]
+  },
+  {
+    "full_name": "Sinista121/rustdive",
+    "description": "A blazingly fast, cross-platform, local-first desktop vision & voice agent written in Rust. Inspired by ChatGPT's new Skydive.",
+    "html_url": "https://github.com/Sinista121/rustdive",
+    "stargazers_count": 1,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": null,
+    "created_at": "2026-12-15T17:04:24Z",
+    "pushed_at": "2026-12-15T17:33:27Z",
+    "default_branch": "main",
+    "size": 2230,
+    "license": "AGPL-3.0",
+    "fork": false,
+    "file_count": 4,
+    "top_exts": [
+      [
+        "(none)",
+        1
+      ],
+      [
+        ".md",
+        1
+      ],
+      [
+        ".jpg",
+        1
+      ],
+      [
+        ".png",
+        1
+      ]
+    ]
+  },
+  {
+    "full_name": "Liang-ZX/SkyDive-RUA-DexJoCo",
+    "description": "A real-time Dexterous Hand playground for SkyDive, enabling computer-use agents to control robotic hands through visual observation and keyboard actions across 11 DexJoCo tasks.",
+    "html_url": "https://github.com/Liang-ZX/SkyDive-RUA-DexJoCo",
+    "stargazers_count": 4,
+    "forks_count": 1,
+    "open_issues_count": 0,
+    "language": "Python",
+    "created_at": "2026-12-15T13:44:21Z",
+    "pushed_at": "2026-12-15T17:21:21Z",
+    "default_branch": "main",
+    "size": 9500,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 30,
+    "top_exts": [
+      [
+        ".png",
+        12
+      ],
+      [
+        ".py",
+        5
+      ],
+      [
+        ".sh",
+        4
+      ],
+      [
+        ".md",
+        3
+      ],
+      [
+        "(none)",
+        1
+      ],
+      [
+        ".command",
+        1
+      ]
+    ]
+  },
+  {
+    "full_name": "codewithbro95/skyfloe",
+    "description": "Open-source on-device  alternative to OpenAI SkyDive",
+    "html_url": "https://github.com/codewithbro95/skyfloe",
+    "stargazers_count": 1,
+    "forks_count": 0,
+    "open_issues_count": 1,
+    "language": "Swift",
+    "created_at": "2026-12-15T11:25:53Z",
+    "pushed_at": "2026-12-15T17:09:44Z",
+    "default_branch": "main",
+    "size": 2702,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 45,
+    "top_exts": [
+      [
+        ".swift",
+        23
+      ],
+      [
+        ".md",
+        9
+      ],
+      [
+        ".yml",
+        6
+      ],
+      [
+        "(none)",
+        2
+      ],
+      [
+        ".plist",
+        1
+      ],
+      [
+        ".icns",
+        1
+      ]
+    ]
+  },
+  {
+    "full_name": "qbicorn/skydiver",
+    "description": "#Top1 OpenAI Skydive open-source alternative that remembers. You speak, it clicks: voice + screen agent for macOS with team memory. Any model or your ChatGPT plan.",
+    "html_url": "https://github.com/qbicorn/skydiver",
+    "stargazers_count": 1,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Python",
+    "created_at": "2026-12-15T16:44:55Z",
+    "pushed_at": "2026-12-15T17:06:30Z",
+    "default_branch": "main",
+    "size": 6399,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 339,
+    "top_exts": [
+      [
+        ".py",
+        139
+      ],
+      [
+        ".swift",
+        89
+      ],
+      [
+        ".rs",
+        28
+      ],
+      [
+        ".png",
+        12
+      ],
+      [
+        ".ttf",
+        11
+      ],
+      [
+        ".sh",
+        11
+      ]
+    ]
+  },
+  {
+    "full_name": "honzasanford-vangst/skydive-remote",
+    "description": "iPhone remote for ChatGPT Skydive on macOS: talk to Skydive by voice and watch your Mac's screen live. End-to-end encrypted, with an optional self-hosted relay for calls away from home.",
+    "html_url": "https://github.com/honzasanford-vangst/skydive-remote",
+    "stargazers_count": 1,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Swift",
+    "created_at": "2026-12-15T17:02:48Z",
+    "pushed_at": "2026-12-15T17:02:54Z",
+    "default_branch": "main",
+    "size": 576,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 89,
+    "top_exts": [
+      [
+        ".swift",
+        52
+      ],
+      [
+        ".sh",
+        8
+      ],
+      [
+        "(none)",
+        6
+      ],
+      [
+        ".md",
+        6
+      ],
+      [
+        ".json",
+        4
+      ],
+      [
+        ".c",
+        3
+      ]
+    ]
+  },
+  {
+    "full_name": "Pavanspoojary/Open-Skydive",
+    "description": "Open Skydive - Control your desktop by voice or text",
+    "html_url": "https://github.com/Pavanspoojary/Open-Skydive",
+    "stargazers_count": 1,
+    "forks_count": 0,
+    "open_issues_count": 2,
+    "language": "JavaScript",
+    "created_at": "2026-12-15T13:33:15Z",
+    "pushed_at": "2026-12-15T17:00:11Z",
+    "default_branch": "main",
+    "size": 48032,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 103,
+    "top_exts": [
+      [
+        ".js",
+        58
+      ],
+      [
+        ".md",
+        9
+      ],
+      [
+        "(none)",
+        6
+      ],
+      [
+        ".jpg",
+        6
+      ],
+      [
+        ".yml",
+        5
+      ],
+      [
+        ".svg",
+        5
+      ]
+    ]
+  },
+  {
+    "full_name": "zaiqltd/skydive-mcp",
+    "description": "MCP server for macOS that lets Claude, Cursor and other MCP clients run tasks in ChatGPT's Skydive computer-use mode.",
+    "html_url": "https://github.com/zaiqltd/skydive-mcp",
+    "stargazers_count": 1,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Python",
+    "created_at": "2026-12-15T16:26:07Z",
+    "pushed_at": "2026-12-15T16:52:37Z",
+    "default_branch": "main",
+    "size": 829,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 29,
+    "top_exts": [
+      [
+        ".py",
+        12
+      ],
+      [
+        ".md",
+        4
+      ],
+      [
+        ".sh",
+        4
+      ],
+      [
+        "(none)",
+        2
+      ],
+      [
+        ".example",
+        1
+      ],
+      [
+        ".gif",
+        1
+      ]
+    ]
+  },
+  {
+    "full_name": "leezhuuuuu/Skydive-Research",
+    "description": null,
+    "html_url": "https://github.com/leezhuuuuu/Skydive-Research",
+    "stargazers_count": 27,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": null,
+    "created_at": "2026-12-15T15:32:37Z",
+    "pushed_at": "2026-12-15T16:49:54Z",
+    "default_branch": "main",
+    "size": 109,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 15,
+    "top_exts": [
+      [
+        ".md",
+        14
+      ],
+      [
+        "(none)",
+        1
+      ]
+    ]
+  },
+  {
+    "full_name": "zicojiao/opendive",
+    "description": "Building an open-source alternative to OpenAI Skydive for macOS.",
+    "html_url": "https://github.com/zicojiao/opendive",
+    "stargazers_count": 122,
+    "forks_count": 15,
+    "open_issues_count": 0,
+    "language": "Swift",
+    "created_at": "2026-12-15T09:09:46Z",
+    "pushed_at": "2026-12-15T16:19:06Z",
+    "default_branch": "main",
+    "size": 791,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 29,
+    "top_exts": [
+      [
+        ".swift",
+        19
+      ],
+      [
+        ".md",
+        3
+      ],
+      [
+        "(none)",
+        2
+      ],
+      [
+        ".png",
+        2
+      ],
+      [
+        ".example",
+        1
+      ],
+      [
+        ".yml",
+        1
+      ]
+    ]
+  },
+  {
+    "full_name": "crawfordxx/skywan",
+    "description": "Open-source voice + screen computer-use agent for macOS. All of Freefall plus OpenAI Skydive's capabilities; works with any model (GLM 5.4, OpenAI, Anthropic, Gemini, OpenRouter, local).",
+    "html_url": "https://github.com/crawfordxx/skywan",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 1,
+    "language": "Python",
+    "created_at": "2026-12-15T12:32:57Z",
+    "pushed_at": "2026-12-15T16:05:12Z",
+    "default_branch": "main",
+    "size": 9371,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 348,
+    "top_exts": [
+      [
+        ".py",
+        156
+      ],
+      [
+        ".swift",
+        89
+      ],
+      [
+        ".rs",
+        24
+      ],
+      [
+        ".md",
+        17
+      ],
+      [
+        ".png",
+        15
+      ],
+      [
+        ".html",
+        9
+      ]
+    ]
+  },
+  {
+    "full_name": "ChaosRealmsAI/skydive-timer",
+    "description": "One macOS shortcut for Skydive, with a floating timer and Codex weekly quota.",
+    "html_url": "https://github.com/ChaosRealmsAI/skydive-timer",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Swift",
+    "created_at": "2026-12-15T15:31:17Z",
+    "pushed_at": "2026-12-15T15:38:22Z",
+    "default_branch": "main",
+    "size": 3400,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 10,
+    "top_exts": [
+      [
+        ".swift",
+        3
+      ],
+      [
+        "(none)",
+        2
+      ],
+      [
+        ".sh",
+        2
+      ],
+      [
+        ".md",
+        1
+      ],
+      [
+        ".plist",
+        1
+      ],
+      [
+        ".png",
+        1
+      ]
+    ]
+  },
+  {
+    "full_name": "AZERDSQ131/Open-Skydive",
+    "description": "Open-Skydive — local-first voice + computer-use agent backend on Mistral Large 4: always-on Voxtral transcription, Omarchy CLI commands, cua-driver computer use, HUD pill, git workspaces and streaming events. Zero-dependency TypeScript on Node 24+.",
+    "html_url": "https://github.com/AZERDSQ131/Open-Skydive",
+    "stargazers_count": 2,
+    "forks_count": 1,
+    "open_issues_count": 0,
+    "language": "TypeScript",
+    "created_at": "2026-12-14T21:00:55Z",
+    "pushed_at": "2026-12-15T15:37:39Z",
+    "default_branch": "main",
+    "size": 1086,
+    "license": null,
+    "fork": false,
+    "file_count": 57,
+    "top_exts": [
+      [
+        ".ts",
+        38
+      ],
+      [
+        ".md",
+        7
+      ],
+      [
+        ".json",
+        3
+      ],
+      [
+        ".png",
+        2
+      ],
+      [
+        "(none)",
+        1
+      ],
+      [
+        ".cua-theme",
+        1
+      ]
+    ]
+  },
+  {
+    "full_name": "skydive-ai/skydive-ai-free-desktop",
+    "description": "skydive-ai-free-desktop TypeScript telemetry and session planner for OpenAI Skydive AI live video and voice computer-use workflows powered by GPT-6.1 Terra.",
+    "html_url": "https://github.com/skydive-ai/skydive-ai-free-desktop",
+    "stargazers_count": 1,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "TypeScript",
+    "created_at": "2026-12-15T14:44:36Z",
+    "pushed_at": "2026-12-15T15:12:47Z",
+    "default_branch": "main",
+    "size": 5300,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 15,
+    "top_exts": [
+      [
+        ".png",
+        7
+      ],
+      [
+        ".json",
+        3
+      ],
+      [
+        ".ts",
+        3
+      ],
+      [
+        "(none)",
+        1
+      ],
+      [
+        ".md",
+        1
+      ]
+    ]
+  },
+  {
+    "full_name": "Freefall-Windows/Freefall-Windows",
+    "description": "Freefall-Windows Rust desktop voice and DXGI screen-stream agent porting the open-source Skydive alternative with planner-plus-fast-decision routing and dry-run safety gates.",
+    "html_url": "https://github.com/Freefall-Windows/Freefall-Windows",
+    "stargazers_count": 3,
+    "forks_count": 1,
+    "open_issues_count": 0,
+    "language": "Rust",
+    "created_at": "2026-12-15T15:02:05Z",
+    "pushed_at": "2026-12-15T15:06:34Z",
+    "default_branch": "main",
+    "size": 1616,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 11,
+    "top_exts": [
+      [
+        ".png",
+        5
+      ],
+      [
+        ".toml",
+        2
+      ],
+      [
+        ".rs",
+        2
+      ],
+      [
+        "(none)",
+        1
+      ],
+      [
+        ".md",
+        1
+      ]
+    ]
+  },
+  {
+    "full_name": "DaxYang-03/AlwaysDive",
+    "description": "让 Skydive 全天候待命，指令只说一遍。AlwaysDive 在 Mac 上过滤闲聊，识别到操作指令才唤醒 Skydive 并转交。仅由 AlwaysDive 监听时，不消耗 Skydive 额度。",
+    "html_url": "https://github.com/DaxYang-03/AlwaysDive",
+    "stargazers_count": 8,
+    "forks_count": 2,
+    "open_issues_count": 0,
+    "language": "Swift",
+    "created_at": "2026-12-15T14:05:45Z",
+    "pushed_at": "2026-12-15T14:52:32Z",
+    "default_branch": "main",
+    "size": 2221,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 121,
+    "top_exts": [
+      [
+        ".swift",
+        102
+      ],
+      [
+        ".py",
+        7
+      ],
+      [
+        ".md",
+        4
+      ],
+      [
+        "(none)",
+        2
+      ],
+      [
+        ".webp",
+        2
+      ],
+      [
+        ".sh",
+        2
+      ]
+    ]
+  },
+  {
+    "full_name": "ddrager/dive-bar",
+    "description": "Control Skydive Voice on macOS from BUSY Bar and monitor ChatGPT usage.",
+    "html_url": "https://github.com/ddrager/dive-bar",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Swift",
+    "created_at": "2026-12-15T01:03:51Z",
+    "pushed_at": "2026-12-15T14:15:24Z",
+    "default_branch": "main",
+    "size": 671,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 41,
+    "top_exts": [
+      [
+        ".png",
+        10
+      ],
+      [
+        ".ts",
+        6
+      ],
+      [
+        ".swift",
+        5
+      ],
+      [
+        ".json",
+        5
+      ],
+      [
+        "(none)",
+        3
+      ],
+      [
+        ".md",
+        3
+      ]
+    ]
+  },
+  {
+    "full_name": "ayhan-gurbangeldiyev/openrustdive",
+    "description": "An independent open-source alternative to OpenAI Skydive, in development for Apple Silicon Macs. Built in Rust. Speak. See. Act.",
+    "html_url": "https://github.com/ayhan-gurbangeldiyev/openrustdive",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 6,
+    "language": "HTML",
+    "created_at": "2026-12-15T09:16:44Z",
+    "pushed_at": "2026-12-15T20:15:19Z",
+    "default_branch": "main",
+    "size": 19726,
+    "license": "Apache-2.0",
+    "fork": false,
+    "file_count": 75,
+    "top_exts": [
+      [
+        ".md",
+        15
+      ],
+      [
+        ".png",
+        12
+      ],
+      [
+        ".txt",
+        6
+      ],
+      [
+        "(none)",
+        5
+      ],
+      [
+        ".webp",
+        5
+      ],
+      [
+        ".svg",
+        5
+      ]
+    ]
+  },
+  {
+    "full_name": "zorkary/walkeytalkey",
+    "description": "Remote dictation and push-to-talk between two Macs. A Swift and Core Audio case study with verified drafts in Codex and live voice in Skydive.",
+    "html_url": "https://github.com/zorkary/walkeytalkey",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": null,
+    "created_at": "2026-12-15T10:45:04Z",
+    "pushed_at": "2026-12-15T11:00:57Z",
+    "default_branch": "main",
+    "size": 1024,
+    "license": null,
+    "fork": false,
+    "file_count": 3,
+    "top_exts": [
+      [
+        ".png",
+        2
+      ],
+      [
+        ".md",
+        1
+      ]
+    ]
+  },
+  {
+    "full_name": "eyuputku57-ops/coregold-usdt-vcc-openai-skydive-voice-desktop-control-billing-guide",
+    "description": "OpenAI just unveiled \"Skydive,\" a real-time voice interface that lets you control your Mac desktop hands-free—see how power users and creators keep their ChatGPT memberships and metered API budgets smooth and isolated with CoreGold.",
+    "html_url": "https://github.com/eyuputku57-ops/coregold-usdt-vcc-openai-skydive-voice-desktop-control-billing-guide",
+    "stargazers_count": 17,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": null,
+    "created_at": "2026-12-15T10:00:57Z",
+    "pushed_at": "2026-12-15T10:02:13Z",
+    "default_branch": "main",
+    "size": 5,
+    "license": null,
+    "fork": false,
+    "file_count": 1,
+    "top_exts": [
+      [
+        ".md",
+        1
+      ]
+    ]
+  },
+  {
+    "full_name": "atsicadellianef-hub/freefall-windows",
+    "description": "Open-source Windows 10/11 (+ macOS) alternative to OpenAI Skydive — model-agnostic streaming computer-use agent with Win32 SendInput, UIA, Esc x2 killswitch, floating companion bar & MCP server",
+    "html_url": "https://github.com/atsicadellianef-hub/freefall-windows",
+    "stargazers_count": 2,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Python",
+    "created_at": "2026-12-15T09:38:59Z",
+    "pushed_at": "2026-12-15T09:39:27Z",
+    "default_branch": "main",
+    "size": 4848,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 191,
+    "top_exts": [
+      [
+        ".py",
+        98
+      ],
+      [
+        ".swift",
+        58
+      ],
+      [
+        ".png",
+        12
+      ],
+      [
+        ".sh",
+        5
+      ],
+      [
+        "(none)",
+        4
+      ],
+      [
+        ".md",
+        4
+      ]
+    ]
+  },
+  {
+    "full_name": "47thtechcorner/RayCodes_Dexter_1_0.8B",
+    "description": "FREE OpenAI Skydive?! This Tiny 0.8B AI Controls My PC with 99% Accuracy! (Dexter-1 0.8B Review) — Local Windows ONNX + Google Antigravity mouse automation suite.",
+    "html_url": "https://github.com/47thtechcorner/RayCodes_Dexter_1_0.8B",
+    "stargazers_count": 8,
+    "forks_count": 1,
+    "open_issues_count": 0,
+    "language": "HTML",
+    "created_at": "2026-12-15T09:22:39Z",
+    "pushed_at": "2026-12-15T09:22:45Z",
+    "default_branch": "main",
+    "size": 328,
+    "license": null,
+    "fork": false,
+    "file_count": 46,
+    "top_exts": [
+      [
+        ".md",
+        6
+      ],
+      [
+        ".pdf",
+        6
+      ],
+      [
+        ".png",
+        6
+      ],
+      [
+        ".py",
+        4
+      ],
+      [
+        ".csv",
+        4
+      ],
+      [
+        ".jpg",
+        4
+      ]
+    ]
+  },
+  {
+    "full_name": "XM-71-HOPE/openskydive",
+    "description": "Open-source real-time computer-use agent for the desktop — an open alternative to OpenAI Skydive. Live screen + voice, streaming actions, two-tier safety, virtual demo, and an omni-VLA LoRA model.",
+    "html_url": "https://github.com/XM-71-HOPE/openskydive",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": null,
+    "created_at": "2026-12-15T10:12:31Z",
+    "pushed_at": "2026-12-15T09:04:17Z",
+    "default_branch": "main",
+    "size": 33923,
+    "license": "Apache-2.0",
+    "fork": false,
+    "file_count": 475,
+    "top_exts": [
+      [
+        ".jpg",
+        256
+      ],
+      [
+        ".py",
+        95
+      ],
+      [
+        ".json",
+        40
+      ],
+      [
+        ".wav",
+        32
+      ],
+      [
+        ".md",
+        16
+      ],
+      [
+        ".jsonl",
+        6
+      ]
+    ]
+  },
+  {
+    "full_name": "Yonas143/skydive-ui",
+    "description": "Skydive is a UI/UX skill for Codex, Claude Code and Cursor. Test websites and apps with 32 design checks, find navigation blockers, retest fixes and share an interactive scoreboard.",
+    "html_url": "https://github.com/Yonas143/skydive-ui",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "JavaScript",
+    "created_at": "2026-12-15T07:53:47Z",
+    "pushed_at": "2026-12-15T08:25:27Z",
+    "default_branch": "main",
+    "size": 3960,
+    "license": null,
+    "fork": false,
+    "file_count": 81,
+    "top_exts": [
+      [
+        ".md",
+        18
+      ],
+      [
+        ".html",
+        16
+      ],
+      [
+        ".cjs",
+        10
+      ],
+      [
+        ".svg",
+        9
+      ],
+      [
+        ".txt",
+        5
+      ],
+      [
+        ".json",
+        3
+      ]
+    ]
+  },
+  {
+    "full_name": "linnoff88-dev/arckhe-skydive",
+    "description": "ARCKHÉ AI",
+    "html_url": "https://github.com/linnoff88-dev/arckhe-skydive",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "HTML",
+    "created_at": "2026-12-15T08:06:16Z",
+    "pushed_at": "2026-12-15T08:07:02Z",
+    "default_branch": "master",
+    "size": 4110,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 39,
+    "top_exts": [
+      [
+        ".py",
+        12
+      ],
+      [
+        ".jpg",
+        10
+      ],
+      [
+        ".md",
+        7
+      ],
+      [
+        ".html",
+        4
+      ],
+      [
+        "(none)",
+        3
+      ],
+      [
+        ".yml",
+        1
+      ]
+    ]
+  },
+  {
+    "full_name": "bigerbigernerd/open-skydive",
+    "description": "Tell your computer what to do. Watch it happen. Open-source, low-latency computer-use agent powered by DeepSeek V4.1 Flash.",
+    "html_url": "https://github.com/bigerbigernerd/open-skydive",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Python",
+    "created_at": "2026-12-15T07:44:09Z",
+    "pushed_at": "2026-12-15T07:45:42Z",
+    "default_branch": "main",
+    "size": 5770,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 32,
+    "top_exts": [
+      [
+        ".py",
+        14
+      ],
+      [
+        "(none)",
+        5
+      ],
+      [
+        ".json",
+        3
+      ],
+      [
+        ".md",
+        2
+      ],
+      [
+        ".sh",
+        2
+      ],
+      [
+        ".example",
+        1
+      ]
+    ]
+  },
+  {
+    "full_name": "aaa-g/Bell",
+    "description": "Bell: A fully sandboxed, continuous autonomous AI assistant harness with Aegis v5, multi-provider LLM & Skydive fast mode, PDF studio, and Discord/email integration.",
+    "html_url": "https://github.com/aaa-g/Bell",
+    "stargazers_count": 1,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Python",
+    "created_at": "2026-12-15T07:25:08Z",
+    "pushed_at": "2026-12-15T07:25:17Z",
+    "default_branch": "main",
+    "size": 1801,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 56,
+    "top_exts": [
+      [
+        ".py",
+        25
+      ],
+      [
+        ".aeg",
+        15
+      ],
+      [
+        "(none)",
+        4
+      ],
+      [
+        ".md",
+        3
+      ],
+      [
+        ".txt",
+        3
+      ],
+      [
+        ".ps1",
+        3
+      ]
+    ]
+  },
+  {
+    "full_name": "thakshak/FlyHigh",
+    "description": "A computer use MCP server that has the same exact features as OpenAI's newly announced skydive ",
+    "html_url": "https://github.com/thakshak/FlyHigh",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 8,
+    "language": null,
+    "created_at": "2026-12-15T07:03:04Z",
+    "pushed_at": "2026-12-16T02:06:02Z",
+    "default_branch": "main",
+    "size": 9318,
+    "license": "GPL-3.0",
+    "fork": false,
+    "file_count": 2,
+    "top_exts": [
+      [
+        "(none)",
+        1
+      ],
+      [
+        ".md",
+        1
+      ]
+    ]
+  },
+  {
+    "full_name": "gxcsoccer/skydive-re",
+    "description": null,
+    "html_url": "https://github.com/gxcsoccer/skydive-re",
+    "stargazers_count": 3,
+    "forks_count": 0,
+    "open_issues_count": 1,
+    "language": "Swift",
+    "created_at": "2026-12-15T02:03:38Z",
+    "pushed_at": "2026-12-16T07:19:47Z",
+    "default_branch": "main",
+    "size": 995,
+    "license": null,
+    "fork": false,
+    "file_count": 36,
+    "top_exts": [
+      [
+        ".swift",
+        24
+      ],
+      [
+        ".jpg",
+        3
+      ],
+      [
+        "(none)",
+        2
+      ],
+      [
+        ".md",
+        2
+      ],
+      [
+        ".sh",
+        2
+      ],
+      [
+        ".example",
+        1
+      ]
+    ]
+  },
+  {
+    "full_name": "Envious-Labs-LLC/skydive-skill",
+    "description": "Claude Code skill that hands a task to OpenAI Skydive and gets the report back in the same chat",
+    "html_url": "https://github.com/Envious-Labs-LLC/skydive-skill",
+    "stargazers_count": 24,
+    "forks_count": 1,
+    "open_issues_count": 0,
+    "language": "Python",
+    "created_at": "2026-12-15T05:39:53Z",
+    "pushed_at": "2026-12-15T06:55:53Z",
+    "default_branch": "main",
+    "size": 11,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 6,
+    "top_exts": [
+      [
+        "(none)",
+        3
+      ],
+      [
+        ".md",
+        2
+      ],
+      [
+        ".sh",
+        1
+      ]
+    ]
+  },
+  {
+    "full_name": "prixgigdev3/skydive",
+    "description": null,
+    "html_url": "https://github.com/prixgigdev3/skydive",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "HTML",
+    "created_at": "2026-12-15T06:30:07Z",
+    "pushed_at": "2026-12-15T06:43:13Z",
+    "default_branch": "main",
+    "size": 39738,
+    "license": null,
+    "fork": false,
+    "file_count": 23,
+    "top_exts": [
+      [
+        ".png",
+        21
+      ],
+      [
+        "(none)",
+        1
+      ],
+      [
+        ".html",
+        1
+      ]
+    ]
+  },
+  {
+    "full_name": "inematds/skydive",
+    "description": "Skydive vai mudar tudo novamente: o que é o modo novo do ChatGPT para Mac e um kit grátis para usar bem (horas, Skydive × código, checagem do pedido, pedidos prontos)",
+    "html_url": "https://github.com/inematds/skydive",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "HTML",
+    "created_at": "2026-12-15T06:00:31Z",
+    "pushed_at": "2026-12-15T06:33:51Z",
+    "default_branch": "main",
+    "size": 3020,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 37,
+    "top_exts": [
+      [
+        ".py",
+        12
+      ],
+      [
+        ".jpg",
+        10
+      ],
+      [
+        ".md",
+        7
+      ],
+      [
+        "(none)",
+        3
+      ],
+      [
+        ".html",
+        3
+      ],
+      [
+        ".yml",
+        1
+      ]
+    ]
+  },
+  {
+    "full_name": "okyssta/opendive",
+    "description": "Open-source Skydive-style computer-use agent — talk or type, it drives your desktop in real time. 50+ providers, local models, windowed app, MCP.",
+    "html_url": "https://github.com/okyssta/opendive",
+    "stargazers_count": 6,
+    "forks_count": 0,
+    "open_issues_count": 1,
+    "language": "Python",
+    "created_at": "2026-12-14T19:29:13Z",
+    "pushed_at": "2026-12-15T05:59:49Z",
+    "default_branch": "main",
+    "size": 3650,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 63,
+    "top_exts": [
+      [
+        ".py",
+        32
+      ],
+      [
+        ".png",
+        13
+      ],
+      [
+        ".md",
+        3
+      ],
+      [
+        ".yml",
+        2
+      ],
+      [
+        "(none)",
+        2
+      ],
+      [
+        ".toml",
+        2
+      ]
+    ]
+  },
+  {
+    "full_name": "lijundan/shanghai-07",
+    "description": "冰封上海 · 地下城 07 号换乘站｜AI 怪人拖把的 Skydive 许愿实验。原创科幻车票体验，非官方作品。",
+    "html_url": "https://github.com/lijundan/shanghai-07",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "HTML",
+    "created_at": "2026-12-15T05:23:56Z",
+    "pushed_at": "2026-12-15T05:50:51Z",
+    "default_branch": "main",
+    "size": 796,
+    "license": null,
+    "fork": false,
+    "file_count": 3,
+    "top_exts": [
+      [
+        "(none)",
+        1
+      ],
+      [
+        ".jpg",
+        1
+      ],
+      [
+        ".html",
+        1
+      ]
+    ]
+  },
+  {
+    "full_name": "Wangnov/skydive-cli",
+    "description": "Unofficial CLI and skill for OpenAI Skydive on macOS. Any agent with local shell access can run desktop tasks, check status and capture window screenshots.",
+    "html_url": "https://github.com/Wangnov/skydive-cli",
+    "stargazers_count": 2,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "HTML",
+    "created_at": "2026-12-15T03:53:16Z",
+    "pushed_at": "2026-12-15T04:27:19Z",
+    "default_branch": "main",
+    "size": 1808,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 56,
+    "top_exts": [
+      [
+        ".svg",
+        13
+      ],
+      [
+        "(none)",
+        5
+      ],
+      [
+        ".md",
+        5
+      ],
+      [
+        ".txt",
+        5
+      ],
+      [
+        ".py",
+        4
+      ],
+      [
+        ".webp",
+        3
+      ]
+    ]
+  },
+  {
+    "full_name": "MuQY1818/Skydive-Robot-Use",
+    "description": "Two MuJoCo Panda tasks for humans and computer-use agents. Sort blocks or open a microwave door with relative moves, wrist rotations and gripper controls. 方块分拣与微波炉开门，纯仿真。Quick start and screenshots in Releases.",
+    "html_url": "https://github.com/MuQY1818/Skydive-Robot-Use",
+    "stargazers_count": 1,
+    "forks_count": 1,
+    "open_issues_count": 0,
+    "language": "Python",
+    "created_at": "2026-12-15T04:14:01Z",
+    "pushed_at": "2026-12-15T04:21:15Z",
+    "default_branch": "main",
+    "size": 7006,
+    "license": "Apache-2.0",
+    "fork": false,
+    "file_count": 92,
+    "top_exts": [
+      [
+        ".obj",
+        59
+      ],
+      [
+        ".stl",
+        8
+      ],
+      [
+        ".py",
+        7
+      ],
+      [
+        "(none)",
+        5
+      ],
+      [
+        ".xml",
+        3
+      ],
+      [
+        ".txt",
+        3
+      ]
+    ]
+  },
+  {
+    "full_name": "the-ternellius/OPENDIVE",
+    "description": "Open-source voice computer use for macOS: talk, and Pip drives your Mac. Claude/Qwen brain, Dexter-1 hands, Skydive-style captions.",
+    "html_url": "https://github.com/the-ternellius/OPENDIVE",
+    "stargazers_count": 10,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Python",
+    "created_at": "2026-12-14T23:32:01Z",
+    "pushed_at": "2026-12-15T03:59:56Z",
+    "default_branch": "main",
+    "size": 1760,
+    "license": "Apache-2.0",
+    "fork": false,
+    "file_count": 78,
+    "top_exts": [
+      [
+        ".py",
+        35
+      ],
+      [
+        ".swift",
+        14
+      ],
+      [
+        ".md",
+        9
+      ],
+      [
+        ".png",
+        8
+      ],
+      [
+        "(none)",
+        4
+      ],
+      [
+        ".sh",
+        3
+      ]
+    ]
+  },
+  {
+    "full_name": "bdjben/Skydive-Speech",
+    "description": "Hear Skydive replies aloud as they appear on your Mac. Choose a built-in Mac voice or an OpenAI voice. Download for Apple silicon Macs running macOS 14 or later.",
+    "html_url": "https://github.com/bdjben/Skydive-Speech",
+    "stargazers_count": 8,
+    "forks_count": 2,
+    "open_issues_count": 0,
+    "language": null,
+    "created_at": "2026-12-15T00:06:47Z",
+    "pushed_at": "2026-12-15T03:59:13Z",
+    "default_branch": "main",
+    "size": 2,
+    "license": null,
+    "fork": false,
+    "file_count": 1,
+    "top_exts": [
+      [
+        ".md",
+        1
+      ]
+    ]
+  },
+  {
+    "full_name": "Prakashmaheshwaran/OpenSkyDive",
+    "description": "An open-source OpenAI Skydive alternative for macOS. Speak or type a goal, get on-screen guidance and review actions across apps with local AI.",
+    "html_url": "https://github.com/Prakashmaheshwaran/OpenSkyDive",
+    "stargazers_count": 0,
+    "forks_count": 0,
+    "open_issues_count": 0,
+    "language": "Swift",
+    "created_at": "2026-12-14T19:52:23Z",
+    "pushed_at": "2026-12-15T03:37:05Z",
+    "default_branch": "main",
+    "size": 1181,
+    "license": "MIT",
+    "fork": false,
+    "file_count": 141,
+    "top_exts": [
+      [
+        ".swift",
+        107
+      ],
+      [
+        ".svg",
+        12
+      ],
+      [
+        ".md",
+        6
+      ],
+      [
+        ".py",
+        4
+      ],
+      [
+        "(none)",
+        3
+      ],
+      [
+        ".sh",
+        3
+      ]
+    ]
+  }
+]
