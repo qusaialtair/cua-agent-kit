@@ -379,6 +379,9 @@ enum Command {
         /// Maximum planner/action iterations
         #[arg(long, default_value_t = 4)]
         max_steps: usize,
+        /// Visible HUD countdown before an unconfirmed sensitive action is rejected
+        #[arg(long, default_value_t = 8000)]
+        confirmation_timeout_ms: u64,
         /// Development override: run even if the double-Esc/input tap is unavailable
         #[arg(long, default_value_t = false)]
         allow_no_input_monitor: bool,
@@ -523,6 +526,7 @@ async fn main() -> anyhow::Result<()> {
             capture_fps,
             perception_mode,
             max_steps,
+            confirmation_timeout_ms,
             allow_no_input_monitor,
             telemetry_jsonl,
             vision_roi,
@@ -560,6 +564,7 @@ async fn main() -> anyhow::Result<()> {
                 capture_fps,
                 perception_mode,
                 max_steps,
+                confirmation_timeout_ms,
                 allow_no_input_monitor,
                 telemetry_jsonl.as_deref(),
                 vision_roi,
@@ -1101,17 +1106,37 @@ fn visual_change_roi(ring: &ObservationRing, current: &rt_core::FramePacket) -> 
     }
     let margin_x = (region.width / 2).clamp(48, 160);
     let margin_y = (region.height / 2).clamp(48, 160);
-    let x0 = region.x.saturating_sub(margin_x);
-    let y0 = region.y.saturating_sub(margin_y);
+    // Deliberately pad asymmetrically. A symmetric crop puts the changed
+    // element at the exact image center, so a center-biased model can appear
+    // accurate without localizing anything. Alternating the split keeps enough
+    // context on both sides while making the anchor visibly off-center.
+    let flip_x = (region.x / 16 + region.y / 16) % 2 == 0;
+    let flip_y = !flip_x;
+    let margin_x_total = margin_x.saturating_mul(2);
+    let margin_y_total = margin_y.saturating_mul(2);
+    let margin_x_left = if flip_x {
+        margin_x_total / 4
+    } else {
+        margin_x_total.saturating_mul(3) / 4
+    };
+    let margin_x_right = margin_x_total.saturating_sub(margin_x_left);
+    let margin_y_top = if flip_y {
+        margin_y_total / 4
+    } else {
+        margin_y_total.saturating_mul(3) / 4
+    };
+    let margin_y_bottom = margin_y_total.saturating_sub(margin_y_top);
+    let x0 = region.x.saturating_sub(margin_x_left);
+    let y0 = region.y.saturating_sub(margin_y_top);
     let x1 = region
         .x
         .saturating_add(region.width)
-        .saturating_add(margin_x)
+        .saturating_add(margin_x_right)
         .min(current.width);
     let y1 = region
         .y
         .saturating_add(region.height)
-        .saturating_add(margin_y)
+        .saturating_add(margin_y_bottom)
         .min(current.height);
     let width = x1.checked_sub(x0)?;
     let height = y1.checked_sub(y0)?;
@@ -1259,6 +1284,7 @@ async fn run(
     capture_fps: u32,
     perception_mode: PerceptionMode,
     max_steps: usize,
+    confirmation_timeout_ms: u64,
     allow_no_input_monitor: bool,
     telemetry_path: Option<&std::path::Path>,
     vision_roi_enabled: bool,
@@ -1364,7 +1390,8 @@ async fn run(
         }
     };
     let input_state = Some(control_state);
-    hud = match HudClient::spawn(input_state.clone()) {
+    let (hud_event_sender, mut hud_events) = tokio::sync::mpsc::unbounded_channel();
+    hud = match HudClient::spawn(input_state.clone(), hud_event_sender) {
         Ok(hud) => Some(hud),
         Err(error) => {
             println!("warning: HUD unavailable ({error}); continuing with terminal status only");
@@ -1616,7 +1643,7 @@ async fn run(
     let mut pending_planner_finals = Vec::new();
     let mut explicit_click_wait_started: Option<std::time::Instant> = None;
     let mut terminal = false;
-    let input_baseline = input_state.as_ref().map(|state| state.snapshot());
+    let mut input_baseline = input_state.as_ref().map(|state| state.snapshot());
     let mut counted_steps = 0usize;
     let mut turn_number = 0usize;
     while counted_steps < max_steps {
@@ -1756,8 +1783,9 @@ async fn run(
                     planner_task: None,
             internal: false,
                 })
-            } else if perception_mode == PerceptionMode::Accessibility
-                || elapsed < Duration::from_millis(800)
+            } else if perception_mode != PerceptionMode::Vision
+                && (perception_mode == PerceptionMode::Accessibility
+                    || elapsed < Duration::from_millis(300))
             {
                 Some(PlannerTurn {
                     action: PlannedAction::Wait { ms: 25 },
@@ -2012,7 +2040,7 @@ async fn run(
             };
             if let Some((x, y)) = crop_point {
                 let anchor_distance = (x - roi.anchor_x).hypot(y - roi.anchor_y);
-                if anchor_distance > 0.35 {
+                if anchor_distance > 0.22 {
                     telemetry.event(
                         "vision_roi_rejected",
                         serde_json::json!({
@@ -2092,7 +2120,7 @@ async fn run(
 
         hud_status(&mut hud, &format!("dispatching step {step}"));
         let pre_execution_frame = ring.latest();
-        let report = executor
+        let mut report = executor
             .execute(
                 &turn.action,
                 &target,
@@ -2102,7 +2130,84 @@ async fn run(
                 pixel_frame,
             )
             .await?;
-        let execution_finished_at_ms = unix_time_ms();
+        let mut execution_finished_at_ms = unix_time_ms();
+        if report.status == ExecutionStatus::ConfirmationRequired {
+            let confirmation_reason = report.detail.clone();
+            println!("tier-2 safety pause: {confirmation_reason}");
+            telemetry.event(
+                "safety_confirmation_required",
+                serde_json::json!({
+                    "step": step,
+                    "action_kind": action_kind(&turn.action),
+                    "reason": confirmation_reason,
+                }),
+            );
+            let confirmation = wait_for_hud_confirmation(
+                &mut hud,
+                &mut hud_events,
+                input_state.as_ref(),
+                input_baseline,
+                Duration::from_millis(confirmation_timeout_ms),
+                &confirmation_reason,
+                step,
+            )
+            .await;
+            match confirmation {
+                ConfirmationOutcome::Confirmed => {
+                    println!(
+                        "tier-2 confirmation granted; re-verifying target state before dispatch"
+                    );
+                    hud_status(&mut hud, "confirmation granted; re-verifying target");
+                    if let Some(state) = &input_state {
+                        // Clicking Allow is intentional physical input. Reset the
+                        // preemption baseline after consuming that affirmative control
+                        // so it is not misread as unrelated user takeover.
+                        input_baseline = Some(state.snapshot());
+                    }
+                    report = executor
+                        .execute_confirmed(
+                            &turn.action,
+                            &target,
+                            &ring,
+                            basis_generation,
+                            &frame,
+                            pixel_frame,
+                        )
+                        .await?;
+                    execution_finished_at_ms = unix_time_ms();
+                    telemetry.event(
+                        "safety_confirmation",
+                        serde_json::json!({
+                            "step": step,
+                            "outcome": "confirmed",
+                            "post_confirmation_status": format!("{:?}", report.status),
+                        }),
+                    );
+                }
+                ConfirmationOutcome::Stopped => {
+                    println!(
+                        "tier-2 confirmation interrupted by stop/abort; action not dispatched"
+                    );
+                    hud_status(&mut hud, "stopped during confirmation");
+                    telemetry.event(
+                        "safety_confirmation",
+                        serde_json::json!({"step": step, "outcome": "stopped"}),
+                    );
+                }
+                ConfirmationOutcome::Rejected(reason) => {
+                    println!("tier-2 confirmation rejected: {reason}; action not dispatched");
+                    hud_status(&mut hud, &format!("confirmation rejected: {reason}"));
+                    telemetry.event(
+                        "safety_confirmation",
+                        serde_json::json!({
+                            "step": step,
+                            "outcome": "rejected",
+                            "reason": reason,
+                        }),
+                    );
+                }
+            }
+        }
         println!(
             "execution: {:?} — {} (dispatch {:?} ms)",
             report.status, report.detail, report.dispatch_latency_ms
@@ -3610,13 +3715,70 @@ async fn plan_turn(
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ConfirmationOutcome {
+    Confirmed,
+    Rejected(&'static str),
+    Stopped,
+}
+
+async fn wait_for_hud_confirmation(
+    hud: &mut Option<HudClient>,
+    events: &mut tokio::sync::mpsc::UnboundedReceiver<HudEvent>,
+    input_state: Option<&Arc<InputMonitorState>>,
+    input_baseline: Option<rt_input::InputSnapshot>,
+    timeout: Duration,
+    reason: &str,
+    step: usize,
+) -> ConfirmationOutcome {
+    if hud.is_none() {
+        return ConfirmationOutcome::Rejected("confirmation HUD is unavailable");
+    }
+    // A stale Allow click must never authorize a future sensitive action.
+    while events.try_recv().is_ok() {}
+    let started = std::time::Instant::now();
+    loop {
+        let elapsed = started.elapsed();
+        if elapsed >= timeout {
+            return ConfirmationOutcome::Rejected("confirmation countdown expired");
+        }
+        if let (Some(state), Some(baseline)) = (input_state, input_baseline) {
+            if state.snapshot().abort_epoch != baseline.abort_epoch {
+                return ConfirmationOutcome::Stopped;
+            }
+        }
+        let remaining = timeout - elapsed;
+        let seconds = remaining.as_secs_f64().ceil().max(1.0) as u64;
+        hud_status(
+            hud,
+            &format!("confirm step {step}: {reason} · Allow within {seconds}s"),
+        );
+        let slice = remaining.min(Duration::from_millis(100));
+        match tokio::time::timeout(slice, events.recv()).await {
+            Ok(Some(HudEvent::Confirm)) => return ConfirmationOutcome::Confirmed,
+            Ok(Some(HudEvent::Stop)) => return ConfirmationOutcome::Stopped,
+            Ok(None) => return ConfirmationOutcome::Rejected("confirmation HUD closed"),
+            Err(_) => {}
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum HudEvent {
+    Stop,
+    Confirm,
+}
+
 struct HudClient {
     child: std::process::Child,
     stdin: std::process::ChildStdin,
 }
 
 impl HudClient {
-    fn spawn(stop_state: Option<Arc<InputMonitorState>>) -> anyhow::Result<Self> {
+    fn spawn(
+        stop_state: Option<Arc<InputMonitorState>>,
+        events: tokio::sync::mpsc::UnboundedSender<HudEvent>,
+    ) -> anyhow::Result<Self> {
         let executable = std::env::current_exe()?
             .parent()
             .ok_or_else(|| anyhow::anyhow!("current executable has no parent directory"))?
@@ -3639,8 +3801,15 @@ impl HudClient {
                     use std::io::BufRead;
                     let reader = std::io::BufReader::new(stdout);
                     for line in reader.lines() {
-                        if matches!(line, Ok(ref text) if text == "stop") {
-                            state.request_abort();
+                        match line.as_deref() {
+                            Ok("stop") => {
+                                state.request_abort();
+                                let _ = events.send(HudEvent::Stop);
+                            }
+                            Ok("confirm") => {
+                                let _ = events.send(HudEvent::Confirm);
+                            }
+                            _ => {}
                         }
                     }
                 })?;

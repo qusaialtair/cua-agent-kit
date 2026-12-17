@@ -134,6 +134,8 @@ Raw artifacts:
 
 The ROI path now has a conservative anchor-consistency gate: if the model's crop-relative click is far from the changed-region anchor, the action is rejected and the next turn falls back to full-frame grounding. In a post-gate smoke run this correctly prevented browser-chrome change crops from dispatching top-left clicks. It also showed the remaining cost of that conservative design: the full-frame fallback sometimes missed the small target, so a rejected bad ROI can become a task failure rather than a successful recovery. Change-density telemetry was added, but density alone did not distinguish solid browser-chrome repaints from the solid red fixture button; it must not be treated as a semantic target classifier.
 
+The centering circularity is now reduced rather than merely documented. ROI padding is deliberately asymmetric (alternating 25/75 context splits on x/y), and the crop-anchor consistency threshold was tightened to 0.22 crop-normalized units. In a controlled hidden-small-target smoke run, Deixis received a 176×144 asymmetric crop and emitted crop-relative `(614,384)` rather than center `(500,500)`; after crop remapping the click verified (`rt-cua-clicked`). This is evidence of non-center independent localization on one controlled sample, not yet a statistical accuracy claim. The same small-target experiment also showed why the ROI lane matters: a full-frame Deixis attempt once emitted a top-left point consistent with the red browser close control rather than the target and did not verify. The accurate fallback therefore remains **change-ROI Deixis at 512+ image tokens**, with full-frame small-target grounding treated as unreliable.
+
 ### Native OCR/change-validation lane, Chrome
 
 The missing middle lane is now implemented. `rt-capture` can run Apple Vision OCR directly on the memory-only BGRA frame: no screenshot file, no subprocess, and no network service. In `--vision-roi` mode the agent first performs a cheap OCR warm/scan, waits briefly for a significant visual-change event instead of sending the hidden baseline to the VLM, OCRs the changed crop first, and only falls back to full-frame OCR or the VLM when needed. The matcher requires a unique exact normalized text match, with a deliberately small one-edit tolerance for OCR truncation. That tolerance was necessary because Vision often read the small fixture's `TARGET` label as `TARGE` while still assigning confidence 1.0.
@@ -213,23 +215,28 @@ Validated on this build:
 - Accessibility-mode repeated identical `ElementPress` actions are blocked before dispatch instead of double-firing.
 - After the completion logic was added, a single-click accessibility task stops after the successful first press rather than planning a second click.
 - A coordinate-click task stops after a post-action visual change is observed.
+- Tier-1 confirmation flags now enter a tier-2 visible HUD pause instead of terminating immediately. The floating panel exposes **Allow** and **Stop** controls; stale Allow clicks are drained before a new prompt so one confirmation cannot authorize a later action. The countdown is configurable with `--confirmation-timeout-ms` (default 8000 ms).
+- Controlled positive validation used the text fixture with `password` as sensitive typed text. Activating the HUD **Allow** button through System Events caused the run to re-verify unchanged target state, type the text through the direct background lane, verify the accessibility value, submit the form, and finish at `rt-cua-text-submitted-password`.
+- Controlled timeout validation with no approval produced `tier-2 confirmation rejected: confirmation countdown expired; action not dispatched`; the fixture remained at `rt-cua-text-target`.
+- Controlled stop validation with the HUD **Stop** button produced `tier-2 confirmation interrupted by stop/abort; action not dispatched`.
+- Controlled re-verification validation reloaded the fixture during the confirmation pause before activating Allow. The post-confirmation executor check returned `Stale — target state changed during the confirmation pause`, prevented that dispatch, and replanned instead of typing into the changed UI.
 - `cargo test --workspace` passes.
 
-Caveat: the double-Esc validation used untagged HID-injected events rather than a human physically pressing the keyboard. It validates the monitor/executor path, but a manual hardware-keyboard confirmation should still be performed.
+Caveats: the double-Esc validation used untagged HID-injected events rather than a human physically pressing the keyboard. It validates the monitor/executor path, but a manual hardware-keyboard confirmation should still be performed. The confirmation buttons were likewise activated through System Events/accessibility rather than physical mouse hardware. The tier-2 implementation is currently deterministic escalation-to-human with post-pause re-verification; it is not yet the planned independent reasoning-model safety monitor.
 
 ## HUD stop/control update
 
 The macOS HUD is now a real accessory-mode floating panel rather than a prohibited activation-policy process, so its window can actually receive user interaction while remaining outside the Dock/menu bar. It remains `NSWindowSharingNone` by default: the user can see it, but it is excluded from ordinary window capture and therefore does not become observation input. `RT_HUD_CAPTURE_VISIBLE=1` is an explicit local diagnostic override used only for layout validation.
 
-The panel now has a visible **Stop** button. Pressing the button writes a one-word control message over the helper's stdout pipe; `rtd` reads that message on a dedicated thread and raises the same hard-abort epoch as double-Esc without treating it as general physical input. A live controlled run validated this through an accessibility `AXPress` on the HUD button while a planner action was pending: the run terminated with `stopped before dispatch: HUD stop` and no click was dispatched. HUD status now includes phase/step state and post-dispatch status/latency rather than only a static starting message.
+The panel now has visible **Allow** and **Stop** buttons. Both write one-word control messages over the helper's stdout pipe; `rtd` reads them on a dedicated thread. **Stop** raises the same hard-abort epoch as double-Esc without treating it as general physical input. **Allow** is ignored outside an active safety prompt and is drained if stale, so it cannot accidentally authorize a later action. A live controlled run validated Stop through an accessibility `AXPress` while a planner action was pending: the run terminated with `stopped before dispatch: HUD stop` and no click was dispatched. HUD status now includes phase/step state, confirmation countdown text, and post-dispatch status/latency rather than only a static starting message.
 
-Caveat: the Stop control was validated through accessibility activation, not a physical mouse click. The accessibility hierarchy exposes the button at the expected panel location and activation reaches the abort path; a human hardware click should still be manually smoke-tested.
+Caveat: the Stop and Allow controls were validated through accessibility activation, not physical mouse clicks. The accessibility hierarchy exposes both buttons at the expected panel location and activation reaches the control paths; human hardware clicks should still be manually smoke-tested.
 
 ## Architectural conclusions
 
 1. **Semantic-first is the main latency win.** When the target is exposed through accessibility, even the small spontaneous target is clicked in roughly **94 ms** mean true appearance-to-click time. This is the clearest evidence for the Cua+ ladder: native semantics before pixels.
 2. **Small VLMs are not magic.** Deixis-0.8B is useful as a fallback, but low image-token budgets silently destroy independent grounding quality. Speed without verified accuracy is meaningless.
-3. **Diff/ROI localization is promising but easy to overclaim.** Centered crops can make a center-biased model look accurate. Future ROI benchmarks need asymmetric crop placement, distractor motion, and a crop-anchor consistency gate.
+3. **Diff/ROI localization is promising but easy to overclaim.** Centered crops can make a center-biased model look accurate. Crops are now asymmetric and anchor-gated, and one controlled sample showed non-center Deixis localization, but distractor motion and a statistical benchmark are still required before this becomes a default lane.
 4. **Cancellation now reaches the supported llama.cpp server.** The async llama client drops stale SSE connections, and the current bundled server releases its slot promptly even during prefill. This removes the earlier hidden-frame serialization failure mode for the supported server configuration, although it remains version-dependent and does not refund work already performed.
 5. **The driver’s default reliability/visibility behavior can dominate latency.** The agent cursor animation was a larger cost than AX target resolution. Realtime mode needs a dedicated session/motion profile.
 6. **Input choreography needs empirical per-surface validation.** The window-relative background-input bug shows that large-target success can hide small-coordinate errors. Small-target probes must be part of input-lane acceptance.
@@ -238,10 +245,10 @@ Caveat: the Stop control was validated through accessibility activation, not a p
 ## Remaining Checkpoint 2 / pre-Checkpoint 3 gaps
 
 - No true continuous multimodal model stream yet; the planner still receives one frame per planning turn.
-- ROI grounding is experimental and opt-in; it needs asymmetric crops, distractors, crop-anchor validation, and server-stale-request mitigation before becoming a default.
+- ROI grounding is experimental and opt-in; asymmetric crops and anchor validation now exist, but distractors, statistical accuracy, and remaining server-stale-request mitigation are still needed before becoming a default.
 - No voice, VAD, push-to-talk, or intent debounce.
 - No Guide-mode click-through annotation overlay.
-- No tier-2 reasoning safety monitor or confirmation countdown.
+- No independent tier-2 reasoning safety monitor; deterministic human confirmation with countdown/re-verification now exists.
 - No mid-flight typed/voice steering.
 - No multi-step planner model capable of reliable `done`/type/scroll reasoning; Deixis is a grounder, not a full task planner.
 - No 100-trial acceptance run yet.
@@ -249,7 +256,7 @@ Caveat: the Stop control was validated through accessibility activation, not a p
 
 ## Recommended next implementation order
 
-1. Harden OCR/ROI evaluation: asymmetric crop placement, simultaneous distractors, OCR-role correlation, stale-frame adversarial cases, and no center-biased success credit.
+1. Harden OCR/ROI evaluation: simultaneous distractors, OCR-role correlation, stale-frame adversarial cases, statistical asymmetric-crop accuracy, and no center-biased success credit.
 2. Validate `turbo`/`fast` input profiles across native AppKit, Chromium/Electron, canvas, and press-and-hold surfaces before changing the default away from `reliable`.
 3. Add a real planner/grounder separation: a small decision planner for action type and completion, with Deixis only for click coordinates.
-4. Then proceed to voice/VAD, Guide overlay, tier-2 safety, and steering.
+4. Then proceed to voice/VAD, Guide overlay, mid-flight steering, and the optional independent reasoning safety monitor.

@@ -27,7 +27,7 @@ mod macos {
     use std::io::BufRead;
     use std::sync::{Arc, Mutex};
 
-    const WIDTH: f64 = 520.0;
+    const WIDTH: f64 = 560.0;
     const HEIGHT: f64 = 50.0;
     // NSWindowStyleMaskNonactivatingPanel.
     const NONACTIVATING_PANEL: u64 = 1 << 7;
@@ -54,6 +54,13 @@ mod macos {
             fn stop(&self, _sender: *mut AnyObject) {
                 use std::io::Write;
                 println!("stop");
+                let _ = std::io::stdout().flush();
+            }
+
+            #[method(confirm:)]
+            fn confirm(&self, _sender: *mut AnyObject) {
+                use std::io::Write;
+                println!("confirm");
                 let _ = std::io::stdout().flush();
             }
         }
@@ -172,7 +179,7 @@ mod macos {
         let label_frame = NSRect {
             origin: NSPoint { x: 18.0, y: 13.0 },
             size: NSSize {
-                width: WIDTH - 112.0,
+                width: WIDTH - 182.0,
                 height: 24.0,
             },
         };
@@ -180,27 +187,38 @@ mod macos {
         let _: () = msg_send![content, addSubview: label];
 
         let responder: *mut AnyObject = msg_send![HudResponder::class(), new];
-        let button_frame = NSRect {
-            origin: NSPoint {
-                x: WIDTH - 76.0,
-                y: 10.0,
+        let confirm = button(
+            "Allow",
+            NSRect {
+                origin: NSPoint {
+                    x: WIDTH - 142.0,
+                    y: 10.0,
+                },
+                size: NSSize {
+                    width: 64.0,
+                    height: 29.0,
+                },
             },
-            size: NSSize {
-                width: 58.0,
-                height: 29.0,
+            responder,
+            sel!(confirm:),
+        );
+        let _: () = msg_send![content, addSubview: confirm];
+        let stop = button(
+            "Stop",
+            NSRect {
+                origin: NSPoint {
+                    x: WIDTH - 74.0,
+                    y: 10.0,
+                },
+                size: NSSize {
+                    width: 58.0,
+                    height: 29.0,
+                },
             },
-        };
-        let allocated_button: *mut AnyObject = msg_send![class!(NSButton), alloc];
-        let button: *mut AnyObject = msg_send![allocated_button, initWithFrame: button_frame];
-        let _: () = msg_send![button, setTitle: ns_string("Stop")];
-        let button_font: *mut AnyObject =
-            msg_send![class!(NSFont), systemFontOfSize: 13.0f64 weight: 0.6f64];
-        if !button_font.is_null() {
-            let _: () = msg_send![button, setFont: button_font];
-        }
-        let _: () = msg_send![button, setTarget: responder];
-        let _: () = msg_send![button, setAction: sel!(stop:)];
-        let _: () = msg_send![content, addSubview: button];
+            responder,
+            sel!(stop:),
+        );
+        let _: () = msg_send![content, addSubview: stop];
         let _: () = msg_send![window, orderFrontRegardless];
         if std::env::var_os("RT_HUD_DEBUG").is_some() {
             let window_visible: bool = msg_send![window, isVisible];
@@ -237,6 +255,25 @@ mod macos {
         let _: () = msg_send![window, orderOut: std::ptr::null::<AnyObject>()];
         let _: () = msg_send![window, close];
         Ok(())
+    }
+
+    unsafe fn button(
+        title: &str,
+        frame: NSRect,
+        target: *mut AnyObject,
+        action: objc2::runtime::Sel,
+    ) -> *mut AnyObject {
+        let allocated: *mut AnyObject = msg_send![class!(NSButton), alloc];
+        let button: *mut AnyObject = msg_send![allocated, initWithFrame: frame];
+        let _: () = msg_send![button, setTitle: ns_string(title)];
+        let font: *mut AnyObject =
+            msg_send![class!(NSFont), systemFontOfSize: 13.0f64 weight: 0.6f64];
+        if !font.is_null() {
+            let _: () = msg_send![button, setFont: font];
+        }
+        let _: () = msg_send![button, setTarget: target];
+        let _: () = msg_send![button, setAction: action];
+        button
     }
 
     unsafe fn pump_run_loop(seconds: f64) {

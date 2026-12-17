@@ -137,6 +137,52 @@ impl<'a> ActionExecutor<'a> {
         basis_frame: &FramePacket,
         pixel_frame: DriverPixelFrame,
     ) -> Result<ExecutionReport, ExecutorError> {
+        self.execute_inner(
+            action,
+            target,
+            ring,
+            basis_generation,
+            basis_frame,
+            pixel_frame,
+            false,
+        )
+        .await
+    }
+
+    /// Re-run an action after explicit user confirmation. All freshness,
+    /// physical-input, and denial checks still apply; only the tier-1
+    /// confirmation gate is discharged by the user's affirmative control.
+    pub async fn execute_confirmed(
+        &self,
+        action: &PlannedAction,
+        target: &WindowTarget,
+        ring: &ObservationRing,
+        basis_generation: u64,
+        basis_frame: &FramePacket,
+        pixel_frame: DriverPixelFrame,
+    ) -> Result<ExecutionReport, ExecutorError> {
+        self.execute_inner(
+            action,
+            target,
+            ring,
+            basis_generation,
+            basis_frame,
+            pixel_frame,
+            true,
+        )
+        .await
+    }
+
+    async fn execute_inner(
+        &self,
+        action: &PlannedAction,
+        target: &WindowTarget,
+        ring: &ObservationRing,
+        basis_generation: u64,
+        basis_frame: &FramePacket,
+        pixel_frame: DriverPixelFrame,
+        confirmation_granted: bool,
+    ) -> Result<ExecutionReport, ExecutorError> {
         let proof = ring.proof();
         if proof.generation == 0 {
             return Err(ExecutorError::NoObservationBasis);
@@ -232,15 +278,41 @@ impl<'a> ActionExecutor<'a> {
             ));
         }
 
-        match tier1_decision(action, target) {
-            SafetyDecision::Allow => {}
-            SafetyDecision::Confirm { reason } => {
+        if confirmation_granted && !terminal_decision {
+            let reverified = match (action, ring.latest()) {
+                (
+                    PlannedAction::Click { x, y }
+                    | PlannedAction::ElementPress {
+                        center_x: Some(x),
+                        center_y: Some(y),
+                        ..
+                    },
+                    Some(current),
+                ) => frame_region_unchanged(basis_frame, &current, *x, *y, 32),
+                (_, Some(current)) => !material_frame_change(basis_frame, &current),
+                (_, None) => false,
+            };
+            if !reverified {
                 return Ok(report(
-                    ExecutionStatus::ConfirmationRequired,
-                    reason,
+                    ExecutionStatus::Stale,
+                    "target state changed during the confirmation pause".to_owned(),
                     None,
                     proof.generation,
                 ));
+            }
+        }
+
+        match tier1_decision(action, target) {
+            SafetyDecision::Allow => {}
+            SafetyDecision::Confirm { reason } => {
+                if !confirmation_granted {
+                    return Ok(report(
+                        ExecutionStatus::ConfirmationRequired,
+                        reason,
+                        None,
+                        proof.generation,
+                    ));
+                }
             }
             SafetyDecision::Deny { reason } => {
                 return Ok(report(
