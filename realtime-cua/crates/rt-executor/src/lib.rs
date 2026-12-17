@@ -187,13 +187,15 @@ impl<'a> ActionExecutor<'a> {
                         }
                         let pid = target.pid;
                         let window_id = target.window_id;
+                        let window_x = target.bounds.x;
+                        let window_y = target.bounds.y;
                         let delivery = self.click_delivery;
                         tokio::task::spawn_blocking(move || {
                             if delivery == ClickDelivery::DirectForeground {
                                 rt_input::post_left_click_foreground(screen_x, screen_y)
                             } else {
                                 rt_input::post_left_click_background(
-                                    pid, screen_x, screen_y, window_id,
+                                    pid, screen_x, screen_y, window_id, window_x, window_y,
                                 )
                             }
                         })

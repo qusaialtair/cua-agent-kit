@@ -1,0 +1,291 @@
+{
+  "config": {
+    "app": "Google Chrome",
+    "window_id": 1631,
+    "iterations": 5,
+    "warmups": 1,
+    "click_delivery": "direct-background",
+    "capture_width": 1024,
+    "agent_steps": 8,
+    "perception_mode": "accessibility",
+    "model": "qwen3-vl:2b-instruct",
+    "model_path": null,
+    "mmproj_path": null,
+    "llama_url": "http://127.0.0.1:11500",
+    "image_min": 512,
+    "image_max": 512,
+    "json_out": "/tmp/rt-small-semantic.json",
+    "telemetry_dir": "/tmp/rt-telemetry-small-semantic",
+    "annotate_target": true,
+    "vision_roi": false
+  },
+  "samples": [
+    {
+      "iteration": 1,
+      "encode_ms": 0.0,
+      "planner_ms": 24.1,
+      "dispatch_ms": 42.003625,
+      "pipeline_ms": 66.103625,
+      "perceive_to_click_ms": 93,
+      "server_total_ms": null,
+      "eval_tokens": null,
+      "verified_effect": true,
+      "process_wall_ms": 1000.687837600708,
+      "target_show_at_ms": 1797486224672,
+      "execution_at_ms": 1797486224765,
+      "planner_raw": "{\"candidate\":\"TARGET\",\"element_index\":16,\"label\":\"TARGET\",\"perception\":\"accessibility\",\"score\":300,\"snapshot_id\":\"s00000187\",\"truncated\":false}",
+      "planner_action": "ElementPress { element_token: \"s00000187:16\", label: \"TARGET\", ui_tree_revision: 1797486224719733 }",
+      "execution": "Executed \u2014 pressed accessibility element `TARGET` through the driver \u2014 Sent, effect not verified: Performed AXPress on [16] AXButton \"TARGET\".",
+      "target": {
+        "frame": {
+          "h": 29.0,
+          "w": 49.0,
+          "x": 856.0,
+          "y": 567.0
+        },
+        "center_norm": [
+          0.4037396121883656,
+          0.6305620608899297
+        ]
+      },
+      "reset": {
+        "reset": true,
+        "generation": 28,
+        "planned_show_at_ms": 1797486224672
+      },
+      "planner_turns": 6,
+      "output_tail": "target: Google Chrome \u2014 rt-cua-target-28-hidden-1797486224672 (pid 643, window 1631)\ninstruction: Click the red TARGET button once.\nfirst frame: seq=1 1024x1211, native 1444x1708\ndriver pixel-frame prime skipped for direct input hot path\nstep 1: encode 0.0 ms, planner time-to-action 30.5 ms, jpeg 0 KiB\nplanner raw: {\"action\":\"noop\",\"reason\":\"no unique accessibility-element target\"}\nplanner action: Noop { reason: Some(\"no unique accessibility-element target matched the instruction\") }\nexecution: Noop \u2014 no unique accessibility-element target matched the instruction (dispatch None ms)\nstep 2: encode 0.0 ms, planner time-to-action 26.5 ms, jpeg 0 KiB\nplanner raw: {\"action\":\"noop\",\"reason\":\"no unique accessibility-element target\"}\nplanner action: Noop { reason: Some(\"no unique accessibility-element target matched the instruction\") }\nexecution: Noop \u2014 no unique accessibility-element target matched the instruction (dispatch None ms)\nstep 3: encode 0.0 ms, planner time-to-action 23.5 ms, jpeg 0 KiB\nplanner raw: {\"action\":\"noop\",\"reason\":\"no unique accessibility-element target\"}\nplanner action: Noop { reason: Some(\"no unique accessibility-element target matched the instruction\") }\nexecution: Noop \u2014 no unique accessibility-element target matched the instruction (dispatch None ms)\nstep 4: encode 0.0 ms, planner time-to-action 27.8 ms, jpeg 0 KiB\nplanner raw: {\"action\":\"noop\",\"reason\":\"no unique accessibility-element target\"}\nplanner action: Noop { reason: Some(\"no unique accessibility-element target matched the instruction\") }\nexecution: Noop \u2014 no unique accessibility-element target matched the instruction (dispatch None ms)\nstep 5: encode 0.0 ms, planner time-to-action 26.3 ms, jpeg 0 KiB\nplanner raw: {\"action\":\"noop\",\"reason\":\"no unique accessibility-element target\"}\nplanner action: Noop { reason: Some(\"no unique accessibility-element target matched the instruction\") }\nexecution: Noop \u2014 no unique accessibility-element target matched the instruction (dispatch None ms)\nstep 6: encode 0.0 ms, planner time-to-action 24.1 ms, jpeg 0 KiB\nplanner raw: {\"candidate\":\"TARGET\",\"element_index\":16,\"label\":\"TARGET\",\"perception\":\"accessibility\",\"score\":300,\"snapshot_id\":\"s00000187\",\"truncated\":false}\nplanner action: ElementPress { element_token: \"s00000187:16\", label: \"TARGET\", ui_tree_revision: 1797486224719733 }\nexecution: Executed \u2014 pressed accessibility element `TARGET` through the driver \u2014 Sent, effect not verified: Performed AXPress on [16] AXButton \"TARGET\".\n\n\ud83e\ude9f After the previous action returned, it opened new window(s): Google Chrome (\"Window\").\n\n\u23ed\ufe0f Window changes not observed: post_action_wait \"none\" returned without waiting. A new window or foreground change seen afterwards is reported on the next action's result. (dispatch Some(42.003625) ms)\nexecution_at_ms: 1797486224765\npost-action evidence: accessibility press was performed; single-click instruction complete\ncapture stopped; frames remained memory-only\n",
+      "error": null
+    },
+    {
+      "iteration": 2,
+      "encode_ms": 0.0,
+      "planner_ms": 22.6,
+      "dispatch_ms": 28.949833,
+      "pipeline_ms": 51.54983300000001,
+      "perceive_to_click_ms": 114,
+      "server_total_ms": null,
+      "eval_tokens": null,
+      "verified_effect": true,
+      "process_wall_ms": 589.1239643096924,
+      "target_show_at_ms": 1797486225986,
+      "execution_at_ms": 1797486226100,
+      "planner_raw": "{\"candidate\":\"TARGET\",\"element_index\":16,\"label\":\"TARGET\",\"perception\":\"accessibility\",\"score\":300,\"snapshot_id\":\"s0000018b\",\"truncated\":false}",
+      "planner_action": "ElementPress { element_token: \"s0000018b:16\", label: \"TARGET\", ui_tree_revision: 1797486226067616 }",
+      "execution": "Executed \u2014 pressed accessibility element `TARGET` through the driver \u2014 Sent, effect not verified: Performed AXPress on [16] AXButton \"TARGET\".",
+      "target": {
+        "frame": {
+          "h": 28.0,
+          "w": 48.0,
+          "x": 741.0,
+          "y": 443.0
+        },
+        "center_norm": [
+          0.24376731301939059,
+          0.4847775175644028
+        ]
+      },
+      "reset": {
+        "reset": true,
+        "generation": 29,
+        "planned_show_at_ms": 1797486225986
+      },
+      "planner_turns": 3,
+      "output_tail": "target: Google Chrome \u2014 rt-cua-target-29-hidden-1797486225986 (pid 643, window 1631)\ninstruction: Click the red TARGET button once.\nfirst frame: seq=1 1024x1211, native 1444x1708\ndriver pixel-frame prime skipped for direct input hot path\nstep 1: encode 0.0 ms, planner time-to-action 23.4 ms, jpeg 0 KiB\nplanner raw: {\"action\":\"noop\",\"reason\":\"no unique accessibility-element target\"}\nplanner action: Noop { reason: Some(\"no unique accessibility-element target matched the instruction\") }\nexecution: Noop \u2014 no unique accessibility-element target matched the instruction (dispatch None ms)\nstep 2: encode 0.0 ms, planner time-to-action 21.4 ms, jpeg 0 KiB\nplanner raw: {\"action\":\"noop\",\"reason\":\"no unique accessibility-element target\"}\nplanner action: Noop { reason: Some(\"no unique accessibility-element target matched the instruction\") }\nexecution: Noop \u2014 no unique accessibility-element target matched the instruction (dispatch None ms)\nstep 3: encode 0.0 ms, planner time-to-action 22.6 ms, jpeg 0 KiB\nplanner raw: {\"candidate\":\"TARGET\",\"element_index\":16,\"label\":\"TARGET\",\"perception\":\"accessibility\",\"score\":300,\"snapshot_id\":\"s0000018b\",\"truncated\":false}\nplanner action: ElementPress { element_token: \"s0000018b:16\", label: \"TARGET\", ui_tree_revision: 1797486226067616 }\nexecution: Executed \u2014 pressed accessibility element `TARGET` through the driver \u2014 Sent, effect not verified: Performed AXPress on [16] AXButton \"TARGET\".\n\n\ud83e\ude9f After the previous action returned, it opened new window(s): Google Chrome (\"Window\").\n\n\u23ed\ufe0f Window changes not observed: post_action_wait \"none\" returned without waiting. A new window or foreground change seen afterwards is reported on the next action's result. (dispatch Some(28.949833) ms)\nexecution_at_ms: 1797486226100\npost-action evidence: accessibility press was performed; single-click instruction complete\ncapture stopped; frames remained memory-only\n",
+      "error": null
+    },
+    {
+      "iteration": 3,
+      "encode_ms": 0.0,
+      "planner_ms": 24.4,
+      "dispatch_ms": 32.026582999999995,
+      "pipeline_ms": 56.426582999999994,
+      "perceive_to_click_ms": 95,
+      "server_total_ms": null,
+      "eval_tokens": null,
+      "verified_effect": true,
+      "process_wall_ms": 697.2959041595459,
+      "target_show_at_ms": 1797486227452,
+      "execution_at_ms": 1797486227547,
+      "planner_raw": "{\"candidate\":\"TARGET\",\"element_index\":16,\"label\":\"TARGET\",\"perception\":\"accessibility\",\"score\":300,\"snapshot_id\":\"s00000190\",\"truncated\":false}",
+      "planner_action": "ElementPress { element_token: \"s00000190:16\", label: \"TARGET\", ui_tree_revision: 1797486227511515 }",
+      "execution": "Executed \u2014 pressed accessibility element `TARGET` through the driver \u2014 Sent, effect not verified: Performed AXPress on [16] AXButton \"TARGET\".",
+      "target": {
+        "frame": {
+          "h": 29.0,
+          "w": 48.0,
+          "x": 1008.0,
+          "y": 655.0
+        },
+        "center_norm": [
+          0.6135734072022161,
+          0.7336065573770492
+        ]
+      },
+      "reset": {
+        "reset": true,
+        "generation": 30,
+        "planned_show_at_ms": 1797486227452
+      },
+      "planner_turns": 4,
+      "output_tail": "target: Google Chrome \u2014 rt-cua-target-30-hidden-1797486227452 (pid 643, window 1631)\ninstruction: Click the red TARGET button once.\nfirst frame: seq=1 1024x1211, native 1444x1708\ndriver pixel-frame prime skipped for direct input hot path\nstep 1: encode 0.0 ms, planner time-to-action 25.2 ms, jpeg 0 KiB\nplanner raw: {\"action\":\"noop\",\"reason\":\"no unique accessibility-element target\"}\nplanner action: Noop { reason: Some(\"no unique accessibility-element target matched the instruction\") }\nexecution: Noop \u2014 no unique accessibility-element target matched the instruction (dispatch None ms)\nstep 2: encode 0.0 ms, planner time-to-action 22.5 ms, jpeg 0 KiB\nplanner raw: {\"action\":\"noop\",\"reason\":\"no unique accessibility-element target\"}\nplanner action: Noop { reason: Some(\"no unique accessibility-element target matched the instruction\") }\nexecution: Noop \u2014 no unique accessibility-element target matched the instruction (dispatch None ms)\nstep 3: encode 0.0 ms, planner time-to-action 21.5 ms, jpeg 0 KiB\nplanner raw: {\"action\":\"noop\",\"reason\":\"no unique accessibility-element target\"}\nplanner action: Noop { reason: Some(\"no unique accessibility-element target matched the instruction\") }\nexecution: Noop \u2014 no unique accessibility-element target matched the instruction (dispatch None ms)\nstep 4: encode 0.0 ms, planner time-to-action 24.4 ms, jpeg 0 KiB\nplanner raw: {\"candidate\":\"TARGET\",\"element_index\":16,\"label\":\"TARGET\",\"perception\":\"accessibility\",\"score\":300,\"snapshot_id\":\"s00000190\",\"truncated\":false}\nplanner action: ElementPress { element_token: \"s00000190:16\", label: \"TARGET\", ui_tree_revision: 1797486227511515 }\nexecution: Executed \u2014 pressed accessibility element `TARGET` through the driver \u2014 Sent, effect not verified: Performed AXPress on [16] AXButton \"TARGET\".\n\n\ud83e\ude9f After the previous action returned, it opened new window(s): Google Chrome (\"Window\").\n\n\u23ed\ufe0f Window changes not observed: post_action_wait \"none\" returned without waiting. A new window or foreground change seen afterwards is reported on the next action's result. (dispatch Some(32.026582999999995) ms)\nexecution_at_ms: 1797486227547\npost-action evidence: accessibility press was performed; single-click instruction complete\ncapture stopped; frames remained memory-only\n",
+      "error": null
+    },
+    {
+      "iteration": 4,
+      "encode_ms": 0.0,
+      "planner_ms": 32.1,
+      "dispatch_ms": 50.196208,
+      "pipeline_ms": 82.29620800000001,
+      "perceive_to_click_ms": 124,
+      "server_total_ms": null,
+      "eval_tokens": null,
+      "verified_effect": true,
+      "process_wall_ms": 859.1806888580322,
+      "target_show_at_ms": 1797486229021,
+      "execution_at_ms": 1797486229145,
+      "planner_raw": "{\"candidate\":\"TARGET\",\"element_index\":16,\"label\":\"TARGET\",\"perception\":\"accessibility\",\"score\":300,\"snapshot_id\":\"s00000196\",\"truncated\":false}",
+      "planner_action": "ElementPress { element_token: \"s00000196:16\", label: \"TARGET\", ui_tree_revision: 1797486229091553 }",
+      "execution": "Executed \u2014 pressed accessibility element `TARGET` through the driver \u2014 Sent, effect not verified: Performed AXPress on [16] AXButton \"TARGET\".",
+      "target": {
+        "frame": {
+          "h": 28.0,
+          "w": 49.0,
+          "x": 892.0,
+          "y": 531.0
+        },
+        "center_norm": [
+          0.453601108033241,
+          0.5878220140515222
+        ]
+      },
+      "reset": {
+        "reset": true,
+        "generation": 31,
+        "planned_show_at_ms": 1797486229021
+      },
+      "planner_turns": 5,
+      "output_tail": "target: Google Chrome \u2014 rt-cua-target-31-hidden-1797486229021 (pid 643, window 1631)\ninstruction: Click the red TARGET button once.\nfirst frame: seq=1 1024x1211, native 1444x1708\ndriver pixel-frame prime skipped for direct input hot path\nstep 1: encode 0.0 ms, planner time-to-action 27.0 ms, jpeg 0 KiB\nplanner raw: {\"action\":\"noop\",\"reason\":\"no unique accessibility-element target\"}\nplanner action: Noop { reason: Some(\"no unique accessibility-element target matched the instruction\") }\nexecution: Noop \u2014 no unique accessibility-element target matched the instruction (dispatch None ms)\nstep 2: encode 0.0 ms, planner time-to-action 34.0 ms, jpeg 0 KiB\nplanner raw: {\"action\":\"noop\",\"reason\":\"no unique accessibility-element target\"}\nplanner action: Noop { reason: Some(\"no unique accessibility-element target matched the instruction\") }\nexecution: Noop \u2014 no unique accessibility-element target matched the instruction (dispatch None ms)\nstep 3: encode 0.0 ms, planner time-to-action 31.9 ms, jpeg 0 KiB\nplanner raw: {\"action\":\"noop\",\"reason\":\"no unique accessibility-element target\"}\nplanner action: Noop { reason: Some(\"no unique accessibility-element target matched the instruction\") }\nexecution: Noop \u2014 no unique accessibility-element target matched the instruction (dispatch None ms)\nstep 4: encode 0.0 ms, planner time-to-action 25.5 ms, jpeg 0 KiB\nplanner raw: {\"action\":\"noop\",\"reason\":\"no unique accessibility-element target\"}\nplanner action: Noop { reason: Some(\"no unique accessibility-element target matched the instruction\") }\nexecution: Noop \u2014 no unique accessibility-element target matched the instruction (dispatch None ms)\nstep 5: encode 0.0 ms, planner time-to-action 32.1 ms, jpeg 0 KiB\nplanner raw: {\"candidate\":\"TARGET\",\"element_index\":16,\"label\":\"TARGET\",\"perception\":\"accessibility\",\"score\":300,\"snapshot_id\":\"s00000196\",\"truncated\":false}\nplanner action: ElementPress { element_token: \"s00000196:16\", label: \"TARGET\", ui_tree_revision: 1797486229091553 }\nexecution: Executed \u2014 pressed accessibility element `TARGET` through the driver \u2014 Sent, effect not verified: Performed AXPress on [16] AXButton \"TARGET\".\n\n\ud83e\ude9f After the previous action returned, it opened new window(s): Google Chrome (\"Window\").\n\n\u23ed\ufe0f Window changes not observed: post_action_wait \"none\" returned without waiting. A new window or foreground change seen afterwards is reported on the next action's result. (dispatch Some(50.196208) ms)\nexecution_at_ms: 1797486229145\npost-action evidence: accessibility press was performed; single-click instruction complete\ncapture stopped; frames remained memory-only\n",
+      "error": null
+    },
+    {
+      "iteration": 5,
+      "encode_ms": 0.0,
+      "planner_ms": 26.7,
+      "dispatch_ms": 13.855166,
+      "pipeline_ms": 40.555166,
+      "perceive_to_click_ms": 57,
+      "server_total_ms": null,
+      "eval_tokens": null,
+      "verified_effect": true,
+      "process_wall_ms": 920.600175857544,
+      "target_show_at_ms": 1797486230782,
+      "execution_at_ms": 1797486230839,
+      "planner_raw": "{\"candidate\":\"TARGET\",\"element_index\":16,\"label\":\"TARGET\",\"perception\":\"accessibility\",\"score\":300,\"snapshot_id\":\"s0000019d\",\"truncated\":false}",
+      "planner_action": "ElementPress { element_token: \"s0000019d:16\", label: \"TARGET\", ui_tree_revision: 1797486230821775 }",
+      "execution": "Executed \u2014 pressed accessibility element `TARGET` through the driver \u2014 Sent, effect not verified: Performed AXPress on [16] AXButton \"TARGET\".",
+      "target": {
+        "frame": {
+          "h": 28.0,
+          "w": 48.0,
+          "x": 777.0,
+          "y": 406.0
+        },
+        "center_norm": [
+          0.29362880886426596,
+          0.4414519906323185
+        ]
+      },
+      "reset": {
+        "reset": true,
+        "generation": 32,
+        "planned_show_at_ms": 1797486230782
+      },
+      "planner_turns": 6,
+      "output_tail": "target: Google Chrome \u2014 rt-cua-target-32-hidden-1797486230782 (pid 643, window 1631)\ninstruction: Click the red TARGET button once.\nfirst frame: seq=1 1024x1211, native 1444x1708\ndriver pixel-frame prime skipped for direct input hot path\nstep 1: encode 0.0 ms, planner time-to-action 22.2 ms, jpeg 0 KiB\nplanner raw: {\"action\":\"noop\",\"reason\":\"no unique accessibility-element target\"}\nplanner action: Noop { reason: Some(\"no unique accessibility-element target matched the instruction\") }\nexecution: Noop \u2014 no unique accessibility-element target matched the instruction (dispatch None ms)\nstep 2: encode 0.0 ms, planner time-to-action 27.2 ms, jpeg 0 KiB\nplanner raw: {\"action\":\"noop\",\"reason\":\"no unique accessibility-element target\"}\nplanner action: Noop { reason: Some(\"no unique accessibility-element target matched the instruction\") }\nexecution: Noop \u2014 no unique accessibility-element target matched the instruction (dispatch None ms)\nstep 3: encode 0.0 ms, planner time-to-action 21.4 ms, jpeg 0 KiB\nplanner raw: {\"action\":\"noop\",\"reason\":\"no unique accessibility-element target\"}\nplanner action: Noop { reason: Some(\"no unique accessibility-element target matched the instruction\") }\nexecution: Noop \u2014 no unique accessibility-element target matched the instruction (dispatch None ms)\nstep 4: encode 0.0 ms, planner time-to-action 21.6 ms, jpeg 0 KiB\nplanner raw: {\"action\":\"noop\",\"reason\":\"no unique accessibility-element target\"}\nplanner action: Noop { reason: Some(\"no unique accessibility-element target matched the instruction\") }\nexecution: Noop \u2014 no unique accessibility-element target matched the instruction (dispatch None ms)\nstep 5: encode 0.0 ms, planner time-to-action 35.1 ms, jpeg 0 KiB\nplanner raw: {\"action\":\"noop\",\"reason\":\"no unique accessibility-element target\"}\nplanner action: Noop { reason: Some(\"no unique accessibility-element target matched the instruction\") }\nexecution: Noop \u2014 no unique accessibility-element target matched the instruction (dispatch None ms)\nstep 6: encode 0.0 ms, planner time-to-action 26.7 ms, jpeg 0 KiB\nplanner raw: {\"candidate\":\"TARGET\",\"element_index\":16,\"label\":\"TARGET\",\"perception\":\"accessibility\",\"score\":300,\"snapshot_id\":\"s0000019d\",\"truncated\":false}\nplanner action: ElementPress { element_token: \"s0000019d:16\", label: \"TARGET\", ui_tree_revision: 1797486230821775 }\nexecution: Executed \u2014 pressed accessibility element `TARGET` through the driver \u2014 Sent, effect not verified: Performed AXPress on [16] AXButton \"TARGET\".\n\n\ud83e\ude9f After the previous action returned, it opened new window(s): Google Chrome (\"Window\").\n\n\u23ed\ufe0f Window changes not observed: post_action_wait \"none\" returned without waiting. A new window or foreground change seen afterwards is reported on the next action's result. (dispatch Some(13.855166) ms)\nexecution_at_ms: 1797486230839\npost-action evidence: accessibility press was performed; single-click instruction complete\ncapture stopped; frames remained memory-only\n",
+      "error": null
+    },
+    {
+      "iteration": 6,
+      "encode_ms": 0.0,
+      "planner_ms": 22.2,
+      "dispatch_ms": 29.139083,
+      "pipeline_ms": 51.339083,
+      "perceive_to_click_ms": 78,
+      "server_total_ms": null,
+      "eval_tokens": null,
+      "verified_effect": true,
+      "process_wall_ms": 562.1519088745117,
+      "target_show_at_ms": 1797486232049,
+      "execution_at_ms": 1797486232127,
+      "planner_raw": "{\"candidate\":\"TARGET\",\"element_index\":16,\"label\":\"TARGET\",\"perception\":\"accessibility\",\"score\":300,\"snapshot_id\":\"s000001a1\",\"truncated\":false}",
+      "planner_action": "ElementPress { element_token: \"s000001a1:16\", label: \"TARGET\", ui_tree_revision: 1797486232094643 }",
+      "execution": "Executed \u2014 pressed accessibility element `TARGET` through the driver \u2014 Sent, effect not verified: Performed AXPress on [16] AXButton \"TARGET\".",
+      "target": {
+        "frame": {
+          "h": 29.0,
+          "w": 49.0,
+          "x": 661.0,
+          "y": 618.0
+        },
+        "center_norm": [
+          0.13365650969529086,
+          0.6902810304449649
+        ]
+      },
+      "reset": {
+        "reset": true,
+        "generation": 33,
+        "planned_show_at_ms": 1797486232049
+      },
+      "planner_turns": 3,
+      "output_tail": "target: Google Chrome \u2014 rt-cua-target-33-hidden-1797486232049 (pid 643, window 1631)\ninstruction: Click the red TARGET button once.\nfirst frame: seq=1 1024x1211, native 1444x1708\ndriver pixel-frame prime skipped for direct input hot path\nstep 1: encode 0.0 ms, planner time-to-action 25.4 ms, jpeg 0 KiB\nplanner raw: {\"action\":\"noop\",\"reason\":\"no unique accessibility-element target\"}\nplanner action: Noop { reason: Some(\"no unique accessibility-element target matched the instruction\") }\nexecution: Noop \u2014 no unique accessibility-element target matched the instruction (dispatch None ms)\nstep 2: encode 0.0 ms, planner time-to-action 21.7 ms, jpeg 0 KiB\nplanner raw: {\"action\":\"noop\",\"reason\":\"no unique accessibility-element target\"}\nplanner action: Noop { reason: Some(\"no unique accessibility-element target matched the instruction\") }\nexecution: Noop \u2014 no unique accessibility-element target matched the instruction (dispatch None ms)\nstep 3: encode 0.0 ms, planner time-to-action 22.2 ms, jpeg 0 KiB\nplanner raw: {\"candidate\":\"TARGET\",\"element_index\":16,\"label\":\"TARGET\",\"perception\":\"accessibility\",\"score\":300,\"snapshot_id\":\"s000001a1\",\"truncated\":false}\nplanner action: ElementPress { element_token: \"s000001a1:16\", label: \"TARGET\", ui_tree_revision: 1797486232094643 }\nexecution: Executed \u2014 pressed accessibility element `TARGET` through the driver \u2014 Sent, effect not verified: Performed AXPress on [16] AXButton \"TARGET\".\n\n\ud83e\ude9f After the previous action returned, it opened new window(s): Google Chrome (\"Window\").\n\n\u23ed\ufe0f Window changes not observed: post_action_wait \"none\" returned without waiting. A new window or foreground change seen afterwards is reported on the next action's result. (dispatch Some(29.139083) ms)\nexecution_at_ms: 1797486232127\npost-action evidence: accessibility press was performed; single-click instruction complete\ncapture stopped; frames remained memory-only\n",
+      "error": null
+    }
+  ],
+  "verified_count": 5,
+  "no_dispatch_count": 0,
+  "perceive_to_click_ms": {
+    "count": 5,
+    "mean": 93.6,
+    "p50": 95.0,
+    "p95": 122.0,
+    "min": 57,
+    "max": 124
+  },
+  "pipeline_ms": {
+    "count": 5,
+    "mean": 56.4,
+    "p50": 51.5,
+    "p95": 77.1,
+    "min": 40.6,
+    "max": 82.3
+  },
+  "encode_ms": {
+    "count": 5,
+    "mean": 0.0,
+    "p50": 0.0,
+    "p95": 0.0,
+    "min": 0.0,
+    "max": 0.0
+  },
+  "planner_ms": {
+    "count": 5,
+    "mean": 25.6,
+    "p50": 24.4,
+    "p95": 31.0,
+    "min": 22.2,
+    "max": 32.1
+  },
+  "dispatch_ms": {
+    "count": 5,
+    "mean": 30.8,
+    "p50": 29.1,
+    "p95": 46.6,
+    "min": 13.9,
+    "max": 50.2
+  },
+  "eval_tokens": {
+    "count": 0
+  }
+}

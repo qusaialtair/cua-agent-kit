@@ -5,7 +5,7 @@ Python is used only as offline orchestration. The measured hot path is the Rust
 `rtd` process: capture, JPEG encode, llama.cpp planning, freshness checks, and
 macOS input dispatch.
 """
-import argparse,base64,json,os,re,socket,statistics,subprocess,sys,time,urllib.request
+import argparse,base64,json,os,re,socket,statistics,subprocess,sys,threading,time,urllib.request
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -66,18 +66,46 @@ def window(args):
             return w
     raise RuntimeError(f'window {args.window_id} not found for {args.app}')
 
+def parse_fixture_title(title):
+    hidden=re.search(r'rt-cua-target-(\d+)-hidden-(\d+)',title or '')
+    if hidden:
+        return {'reset':True,'generation':int(hidden.group(1)),'planned_show_at_ms':int(hidden.group(2))}
+    shown=re.search(r'rt-cua-target-(\d+)-shown-(\d+)',title or '')
+    if shown:
+        return {'reset':True,'generation':int(shown.group(1)),'shown_at_ms':int(shown.group(2))}
+    if (title or '').startswith('rt-cua-target-'):
+        return {'reset':True}
+    return None
+
 def reset_fixture(args):
     w=window(args)
+    before=parse_fixture_title(w.get('title',''))
+    before_generation=before.get('generation') if before else None
     call('hotkey',{'pid':w['pid'],'window_id':args.window_id,'keys':['cmd','r'],'delivery_mode':'foreground'})
     deadline=time.time()+2.5
     while time.time()<deadline:
         time.sleep(.15)
         try:
-            if window(args).get('title','').startswith('rt-cua-target-'):
-                return True
+            info=parse_fixture_title(window(args).get('title',''))
+            if info and (before_generation is None or info.get('generation')!=before_generation):
+                return info
         except Exception:
             pass
-    return False
+    return None
+
+def watch_target_shown(args,stop,result,expected_generation=None):
+    while not stop.is_set():
+        try:
+            title=window(args).get('title','')
+            shown=re.search(r'rt-cua-target-(\d+)-shown-(\d+)',title)
+            if shown and (expected_generation is None or int(shown.group(1))==expected_generation):
+                result['shown_at_ms']=int(shown.group(2))
+                return
+            if title=='rt-cua-clicked':
+                return
+        except Exception:
+            pass
+        time.sleep(.01)
 
 def target_geometry(args):
     w=window(args)
@@ -112,6 +140,10 @@ def percentile(vals,q):
 def stats(vals):
     return {'count':len(vals),'mean':round(statistics.mean(vals),1),'p50':round(percentile(vals,.5),1),'p95':round(percentile(vals,.95),1),'min':round(min(vals),1),'max':round(max(vals),1)} if vals else {'count':0}
 
+def last_match(pattern,text,flags=0):
+    matches=list(re.finditer(pattern,text,flags))
+    return matches[-1] if matches else None
+
 def main():
     ap=argparse.ArgumentParser()
     ap.add_argument('--app',default='Safari')
@@ -120,6 +152,7 @@ def main():
     ap.add_argument('--warmups',type=int,default=1)
     ap.add_argument('--click-delivery',default='direct-background',choices=['direct-background','direct-foreground','driver-background'])
     ap.add_argument('--capture-width',type=int,default=1024)
+    ap.add_argument('--agent-steps',type=int,default=8,help='maximum planner/executor turns; spontaneous targets usually require initial no-op turns')
     ap.add_argument('--perception-mode',default='auto',choices=['auto','accessibility','vision'])
     ap.add_argument('--model',default='qwen3-vl:2b-instruct')
     ap.add_argument('--model-path')
@@ -128,55 +161,76 @@ def main():
     ap.add_argument('--image-min',type=int,default=512)
     ap.add_argument('--image-max',type=int,default=512)
     ap.add_argument('--json-out')
-    ap.add_argument('--annotate-target',action='store_true',help='read the controlled TARGET geometry before launch for accuracy analysis (this pre-warms the AX path)')
+    ap.add_argument('--telemetry-dir',help='write per-iteration rtd JSONL telemetry files to this directory')
+    ap.add_argument('--annotate-target',action='store_true',help='read the controlled TARGET geometry after the agent finishes for coordinate-error analysis')
+    ap.add_argument('--vision-roi',action='store_true',help='enable experimental change-driven ROI cropping in rtd')
     args=ap.parse_args()
     if not RTD.exists(): raise SystemExit(f'{RTD} does not exist; run cargo build --release --workspace')
-    server=ensure_server(args) if args.perception_mode=='vision' else None
+    server=ensure_server(args) if args.perception_mode=='vision' or (args.perception_mode=='auto' and args.model_path) else None
     rows=[]
     try:
         for i in range(1,args.iterations+args.warmups+1):
-            if not reset_fixture(args):
-                raise RuntimeError('controlled fixture did not reset to rt-cua-target')
-            target_info=target_geometry(args) if args.annotate_target else None
+            reset_info=reset_fixture(args)
+            if not reset_info:
+                raise RuntimeError('controlled fixture did not reset to a hidden rt-cua-target state')
             started=time.time()
-            cmd=[str(RTD),'run','Click the red TARGET button once.','--app',args.app,'--window-id',str(args.window_id),'--max-steps','1','--click-delivery',args.click_delivery,'--capture-width',str(args.capture_width),'--perception-mode',args.perception_mode,'--model',args.model,'--llama-url',args.llama_url,'--llama-image-min-tokens',str(args.image_min),'--llama-image-max-tokens',str(args.image_max)]
+            cmd=[str(RTD),'run','Click the red TARGET button once.','--app',args.app,'--window-id',str(args.window_id),'--max-steps',str(args.agent_steps),'--click-delivery',args.click_delivery,'--capture-width',str(args.capture_width),'--perception-mode',args.perception_mode,'--model',args.model,'--llama-url',args.llama_url,'--llama-image-min-tokens',str(args.image_min),'--llama-image-max-tokens',str(args.image_max)]
             if args.model_path:
                 cmd.extend(['--llama-model-path',args.model_path,'--llama-mmproj-path',args.mmproj_path])
-            proc=subprocess.run(cmd,capture_output=True,text=True,timeout=90)
+            if args.telemetry_dir:
+                telemetry_dir=Path(args.telemetry_dir); telemetry_dir.mkdir(parents=True,exist_ok=True)
+                cmd.extend(['--telemetry-jsonl',str(telemetry_dir/f'iteration-{i}.jsonl')])
+            if args.vision_roi:
+                cmd.append('--vision-roi')
+            stop_watcher=threading.Event(); watcher_result={}
+            watcher=threading.Thread(target=watch_target_shown,args=(args,stop_watcher,watcher_result,reset_info.get('generation')),daemon=True)
+            watcher.start()
+            try:
+                proc=subprocess.run(cmd,capture_output=True,text=True,timeout=90)
+            finally:
+                stop_watcher.set(); watcher.join(.2)
             wall=(time.time()-started)*1000
             out=proc.stdout+proc.stderr
             if proc.returncode!=0:
                 raise RuntimeError('rtd failed:\n'+out)
-            step=re.search(r'encode ([0-9.]+) ms, planner time-to-action ([0-9.]+) ms',out)
-            dispatch=re.search(r'dispatch Some\(([0-9.]+)\) ms',out)
-            final=re.search(r'server total Some\(([0-9.]+)\) ms, eval tokens Some\((\d+)\)',out)
-            planner_raw=re.search(r'^planner raw: (.*)$',out,re.MULTILINE)
-            planner_action=re.search(r'^planner action: (.*)$',out,re.MULTILINE)
-            execution=re.search(r'^execution: (.*)$',out,re.MULTILINE)
+            target_info=target_geometry(args) if args.annotate_target else None
+            step=last_match(r'encode ([0-9.]+) ms, planner time-to-action ([0-9.]+) ms',out)
+            dispatch=last_match(r'dispatch Some\(([0-9.]+)\) ms',out)
+            final=last_match(r'server total Some\(([0-9.]+)\) ms, eval tokens Some\((\d+)\)',out)
+            execution_at=last_match(r'^execution_at_ms: (\d+)$',out,re.MULTILINE)
+            planner_raw=last_match(r'^planner raw: (.*)$',out,re.MULTILINE)
+            planner_action=last_match(r'^planner action: (.*)$',out,re.MULTILINE)
+            execution=last_match(r'^execution: (.*)$',out,re.MULTILINE)
             verified=clicked(args)
             planner_raw_value=planner_raw.group(1) if planner_raw else None
             planner_action_value=planner_action.group(1) if planner_action else None
             execution_value=execution.group(1) if execution else None
+            execution_at_ms=int(execution_at.group(1)) if execution_at else None
+            shown_at_ms=watcher_result.get('shown_at_ms') or reset_info.get('shown_at_ms') or reset_info.get('planned_show_at_ms')
             if not step:
-                row={'iteration':i,'encode_ms':None,'planner_ms':None,'dispatch_ms':None,'perceive_to_click_ms':None,'server_total_ms':None,'eval_tokens':None,'verified_effect':verified,'process_wall_ms':wall,'planner_raw':planner_raw_value,'planner_action':planner_action_value,'execution':execution_value,'target':target_info,'error':'no planner step parsed','output_tail':out[-1200:]}
+                row={'iteration':i,'encode_ms':None,'planner_ms':None,'dispatch_ms':None,'pipeline_ms':None,'perceive_to_click_ms':None,'server_total_ms':None,'eval_tokens':None,'verified_effect':verified,'process_wall_ms':wall,'target_show_at_ms':shown_at_ms,'execution_at_ms':execution_at_ms,'planner_raw':planner_raw_value,'planner_action':planner_action_value,'execution':execution_value,'target':target_info,'reset':reset_info,'error':'no planner step parsed','output_tail':out[-1200:]}
                 rows.append(row)
                 print(('warmup' if i<=args.warmups else 'sample')+f' {i}: no planner step parsed, verified={verified}')
                 continue
             encode_ms=float(step.group(1)); planner_ms=float(step.group(2))
             dispatch_ms=float(dispatch.group(1)) if dispatch else None
-            perceive_ms=encode_ms+planner_ms+dispatch_ms if dispatch_ms is not None else None
-            row={'iteration':i,'encode_ms':encode_ms,'planner_ms':planner_ms,'dispatch_ms':dispatch_ms,'perceive_to_click_ms':perceive_ms,'server_total_ms':float(final.group(1)) if final else None,'eval_tokens':int(final.group(2)) if final else None,'verified_effect':verified,'process_wall_ms':wall,'planner_raw':planner_raw_value,'planner_action':planner_action_value,'execution':execution_value,'target':target_info,'error':None if dispatch else 'no dispatch parsed'}
+            pipeline_ms=encode_ms+planner_ms+dispatch_ms if dispatch_ms is not None else None
+            if execution_at_ms is not None and shown_at_ms is not None:
+                perceive_ms=execution_at_ms-shown_at_ms
+            else:
+                perceive_ms=pipeline_ms
+            row={'iteration':i,'encode_ms':encode_ms,'planner_ms':planner_ms,'dispatch_ms':dispatch_ms,'pipeline_ms':pipeline_ms,'perceive_to_click_ms':perceive_ms,'server_total_ms':float(final.group(1)) if final else None,'eval_tokens':int(final.group(2)) if final else None,'verified_effect':verified,'process_wall_ms':wall,'target_show_at_ms':shown_at_ms,'execution_at_ms':execution_at_ms,'planner_raw':planner_raw_value,'planner_action':planner_action_value,'execution':execution_value,'target':target_info,'reset':reset_info,'planner_turns':len(re.findall(r'^step \d+:',out,re.MULTILINE)),'output_tail':out[-5000:],'error':None if dispatch else 'no dispatch parsed'}
             rows.append(row)
             label='warmup' if i<=args.warmups else 'sample'
             if perceive_ms is None:
                 print(f'{label} {i}: planner {planner_ms:.1f} ms, no dispatch, verified={verified}')
             else:
-                print(f"{label} {i}: perceive-to-click {perceive_ms:.1f} ms (encode {encode_ms:.1f}, planner {planner_ms:.1f}, dispatch {dispatch_ms:.1f}), verified={verified}")
+                print(f"{label} {i}: perceive-to-click {perceive_ms:.1f} ms (pipeline {pipeline_ms:.1f}; encode {encode_ms:.1f}, planner {planner_ms:.1f}, dispatch {dispatch_ms:.1f}), verified={verified}")
     finally:
         if server is not None:
             server.terminate()
     samples=rows[args.warmups:]
-    result={'config':vars(args),'samples':rows,'verified_count':sum(1 for r in samples if r['verified_effect']),'no_dispatch_count':sum(1 for r in samples if r.get('error')),'perceive_to_click_ms':stats([r['perceive_to_click_ms'] for r in samples if r['perceive_to_click_ms'] is not None]),'encode_ms':stats([r['encode_ms'] for r in samples if r['encode_ms'] is not None]),'planner_ms':stats([r['planner_ms'] for r in samples if r['planner_ms'] is not None]),'dispatch_ms':stats([r['dispatch_ms'] for r in samples if r['dispatch_ms'] is not None]),'eval_tokens':stats([float(r['eval_tokens']) for r in samples if r['eval_tokens'] is not None])}
+    result={'config':vars(args),'samples':rows,'verified_count':sum(1 for r in samples if r['verified_effect']),'no_dispatch_count':sum(1 for r in samples if r.get('error')),'perceive_to_click_ms':stats([r['perceive_to_click_ms'] for r in samples if r['perceive_to_click_ms'] is not None]),'pipeline_ms':stats([r.get('pipeline_ms') for r in samples if r.get('pipeline_ms') is not None]),'encode_ms':stats([r['encode_ms'] for r in samples if r['encode_ms'] is not None]),'planner_ms':stats([r['planner_ms'] for r in samples if r['planner_ms'] is not None]),'dispatch_ms':stats([r['dispatch_ms'] for r in samples if r['dispatch_ms'] is not None]),'eval_tokens':stats([float(r['eval_tokens']) for r in samples if r['eval_tokens'] is not None])}
     print(json.dumps(result,indent=2))
     if args.json_out:
         Path(args.json_out).write_text(json.dumps(result,indent=2))

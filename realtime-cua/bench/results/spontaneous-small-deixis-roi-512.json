@@ -1,0 +1,296 @@
+{
+  "config": {
+    "app": "Google Chrome",
+    "window_id": 1631,
+    "iterations": 5,
+    "warmups": 1,
+    "click_delivery": "direct-background",
+    "capture_width": 1024,
+    "agent_steps": 8,
+    "perception_mode": "vision",
+    "model": "deixis-0.8b",
+    "model_path": "/Users/qusaialtair/Downloads/cua+/models/deixis-0.8b/Deixis-0.8B-Q4_K_M.gguf",
+    "mmproj_path": "/Users/qusaialtair/Downloads/cua+/models/deixis-0.8b/mmproj-Deixis-0.8B-F16.gguf",
+    "llama_url": "http://127.0.0.1:11500",
+    "image_min": 512,
+    "image_max": 512,
+    "json_out": "/tmp/rt-small-roi-v2.json",
+    "telemetry_dir": "/tmp/rt-telemetry-small-roi-v2",
+    "annotate_target": true,
+    "vision_roi": true
+  },
+  "samples": [
+    {
+      "iteration": 1,
+      "encode_ms": 1.9,
+      "planner_ms": 1181.6,
+      "dispatch_ms": 69.824292,
+      "pipeline_ms": 1253.324292,
+      "perceive_to_click_ms": 1879,
+      "server_total_ms": 1180.434,
+      "eval_tokens": 17,
+      "verified_effect": true,
+      "process_wall_ms": 3020.5581188201904,
+      "target_show_at_ms": 1797486054115,
+      "execution_at_ms": 1797486055994,
+      "planner_raw": "{\"action\":\"click\",\"x\":500.0,\"y\":490.0}",
+      "planner_action": "Click { x: 0.203125, y: 0.40825763831544176 }",
+      "execution": "Executed \u2014 clicked normalized (0.203,0.408) at screen logical (735.7,391.7) through DirectBackground (dispatch Some(69.824292) ms)",
+      "target": {
+        "frame": {
+          "h": 28.0,
+          "w": 48.0,
+          "x": 712.0,
+          "y": 377.0
+        },
+        "center_norm": [
+          0.203601108033241,
+          0.40749414519906324
+        ]
+      },
+      "reset": {
+        "reset": true,
+        "generation": 16,
+        "planned_show_at_ms": 1797486054110
+      },
+      "planner_turns": 1,
+      "output_tail": "target: Google Chrome \u2014 rt-cua-target-16-hidden-1797486054110 (pid 643, window 1631)\ninstruction: Click the red TARGET button once.\nfirst frame: seq=1 1024x1211, native 1444x1708\ndriver pixel-frame prime skipped for direct input hot path\nllama planner backend already healthy at http://127.0.0.1:11500\nwarming local planner deixis-0.8b via Llama ...\nplanner warm in 965.2 ms\nvisual observation changed while the planner was warming; replanning from the newest frame\nvision ROI: crop 192x160 at (112,416) from 1024x1211\nstep 2: encode 1.9 ms, planner time-to-action 1181.6 ms, jpeg 2 KiB\nplanner raw: {\"action\":\"click\",\"x\":500.0,\"y\":490.0}\nplanner action: Click { x: 0.203125, y: 0.40825763831544176 }\nexecution: Executed \u2014 clicked normalized (0.203,0.408) at screen logical (735.7,391.7) through DirectBackground (dispatch Some(69.824292) ms)\nexecution_at_ms: 1797486055994\nplanner final: server total Some(1180.434) ms, eval tokens Some(17)\nwarning: final planner action differed from streamed ready action\npost-action evidence: visual change observed; single-click instruction complete\ncapture stopped; frames remained memory-only\n",
+      "error": null
+    },
+    {
+      "iteration": 2,
+      "encode_ms": 3.0,
+      "planner_ms": 1254.5,
+      "dispatch_ms": 68.033333,
+      "pipeline_ms": 1325.533333,
+      "perceive_to_click_ms": 1396,
+      "server_total_ms": 1245.7959999999998,
+      "eval_tokens": 17,
+      "verified_effect": true,
+      "process_wall_ms": 2979.7329902648926,
+      "target_show_at_ms": 1797486057538,
+      "execution_at_ms": 1797486058934,
+      "planner_raw": "{\"action\":\"click\",\"x\":500.0,\"y\":500.0}",
+      "planner_action": "Click { x: 0.5703125, y: 0.6540049545829892 }",
+      "execution": "Executed \u2014 clicked normalized (0.570,0.654) at screen logical (1000.8,601.5) through DirectBackground (dispatch Some(68.033333) ms)",
+      "target": {
+        "frame": {
+          "h": 29.0,
+          "w": 48.0,
+          "x": 979.0,
+          "y": 589.0
+        },
+        "center_norm": [
+          0.5734072022160664,
+          0.6563231850117096
+        ]
+      },
+      "reset": {
+        "reset": true,
+        "generation": 17,
+        "planned_show_at_ms": 1797486057535
+      },
+      "planner_turns": 1,
+      "output_tail": "target: Google Chrome \u2014 rt-cua-target-17-hidden-1797486057535 (pid 643, window 1631)\ninstruction: Click the red TARGET button once.\nfirst frame: seq=1 1024x1211, native 1444x1708\ndriver pixel-frame prime skipped for direct input hot path\nllama planner backend already healthy at http://127.0.0.1:11500\nwarming local planner deixis-0.8b via Llama ...\nplanner warm in 107.7 ms\nvisual observation changed while the planner was in flight; cancelled the stale request and replanning\nvision ROI: crop 176x144 at (496,720) from 1024x1211\nstep 2: encode 3.0 ms, planner time-to-action 1254.5 ms, jpeg 2 KiB\nplanner raw: {\"action\":\"click\",\"x\":500.0,\"y\":500.0}\nplanner action: Click { x: 0.5703125, y: 0.6540049545829892 }\nexecution: Executed \u2014 clicked normalized (0.570,0.654) at screen logical (1000.8,601.5) through DirectBackground (dispatch Some(68.033333) ms)\nexecution_at_ms: 1797486058934\nplanner final: server total Some(1245.7959999999998) ms, eval tokens Some(17)\nwarning: final planner action differed from streamed ready action\npost-action evidence: visual change observed; single-click instruction complete\ncapture stopped; frames remained memory-only\n",
+      "error": null
+    },
+    {
+      "iteration": 3,
+      "encode_ms": 1.5,
+      "planner_ms": 2036.7,
+      "dispatch_ms": 73.531583,
+      "pipeline_ms": 2111.7315830000002,
+      "perceive_to_click_ms": 2180,
+      "server_total_ms": 1230.549,
+      "eval_tokens": 17,
+      "verified_effect": true,
+      "process_wall_ms": 3275.067090988159,
+      "target_show_at_ms": 1797486061790,
+      "execution_at_ms": 1797486063970,
+      "planner_raw": "{\"action\":\"click\",\"x\":500.0,\"y\":500.0}",
+      "planner_action": "Click { x: 0.4140625, y: 0.5086705202312138 }",
+      "execution": "Executed \u2014 clicked normalized (0.414,0.509) at screen logical (888.0,477.4) through DirectBackground (dispatch Some(73.531583) ms)",
+      "target": {
+        "frame": {
+          "h": 28.0,
+          "w": 49.0,
+          "x": 863.0,
+          "y": 465.0
+        },
+        "center_norm": [
+          0.4134349030470914,
+          0.5105386416861827
+        ]
+      },
+      "reset": {
+        "reset": true,
+        "generation": 18,
+        "planned_show_at_ms": 1797486061782
+      },
+      "planner_turns": 1,
+      "output_tail": "target: Google Chrome \u2014 rt-cua-target-18-hidden-1797486061782 (pid 643, window 1631)\ninstruction: Click the red TARGET button once.\nfirst frame: seq=1 1024x1211, native 1444x1708\ndriver pixel-frame prime skipped for direct input hot path\nllama planner backend already healthy at http://127.0.0.1:11500\nwarming local planner deixis-0.8b via Llama ...\nplanner warm in 113.1 ms\nvisual observation changed while the planner was warming; replanning from the newest frame\nvision ROI: crop 168x96 at (0,0) from 1024x1211\nvisual observation changed while the planner was in flight; cancelled the stale request and replanning\nvision ROI: crop 176x144 at (336,544) from 1024x1211\nstep 3: encode 1.5 ms, planner time-to-action 2036.7 ms, jpeg 2 KiB\nplanner raw: {\"action\":\"click\",\"x\":500.0,\"y\":500.0}\nplanner action: Click { x: 0.4140625, y: 0.5086705202312138 }\nexecution: Executed \u2014 clicked normalized (0.414,0.509) at screen logical (888.0,477.4) through DirectBackground (dispatch Some(73.531583) ms)\nexecution_at_ms: 1797486063970\nplanner final: server total Some(1230.549) ms, eval tokens Some(17)\nwarning: final planner action differed from streamed ready action\npost-action evidence: visual change observed; single-click instruction complete\ncapture stopped; frames remained memory-only\n",
+      "error": null
+    },
+    {
+      "iteration": 4,
+      "encode_ms": 1.4,
+      "planner_ms": 1898.1,
+      "dispatch_ms": 69.977375,
+      "pipeline_ms": 1969.477375,
+      "perceive_to_click_ms": 2004,
+      "server_total_ms": 1215.278,
+      "eval_tokens": 17,
+      "verified_effect": true,
+      "process_wall_ms": 2903.2719135284424,
+      "target_show_at_ms": 1797486065694,
+      "execution_at_ms": 1797486067698,
+      "planner_raw": "{\"action\":\"click\",\"x\":500.0,\"y\":500.0}",
+      "planner_action": "Click { x: 0.2578125, y: 0.7597027250206441 }",
+      "execution": "Executed \u2014 clicked normalized (0.258,0.760) at screen logical (775.1,691.8) through DirectBackground (dispatch Some(69.977375) ms)",
+      "target": {
+        "frame": {
+          "h": 29.0,
+          "w": 48.0,
+          "x": 748.0,
+          "y": 677.0
+        },
+        "center_norm": [
+          0.25346260387811637,
+          0.759367681498829
+        ]
+      },
+      "reset": {
+        "reset": true,
+        "generation": 19,
+        "planned_show_at_ms": 1797486065692
+      },
+      "planner_turns": 1,
+      "output_tail": "target: Google Chrome \u2014 rt-cua-target-19-hidden-1797486065692 (pid 643, window 1631)\ninstruction: Click the red TARGET button once.\nfirst frame: seq=1 1024x1211, native 1444x1708\ndriver pixel-frame prime skipped for direct input hot path\nllama planner backend already healthy at http://127.0.0.1:11500\nwarming local planner deixis-0.8b via Llama ...\nplanner warm in 78.7 ms\nvisual observation changed while the planner was in flight; cancelled the stale request and replanning\nvision ROI: crop 176x144 at (176,848) from 1024x1211\nstep 2: encode 1.4 ms, planner time-to-action 1898.1 ms, jpeg 2 KiB\nplanner raw: {\"action\":\"click\",\"x\":500.0,\"y\":500.0}\nplanner action: Click { x: 0.2578125, y: 0.7597027250206441 }\nexecution: Executed \u2014 clicked normalized (0.258,0.760) at screen logical (775.1,691.8) through DirectBackground (dispatch Some(69.977375) ms)\nexecution_at_ms: 1797486067698\nplanner final: server total Some(1215.278) ms, eval tokens Some(17)\nwarning: final planner action differed from streamed ready action\npost-action evidence: visual change observed; single-click instruction complete\ncapture stopped; frames remained memory-only\n",
+      "error": null
+    },
+    {
+      "iteration": 5,
+      "encode_ms": 1.4,
+      "planner_ms": 1602.1,
+      "dispatch_ms": 70.82249999999999,
+      "pipeline_ms": 1674.3225,
+      "perceive_to_click_ms": 1721,
+      "server_total_ms": 1181.3990000000001,
+      "eval_tokens": 17,
+      "verified_effect": true,
+      "process_wall_ms": 2923.3410358428955,
+      "target_show_at_ms": 1797486069829,
+      "execution_at_ms": 1797486071550,
+      "planner_raw": "{\"action\":\"click\",\"x\":500.0,\"y\":500.0}",
+      "planner_action": "Click { x: 0.625, y: 0.6143682906688687 }",
+      "execution": "Executed \u2014 clicked normalized (0.625,0.614) at screen logical (1040.2,567.7) through DirectBackground (dispatch Some(70.82249999999999) ms)",
+      "target": {
+        "frame": {
+          "h": 29.0,
+          "w": 48.0,
+          "x": 1015.0,
+          "y": 552.0
+        },
+        "center_norm": [
+          0.6232686980609419,
+          0.6129976580796253
+        ]
+      },
+      "reset": {
+        "reset": true,
+        "generation": 20,
+        "planned_show_at_ms": 1797486069827
+      },
+      "planner_turns": 1,
+      "output_tail": "target: Google Chrome \u2014 rt-cua-target-20-hidden-1797486069827 (pid 643, window 1631)\ninstruction: Click the red TARGET button once.\nfirst frame: seq=1 1024x1211, native 1444x1708\ndriver pixel-frame prime skipped for direct input hot path\nllama planner backend already healthy at http://127.0.0.1:11500\nwarming local planner deixis-0.8b via Llama ...\nplanner warm in 88.9 ms\nvisual observation changed while the planner was in flight; cancelled the stale request and replanning\nvision ROI: crop 192x144 at (544,672) from 1024x1211\nstep 2: encode 1.4 ms, planner time-to-action 1602.1 ms, jpeg 2 KiB\nplanner raw: {\"action\":\"click\",\"x\":500.0,\"y\":500.0}\nplanner action: Click { x: 0.625, y: 0.6143682906688687 }\nexecution: Executed \u2014 clicked normalized (0.625,0.614) at screen logical (1040.2,567.7) through DirectBackground (dispatch Some(70.82249999999999) ms)\nexecution_at_ms: 1797486071550\nplanner final: server total Some(1181.3990000000001) ms, eval tokens Some(17)\nwarning: final planner action differed from streamed ready action\npost-action evidence: visual change observed; single-click instruction complete\ncapture stopped; frames remained memory-only\n",
+      "error": null
+    },
+    {
+      "iteration": 6,
+      "encode_ms": 1.2,
+      "planner_ms": 2113.6,
+      "dispatch_ms": 64.245875,
+      "pipeline_ms": 2179.045875,
+      "perceive_to_click_ms": 2226,
+      "server_total_ms": 1206.3999999999999,
+      "eval_tokens": 17,
+      "verified_effect": true,
+      "process_wall_ms": 2791.965961456299,
+      "target_show_at_ms": 1797486072896,
+      "execution_at_ms": 1797486075122,
+      "planner_raw": "{\"action\":\"click\",\"x\":500.0,\"y\":500.0}",
+      "planner_action": "Click { x: 0.4609375, y: 0.4690338563170933 }",
+      "execution": "Executed \u2014 clicked normalized (0.461,0.469) at screen logical (921.8,443.6) through DirectBackground (dispatch Some(64.245875) ms)",
+      "target": {
+        "frame": {
+          "h": 28.0,
+          "w": 49.0,
+          "x": 899.0,
+          "y": 428.0
+        },
+        "center_norm": [
+          0.4632963988919668,
+          0.4672131147540984
+        ]
+      },
+      "reset": {
+        "reset": true,
+        "generation": 21,
+        "planned_show_at_ms": 1797486072894
+      },
+      "planner_turns": 1,
+      "output_tail": "target: Google Chrome \u2014 rt-cua-target-21-hidden-1797486072894 (pid 643, window 1631)\ninstruction: Click the red TARGET button once.\nfirst frame: seq=1 1024x1211, native 1444x1708\ndriver pixel-frame prime skipped for direct input hot path\nllama planner backend already healthy at http://127.0.0.1:11500\nwarming local planner deixis-0.8b via Llama ...\nplanner warm in 79.6 ms\nvisual observation changed while the planner was in flight; cancelled the stale request and replanning\nvision ROI: crop 176x144 at (384,496) from 1024x1211\nstep 2: encode 1.2 ms, planner time-to-action 2113.6 ms, jpeg 2 KiB\nplanner raw: {\"action\":\"click\",\"x\":500.0,\"y\":500.0}\nplanner action: Click { x: 0.4609375, y: 0.4690338563170933 }\nexecution: Executed \u2014 clicked normalized (0.461,0.469) at screen logical (921.8,443.6) through DirectBackground (dispatch Some(64.245875) ms)\nexecution_at_ms: 1797486075122\nplanner final: server total Some(1206.3999999999999) ms, eval tokens Some(17)\nwarning: final planner action differed from streamed ready action\npost-action evidence: visual change observed; single-click instruction complete\ncapture stopped; frames remained memory-only\n",
+      "error": null
+    }
+  ],
+  "verified_count": 5,
+  "no_dispatch_count": 0,
+  "perceive_to_click_ms": {
+    "count": 5,
+    "mean": 1905.4,
+    "p50": 2004.0,
+    "p95": 2216.8,
+    "min": 1396,
+    "max": 2226
+  },
+  "pipeline_ms": {
+    "count": 5,
+    "mean": 1852.0,
+    "p50": 1969.5,
+    "p95": 2165.6,
+    "min": 1325.5,
+    "max": 2179.0
+  },
+  "encode_ms": {
+    "count": 5,
+    "mean": 1.7,
+    "p50": 1.4,
+    "p95": 2.7,
+    "min": 1.2,
+    "max": 3.0
+  },
+  "planner_ms": {
+    "count": 5,
+    "mean": 1781.0,
+    "p50": 1898.1,
+    "p95": 2098.2,
+    "min": 1254.5,
+    "max": 2113.6
+  },
+  "dispatch_ms": {
+    "count": 5,
+    "mean": 69.3,
+    "p50": 70.0,
+    "p95": 73.0,
+    "min": 64.2,
+    "max": 73.5
+  },
+  "eval_tokens": {
+    "count": 5,
+    "mean": 17.0,
+    "p50": 17.0,
+    "p95": 17.0,
+    "min": 17.0,
+    "max": 17.0
+  }
+}

@@ -1,0 +1,29 @@
+<!doctype html><meta charset="utf-8"><title>rt-cua-target</title>
+<style>
+html,body{margin:0;width:100%;height:100%;background:#f3f3f3;font-family:system-ui}
+button{position:absolute;left:58%;top:44%;width:48px;height:28px;border:0;border-radius:6px;background:#d71919;color:white;font-size:12px;font-weight:700}
+#result{position:absolute;left:4%;top:6%;font-size:30px;color:#333}
+#nonce{position:absolute;left:4%;top:13%;font-size:16px;color:#777}
+</style>
+<div id="result">not clicked</div><div id="nonce"></div><button id="target" style="display:none">TARGET</button>
+<script>
+const nonce=(Number(localStorage.getItem('rt-cua-nonce')||'0')+1);
+localStorage.setItem('rt-cua-nonce',String(nonce));
+const loadStartedAt=Date.now();
+const showDelayMs=850+(nonce*137)%550;
+const plannedShowAt=loadStartedAt+showDelayMs;
+document.title=`rt-cua-target-${nonce}-hidden-${plannedShowAt}`;
+document.getElementById('nonce').textContent='fixture generation '+nonce;
+const target=document.getElementById('target');
+target.style.left=(8+(nonce*37)%53)+'%';
+target.style.top=(25+(nonce*29)%46)+'%';
+target.addEventListener('click',()=>{
+  document.getElementById('result').textContent='clicked '+new Date().toISOString();
+  document.title='rt-cua-clicked';
+});
+setTimeout(()=>{
+  const shownAt=Date.now();
+  target.style.display='block';
+  document.title=`rt-cua-target-${nonce}-shown-${shownAt}`;
+},showDelayMs);
+</script>

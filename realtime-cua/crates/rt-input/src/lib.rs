@@ -357,11 +357,21 @@ mod macos {
         skylight_symbol(b"SLEventPostToPid\0").is_some()
     }
 
-    fn post_background_event(pid: i32, event: &core_graphics::event::CGEvent, x: f64, y: f64) {
-        skylight_set_window_location(event, x, y);
-        if !skylight_post_to_pid(pid, event) {
-            post_background_event(pid, &event, x, y);
-        }
+    fn window_relative_point(window_x: f64, window_y: f64, x: f64, y: f64) -> (f64, f64) {
+        (x - window_x, y - window_y)
+    }
+
+    fn post_background_event(
+        pid: i32,
+        event: &core_graphics::event::CGEvent,
+        window_x: f64,
+        window_y: f64,
+        x: f64,
+        y: f64,
+    ) {
+        let (local_x, local_y) = window_relative_point(window_x, window_y, x, y);
+        skylight_set_window_location(event, local_x, local_y);
+        let _ = skylight_post_to_pid(pid, event);
     }
 
     /// Post a PID-routed background click without activating the target. This
@@ -374,6 +384,8 @@ mod macos {
         x: f64,
         y: f64,
         window_id: u32,
+        window_x: f64,
+        window_y: f64,
     ) -> Result<(), ActiveInputError> {
         use core_graphics::event::{CGEvent, CGEventType, CGMouseButton};
         use core_graphics::event_source::{CGEventSource, CGEventSourceStateID};
@@ -463,7 +475,7 @@ mod macos {
                 i64::from(window_id),
             );
             tag_event(&event);
-            post_background_event(pid, &event, step.x, step.y);
+            post_background_event(pid, &event, window_x, window_y, step.x, step.y);
             if step.delay_ms > 0 {
                 std::thread::sleep(Duration::from_millis(step.delay_ms));
             }
@@ -570,6 +582,19 @@ mod macos {
         tag_event(&event);
         event.post(CGEventTapLocation::HID);
         Ok(())
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::window_relative_point;
+
+        #[test]
+        fn background_window_location_is_window_relative() {
+            assert_eq!(
+                window_relative_point(589.0, 43.0, 938.0, 574.0),
+                (349.0, 531.0)
+            );
+        }
     }
 }
 

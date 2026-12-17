@@ -4,10 +4,12 @@ use anyhow::Context;
 use base64::Engine;
 use clap::{Parser, Subcommand, ValueEnum};
 use rt_bench::latency_stats;
-use rt_capture::{encode_frame_jpeg, prepare_window_server, start_window_stream, CaptureConfig};
+use rt_capture::{
+    crop_frame, encode_frame_jpeg, prepare_window_server, start_window_stream, CaptureConfig,
+};
 use rt_core::{
-    find_semantic_click_match, parse_planned_action, ActionUpdateOp, ObservationRing,
-    PlannedAction,
+    find_semantic_click_match, largest_frame_change_region, parse_planned_action, ActionUpdateOp,
+    ObservationRing, PixelRect, PlannedAction,
 };
 use rt_driver::{frontmost_window, CuaDriverClient};
 use rt_executor::{ActionExecutor, ClickDelivery, ExecutionStatus};
@@ -15,8 +17,8 @@ use rt_input::{start_input_monitor, InputMonitorState};
 use rt_model::{LlamaCppPlanner, OllamaPlanner, Planner, PlannerError, PlannerOutput};
 use std::io::Write;
 use std::path::PathBuf;
-use std::sync::Arc;
-use std::time::Duration;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::task::JoinHandle;
 
 #[derive(Parser)]
@@ -184,6 +186,12 @@ enum Command {
         /// Development override: run even if the double-Esc/input tap is unavailable
         #[arg(long, default_value_t = false)]
         allow_no_input_monitor: bool,
+        /// Write structured runtime telemetry as JSON Lines; raw frames/audio are never written
+        #[arg(long)]
+        telemetry_jsonl: Option<PathBuf>,
+        /// Experimental: crop vision input around the largest pre-action visual-change region
+        #[arg(long, default_value_t = false)]
+        vision_roi: bool,
     },
 }
 
@@ -227,6 +235,8 @@ async fn main() -> anyhow::Result<()> {
                         screen_x,
                         screen_y,
                         target.window_id,
+                        target.bounds.x,
+                        target.bounds.y,
                     )
                 } else {
                     rt_input::post_left_click_foreground(screen_x, screen_y)
@@ -265,6 +275,8 @@ async fn main() -> anyhow::Result<()> {
             perception_mode,
             max_steps,
             allow_no_input_monitor,
+            telemetry_jsonl,
+            vision_roi,
         } => {
             run(
                 &driver,
@@ -285,6 +297,8 @@ async fn main() -> anyhow::Result<()> {
                 perception_mode,
                 max_steps,
                 allow_no_input_monitor,
+                telemetry_jsonl.as_deref(),
+                vision_roi,
             )
             .await
         }
@@ -388,6 +402,148 @@ async fn capture_probe(
     Ok(())
 }
 
+fn unix_time_ms() -> u128 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_millis())
+        .unwrap_or(0)
+}
+
+struct Telemetry {
+    started: std::time::Instant,
+    file: Option<Mutex<std::fs::File>>,
+}
+
+impl Telemetry {
+    fn open(path: Option<&std::path::Path>) -> anyhow::Result<Self> {
+        let file = path
+            .map(|path| {
+                if let Some(parent) = path.parent() {
+                    if !parent.as_os_str().is_empty() {
+                        std::fs::create_dir_all(parent)?;
+                    }
+                }
+                std::fs::File::create(path).map(Mutex::new)
+            })
+            .transpose()?;
+        Ok(Self {
+            started: std::time::Instant::now(),
+            file,
+        })
+    }
+
+    fn event(&self, event: &str, fields: serde_json::Value) {
+        let Some(file) = &self.file else {
+            return;
+        };
+        let mut object = serde_json::Map::new();
+        object.insert(
+            "t_ms".to_owned(),
+            serde_json::json!(self.started.elapsed().as_secs_f64() * 1000.0),
+        );
+        object.insert("event".to_owned(), serde_json::json!(event));
+        if let serde_json::Value::Object(fields) = fields {
+            object.extend(fields);
+        }
+        if let Ok(mut file) = file.lock() {
+            let _ = writeln!(file, "{}", serde_json::Value::Object(object));
+            let _ = file.flush();
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+struct ChangeRoi {
+    rect: PixelRect,
+    anchor_x: f64,
+    anchor_y: f64,
+    weight: usize,
+    density: f64,
+}
+
+fn visual_change_roi(ring: &ObservationRing, current: &rt_core::FramePacket) -> Option<ChangeRoi> {
+    let frames = ring.recent_frames();
+    if frames.len() < 2 || frames.last()?.sequence != current.sequence {
+        return None;
+    }
+    let mut baseline_index = frames.len() - 2;
+    while baseline_index > 0 {
+        let gap = frames[baseline_index + 1]
+            .received_at
+            .saturating_duration_since(frames[baseline_index].received_at);
+        if gap >= Duration::from_millis(150) {
+            break;
+        }
+        baseline_index -= 1;
+    }
+    let previous = &frames[baseline_index];
+    if previous.sequence >= current.sequence
+        || previous.digest == current.digest
+        || previous.width != current.width
+        || previous.height != current.height
+    {
+        return None;
+    }
+    let change = largest_frame_change_region(previous, current, 16, 24)?;
+    let region = change.rect;
+    if region.width < 20 || region.height < 20 {
+        return None;
+    }
+    let margin_x = (region.width / 2).clamp(48, 160);
+    let margin_y = (region.height / 2).clamp(48, 160);
+    let x0 = region.x.saturating_sub(margin_x);
+    let y0 = region.y.saturating_sub(margin_y);
+    let x1 = region
+        .x
+        .saturating_add(region.width)
+        .saturating_add(margin_x)
+        .min(current.width);
+    let y1 = region
+        .y
+        .saturating_add(region.height)
+        .saturating_add(margin_y)
+        .min(current.height);
+    let width = x1.checked_sub(x0)?;
+    let height = y1.checked_sub(y0)?;
+    if width < 24 || height < 24 {
+        return None;
+    }
+    let frame_area = u64::from(current.width) * u64::from(current.height);
+    let crop_area = u64::from(width) * u64::from(height);
+    if crop_area * 5 >= frame_area * 4 {
+        return None;
+    }
+    let anchor_x =
+        ((f64::from(region.x) + f64::from(region.width) / 2.0) - f64::from(x0)) / f64::from(width);
+    let anchor_y = ((f64::from(region.y) + f64::from(region.height) / 2.0) - f64::from(y0))
+        / f64::from(height);
+    Some(ChangeRoi {
+        rect: PixelRect {
+            x: x0,
+            y: y0,
+            width,
+            height,
+        },
+        anchor_x,
+        anchor_y,
+        weight: change.weight,
+        density: change.density,
+    })
+}
+
+fn action_kind(action: &PlannedAction) -> &'static str {
+    match action {
+        PlannedAction::Click { .. } => "click",
+        PlannedAction::ElementPress { .. } => "element_press",
+        PlannedAction::Type { .. } => "type",
+        PlannedAction::Key { .. } => "key",
+        PlannedAction::Scroll { .. } => "scroll",
+        PlannedAction::Wait { .. } => "wait",
+        PlannedAction::Done { .. } => "done",
+        PlannedAction::Noop { .. } => "noop",
+    }
+}
+
 async fn wait_for_visual_change(
     ring: &ObservationRing,
     before: &rt_core::FramePacket,
@@ -449,7 +605,19 @@ async fn run(
     perception_mode: PerceptionMode,
     max_steps: usize,
     allow_no_input_monitor: bool,
+    telemetry_path: Option<&std::path::Path>,
+    vision_roi_enabled: bool,
 ) -> anyhow::Result<()> {
+    let telemetry = Telemetry::open(telemetry_path)?;
+    telemetry.event(
+        "run_start",
+        serde_json::json!({
+            "instruction_len": instruction.chars().count(),
+            "perception_mode": format!("{perception_mode:?}"),
+            "click_delivery": format!("{click_delivery:?}"),
+            "max_steps": max_steps,
+        }),
+    );
     let mut hud = match HudClient::spawn() {
         Ok(hud) => Some(hud),
         Err(error) => {
@@ -462,6 +630,14 @@ async fn run(
         println!("warning: fast agent-cursor configuration unavailable: {error}");
     }
     let target = choose_target(driver, app, window_id).await?;
+    telemetry.event(
+        "target_selected",
+        serde_json::json!({
+            "pid": target.pid,
+            "window_id": target.window_id,
+            "bounds": target.bounds,
+        }),
+    );
     hud_status(&mut hud, "starting continuous capture");
     println!(
         "target: {} — {} (pid {}, window {})",
@@ -540,6 +716,16 @@ async fn run(
         first.geometry.native_width,
         first.geometry.native_height
     );
+    telemetry.event(
+        "capture_first_frame",
+        serde_json::json!({
+            "sequence": first.sequence,
+            "width": first.width,
+            "height": first.height,
+            "native_width": first.geometry.native_width,
+            "native_height": first.geometry.native_height,
+        }),
+    );
 
     let pixel_frame = if click_delivery == ClickDeliveryArg::DriverBackground {
         let pixel_frame = driver
@@ -567,6 +753,8 @@ async fn run(
     };
     let input_baseline = input_state.as_ref().map(|state| state.snapshot());
     let mut action_history = Vec::new();
+    let mut last_vision_digest: Option<u64> = None;
+    let mut vision_roi_rejected = false;
     let mut last_executed_action: Option<PlannedAction> = None;
     let mut terminal = false;
     for step in 1..=max_steps {
@@ -603,7 +791,12 @@ Actions already performed toward this instruction:\n{}\nDo not repeat a complete
             None
         };
 
-        let turn = if let Some(turn) = semantic_turn {
+        let skip_vision_grounding = semantic_turn.is_none()
+            && perception_mode != PerceptionMode::Accessibility
+            && last_vision_digest == Some(frame.digest);
+        let mut vision_roi: Option<ChangeRoi> = None;
+
+        let mut turn = if let Some(turn) = semantic_turn {
             turn
         } else if perception_mode == PerceptionMode::Accessibility {
             PlannerTurn {
@@ -612,7 +805,21 @@ Actions already performed toward this instruction:\n{}\nDo not repeat a complete
                         "no unique accessibility-element target matched the instruction".to_owned(),
                     ),
                 },
-                raw_content: "{\"action\":\"noop\",\"reason\":\"no unique accessibility-element target\"}"
+                raw_content:
+                    "{\"action\":\"noop\",\"reason\":\"no unique accessibility-element target\"}"
+                        .to_owned(),
+                final_output: None,
+                planner_task: None,
+            }
+        } else if skip_vision_grounding {
+            PlannerTurn {
+                action: PlannedAction::Noop {
+                    reason: Some(
+                        "visual frame is unchanged since the previous vision-grounding attempt"
+                            .to_owned(),
+                    ),
+                },
+                raw_content: "{\"action\":\"noop\",\"reason\":\"visual frame unchanged since previous grounding attempt\"}"
                     .to_owned(),
                 final_output: None,
                 planner_task: None,
@@ -656,8 +863,52 @@ Actions already performed toward this instruction:\n{}\nDo not repeat a complete
             let planner = planner
                 .as_ref()
                 .context("vision planner was not initialized")?;
+            if ring.latest().is_some_and(|latest| {
+                latest.sequence != frame.sequence || latest.digest != frame.digest
+            }) {
+                println!(
+                    "visual observation changed while the planner was warming; replanning from the newest frame"
+                );
+                continue;
+            }
+            last_vision_digest = Some(frame.digest);
             let encode_started = std::time::Instant::now();
-            let encode_frame = frame.clone();
+            let roi_encode =
+                if vision_roi_enabled && !vision_roi_rejected && action_history.is_empty() {
+                    visual_change_roi(&ring, &frame)
+                        .and_then(|roi| crop_frame(&frame, roi.rect).map(|cropped| (roi, cropped)))
+                } else {
+                    None
+                };
+            let encode_frame = if let Some((roi, cropped)) = roi_encode {
+                println!(
+                    "vision ROI: crop {}x{} at ({},{}) from {}x{}",
+                    roi.rect.width,
+                    roi.rect.height,
+                    roi.rect.x,
+                    roi.rect.y,
+                    frame.width,
+                    frame.height
+                );
+                telemetry.event(
+                    "vision_roi",
+                    serde_json::json!({
+                        "step": step,
+                        "x": roi.rect.x,
+                        "y": roi.rect.y,
+                        "width": roi.rect.width,
+                        "height": roi.rect.height,
+                        "anchor_x": roi.anchor_x,
+                        "anchor_y": roi.anchor_y,
+                        "weight": roi.weight,
+                        "density": roi.density,
+                    }),
+                );
+                vision_roi = Some(roi);
+                cropped
+            } else {
+                frame.clone()
+            };
             let jpeg =
                 tokio::task::spawn_blocking(move || encode_frame_jpeg(&encode_frame, 70)).await??;
             encode_ms = encode_started.elapsed().as_secs_f64() * 1000.0;
@@ -670,20 +921,71 @@ Actions already performed toward this instruction:\n{}\nDo not repeat a complete
                 &target,
                 &jpeg_base64,
                 basis_generation,
+                Arc::clone(&ring),
+                frame.clone(),
                 input_state.clone(),
                 input_baseline,
             )
             .await?
             {
                 PlannerTurnOutcome::Interrupted(interrupt) => {
+                    telemetry.event(
+                        "control_interrupt",
+                        serde_json::json!({"step": step, "kind": interrupt.to_string()}),
+                    );
                     hud_status(&mut hud, &format!("stopped: {interrupt}"));
                     println!("stopped before dispatch: {interrupt}");
                     terminal = true;
                     break;
                 }
+                PlannerTurnOutcome::ObservationStale => {
+                    telemetry.event(
+                        "planner_observation_stale",
+                        serde_json::json!({"step": step, "basis_generation": basis_generation}),
+                    );
+                    println!(
+                        "visual observation changed while the planner was in flight; cancelled the stale request and replanning"
+                    );
+                    continue;
+                }
                 PlannerTurnOutcome::Turn(turn) => turn,
             }
         };
+        if let Some(roi) = vision_roi {
+            let crop_point = match &turn.action {
+                PlannedAction::Click { x, y } => Some((*x, *y)),
+                _ => None,
+            };
+            if let Some((x, y)) = crop_point {
+                let anchor_distance = (x - roi.anchor_x).hypot(y - roi.anchor_y);
+                if anchor_distance > 0.35 {
+                    telemetry.event(
+                        "vision_roi_rejected",
+                        serde_json::json!({
+                            "step": step,
+                            "crop_x": x,
+                            "crop_y": y,
+                            "anchor_x": roi.anchor_x,
+                            "anchor_y": roi.anchor_y,
+                            "anchor_distance": anchor_distance,
+                            "planner_raw": turn.raw_content,
+                        }),
+                    );
+                    println!(
+                        "vision ROI rejected: planner point ({x:.3},{y:.3}) is {anchor_distance:.3} from the changed-region anchor; falling back to full-frame grounding"
+                    );
+                    vision_roi_rejected = true;
+                    last_vision_digest = None;
+                    continue;
+                }
+                turn.action = PlannedAction::Click {
+                    x: ((roi.rect.x as f64 + x * roi.rect.width as f64) / frame.width as f64)
+                        .clamp(0.0, 1.0),
+                    y: ((roi.rect.y as f64 + y * roi.rect.height as f64) / frame.height as f64)
+                        .clamp(0.0, 1.0),
+                };
+            }
+        }
         let time_to_action_ms = planner_started.elapsed().as_secs_f64() * 1000.0;
         println!(
             "step {step}: encode {encode_ms:.1} ms, planner time-to-action {time_to_action_ms:.1} ms, jpeg {} KiB",
@@ -691,6 +993,16 @@ Actions already performed toward this instruction:\n{}\nDo not repeat a complete
         );
         println!("planner raw: {}", turn.raw_content);
         println!("planner action: {:?}", turn.action);
+        telemetry.event(
+            "planner_step",
+            serde_json::json!({
+                "step": step,
+                "encode_ms": encode_ms,
+                "planner_ms": time_to_action_ms,
+                "jpeg_bytes": jpeg_len,
+                "action_kind": action_kind(&turn.action),
+            }),
+        );
 
         if last_executed_action
             .as_ref()
@@ -736,11 +1048,26 @@ Actions already performed toward this instruction:\n{}\nDo not repeat a complete
                 pixel_frame,
             )
             .await?;
+        let execution_finished_at_ms = unix_time_ms();
         println!(
             "execution: {:?} — {} (dispatch {:?} ms)",
             report.status, report.detail, report.dispatch_latency_ms
         );
+        if report.dispatch_latency_ms.is_some() {
+            println!("execution_at_ms: {execution_finished_at_ms}");
+        }
+        telemetry.event(
+            "execution",
+            serde_json::json!({
+                "step": step,
+                "status": format!("{:?}", report.status),
+                "action_kind": action_kind(&turn.action),
+                "dispatch_ms": report.dispatch_latency_ms,
+                "finished_at_ms": execution_finished_at_ms,
+            }),
+        );
         if report.status == ExecutionStatus::Executed {
+            last_vision_digest = None;
             last_executed_action = Some(turn.action.clone());
             action_history.push(match turn.action {
                 PlannedAction::Click { x, y } => format!(
@@ -790,7 +1117,8 @@ Actions already performed toward this instruction:\n{}\nDo not repeat a complete
                 }
                 PlannedAction::Click { .. } => {
                     if let Some(before) = pre_execution_frame.as_ref() {
-                        let changed = wait_for_visual_change(&ring, before, Duration::from_millis(400)).await;
+                        let changed =
+                            wait_for_visual_change(&ring, before, Duration::from_millis(400)).await;
                         if changed {
                             println!(
                                 "post-action evidence: visual change observed; single-click instruction complete"
@@ -808,6 +1136,10 @@ Actions already performed toward this instruction:\n{}\nDo not repeat a complete
                 _ => false,
             };
             if completed {
+                telemetry.event(
+                    "post_action_completion",
+                    serde_json::json!({"step": step, "action_kind": action_kind(&turn.action)}),
+                );
                 terminal = true;
                 break;
             }
@@ -824,13 +1156,31 @@ Actions already performed toward this instruction:\n{}\nDo not repeat a complete
             }
             _ => {}
         }
-        tokio::time::sleep(Duration::from_millis(150)).await;
+        let mut replan_delay = Duration::from_millis(150);
+        if report.status == ExecutionStatus::Noop {
+            let changed = if let Some(before) = pre_execution_frame.as_ref() {
+                wait_for_visual_change(&ring, before, Duration::from_millis(50)).await
+            } else {
+                false
+            };
+            replan_delay = if changed {
+                Duration::ZERO
+            } else {
+                Duration::from_millis(20)
+            };
+        }
+        tokio::time::sleep(replan_delay).await;
     }
 
     if !terminal {
+        telemetry.event("terminal", serde_json::json!({"reason": "step_limit"}));
         hud_status(&mut hud, "stopped at step limit");
         println!("stopped after the bounded step limit; no further actions dispatched");
     } else {
+        telemetry.event(
+            "terminal",
+            serde_json::json!({"reason": "completed_or_controlled_stop"}),
+        );
         hud_status(&mut hud, "session finished");
     }
     heartbeat.abort();
@@ -928,9 +1278,7 @@ async fn ensure_llama_server(
             (model_path.to_path_buf(), projector_path.to_path_buf())
         }
         (None, None) => resolve_ollama_gguf_paths(model)?,
-        _ => anyhow::bail!(
-            "--llama-model-path and --llama-mmproj-path must be supplied together"
-        ),
+        _ => anyhow::bail!("--llama-model-path and --llama-mmproj-path must be supplied together"),
     };
     if !model_path.exists() {
         anyhow::bail!("llama model does not exist at {}", model_path.display());
@@ -1093,6 +1441,7 @@ struct PlannerTurn {
 enum PlannerTurnOutcome {
     Turn(PlannerTurn),
     Interrupted(ControlInterrupt),
+    ObservationStale,
 }
 
 async fn plan_turn(
@@ -1101,6 +1450,8 @@ async fn plan_turn(
     target: &rt_core::WindowTarget,
     jpeg_base64: &str,
     basis_generation: u64,
+    ring: Arc<ObservationRing>,
+    basis_frame: rt_core::FramePacket,
     input_state: Option<Arc<InputMonitorState>>,
     input_baseline: Option<rt_input::InputSnapshot>,
 ) -> anyhow::Result<PlannerTurnOutcome> {
@@ -1128,6 +1479,17 @@ async fn plan_turn(
         }
     };
     tokio::pin!(interrupt_future);
+    let visual_change_future = async move {
+        loop {
+            if let Some(after) = ring.latest() {
+                if after.sequence > basis_frame.sequence && after.digest != basis_frame.digest {
+                    return;
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    tokio::pin!(visual_change_future);
     let mut updates_closed = false;
     loop {
         tokio::select! {
@@ -1164,6 +1526,10 @@ async fn plan_turn(
             interrupt = &mut interrupt_future => {
                 planner_task.abort();
                 return Ok(PlannerTurnOutcome::Interrupted(interrupt));
+            }
+            _ = &mut visual_change_future => {
+                planner_task.abort();
+                return Ok(PlannerTurnOutcome::ObservationStale);
             }
         }
     }
@@ -1230,8 +1596,12 @@ fn actions_effectively_identical(previous: &PlannedAction, candidate: &PlannedAc
             (px - cx).abs() < 0.015 && (py - cy).abs() < 0.015
         }
         (
-            PlannedAction::ElementPress { label: previous, .. },
-            PlannedAction::ElementPress { label: candidate, .. },
+            PlannedAction::ElementPress {
+                label: previous, ..
+            },
+            PlannedAction::ElementPress {
+                label: candidate, ..
+            },
         ) => previous == candidate,
         _ => previous == candidate,
     }

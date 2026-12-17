@@ -108,6 +108,14 @@ pub struct FrameMeta {
     pub digest: u64,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PixelRect {
+    pub x: u32,
+    pub y: u32,
+    pub width: u32,
+    pub height: u32,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct FreshnessProof {
     pub generation: u64,
@@ -131,6 +139,7 @@ struct RingInner {
     next_sequence: u64,
     latest: Option<FramePacket>,
     recent: VecDeque<FrameMeta>,
+    recent_packets: VecDeque<FramePacket>,
     verified_at: Option<Instant>,
     stream_alive: bool,
     capacity: usize,
@@ -151,6 +160,7 @@ impl ObservationRing {
                 next_sequence: 1,
                 latest: None,
                 recent: VecDeque::new(),
+                recent_packets: VecDeque::new(),
                 verified_at: None,
                 stream_alive: false,
                 capacity: capacity.max(1),
@@ -191,6 +201,10 @@ impl ObservationRing {
         while inner.recent.len() > inner.capacity {
             inner.recent.pop_front();
         }
+        inner.recent_packets.push_back(packet.clone());
+        while inner.recent_packets.len() > 4 {
+            inner.recent_packets.pop_front();
+        }
         inner.latest = Some(packet);
         inner.verified_at = Some(received_at);
         inner.stream_alive = true;
@@ -217,6 +231,16 @@ impl ObservationRing {
             .unwrap_or_else(|e| e.into_inner())
             .latest
             .clone()
+    }
+
+    pub fn recent_frames(&self) -> Vec<FramePacket> {
+        self.inner
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .recent_packets
+            .iter()
+            .cloned()
+            .collect()
     }
 
     pub fn proof(&self) -> FreshnessProof {
@@ -282,6 +306,129 @@ pub fn frame_region_unchanged(
         }
     }
     true
+}
+
+/// Locate the largest connected changed region between two equally sized BGRA
+/// frames. The comparison is deliberately coarse: pixels are sampled on a
+/// two-pixel grid and then grouped into block components. That is sufficient
+/// for newly appeared controls while ignoring isolated compression/dithering
+/// noise and small independent repaints such as tab-title text.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FrameChangeRegion {
+    pub rect: PixelRect,
+    pub weight: usize,
+    pub density: f64,
+}
+
+pub fn largest_frame_change_region(
+    before: &FramePacket,
+    after: &FramePacket,
+    block_size: u32,
+    channel_threshold: u8,
+) -> Option<FrameChangeRegion> {
+    if before.width != after.width
+        || before.height != after.height
+        || before.width == 0
+        || before.height == 0
+        || before.bgra.len() != after.bgra.len()
+    {
+        return None;
+    }
+    let width = before.width as usize;
+    let height = before.height as usize;
+    if before.bgra.len() != width * height * 4 {
+        return None;
+    }
+    let block = block_size.max(4) as usize;
+    let blocks_x = width.div_ceil(block);
+    let blocks_y = height.div_ceil(block);
+    let mut weights = vec![0u16; blocks_x * blocks_y];
+    for y in (0..height).step_by(2) {
+        for x in (0..width).step_by(2) {
+            let index = (y * width + x) * 4;
+            let before_pixel = &before.bgra[index..index + 4];
+            let after_pixel = &after.bgra[index..index + 4];
+            let delta = before_pixel[..3]
+                .iter()
+                .zip(&after_pixel[..3])
+                .map(|(a, b)| a.abs_diff(*b))
+                .max()
+                .unwrap_or(0);
+            if delta > channel_threshold {
+                let block_index = (y / block) * blocks_x + (x / block);
+                weights[block_index] = weights[block_index].saturating_add(1);
+            }
+        }
+    }
+
+    let mut visited = vec![false; weights.len()];
+    let mut best_weight = 0usize;
+    let mut best_bounds: Option<(usize, usize, usize, usize)> = None;
+    for start in 0..weights.len() {
+        if visited[start] || weights[start] < 2 {
+            continue;
+        }
+        let mut stack = vec![start];
+        let mut component_weight = 0usize;
+        let (mut min_x, mut min_y) = (usize::MAX, usize::MAX);
+        let (mut max_x, mut max_y) = (0usize, 0usize);
+        visited[start] = true;
+        while let Some(index) = stack.pop() {
+            component_weight += weights[index] as usize;
+            let bx = index % blocks_x;
+            let by = index / blocks_x;
+            min_x = min_x.min(bx);
+            min_y = min_y.min(by);
+            max_x = max_x.max(bx);
+            max_y = max_y.max(by);
+            let neighbours = [
+                bx.checked_sub(1).map(|x| (x, by)),
+                Some((bx + 1, by)).filter(|(x, _)| *x < blocks_x),
+                by.checked_sub(1).map(|y| (bx, y)),
+                Some((bx, by + 1)).filter(|(_, y)| *y < blocks_y),
+            ];
+            for (nx, ny) in neighbours.into_iter().flatten() {
+                let next = ny * blocks_x + nx;
+                if !visited[next] && weights[next] >= 2 {
+                    visited[next] = true;
+                    stack.push(next);
+                }
+            }
+        }
+        if component_weight > best_weight {
+            best_weight = component_weight;
+            best_bounds = Some((min_x, min_y, max_x, max_y));
+        }
+    }
+    let (min_x, min_y, max_x, max_y) = best_bounds?;
+    if best_weight < 8 {
+        return None;
+    }
+    let x = (min_x * block) as u32;
+    let y = (min_y * block) as u32;
+    let right = ((max_x + 1) * block).min(width) as u32;
+    let bottom = ((max_y + 1) * block).min(height) as u32;
+    if right <= x || bottom <= y {
+        return None;
+    }
+    let width_px = right - x;
+    let height_px = bottom - y;
+    let area = f64::from(width_px) * f64::from(height_px);
+    let density = if area > 0.0 {
+        ((best_weight as f64) * 4.0 / area).min(1.0)
+    } else {
+        0.0
+    };
+    Some(FrameChangeRegion {
+        rect: PixelRect {
+            x,
+            y,
+            width: width_px,
+            height: height_px,
+        },
+        weight: best_weight,
+        density,
+    })
 }
 
 impl Default for ObservationRing {
@@ -418,15 +565,18 @@ pub fn find_semantic_click_match(
                 if normalized_candidate.is_empty() || normalized_text.is_empty() {
                     continue;
                 }
+                let text_words = normalized_text.split_whitespace().count();
+                let candidate_words = normalized_candidate.split_whitespace().count();
+                let extra_words = text_words.saturating_sub(candidate_words) as i32;
                 let mut score = if normalized_text == normalized_candidate {
                     150 + candidate.priority
                 } else if contains_word_sequence(&normalized_text, &normalized_candidate) {
-                    85 + candidate.priority
+                    85 + candidate.priority - 20 * extra_words
                 } else if normalized_candidate
                     .split_whitespace()
                     .all(|word| contains_word_sequence(&normalized_text, word))
                 {
-                    65 + candidate.priority
+                    65 + candidate.priority - 15 * extra_words
                 } else {
                     continue;
                 };
@@ -488,13 +638,11 @@ pub fn find_semantic_click_match(
     (best.score >= 180 && !ambiguous).then_some(best)
 }
 
-fn push_semantic_candidate(
-    candidates: &mut Vec<SemanticCandidate>,
-    text: &str,
-    priority: i32,
-) {
+fn push_semantic_candidate(candidates: &mut Vec<SemanticCandidate>, text: &str, priority: i32) {
     let cleaned = text
-        .trim_matches(|ch: char| !ch.is_alphanumeric() && !ch.is_whitespace() && ch != '-' && ch != '_')
+        .trim_matches(|ch: char| {
+            !ch.is_alphanumeric() && !ch.is_whitespace() && ch != '-' && ch != '_'
+        })
         .trim();
     if cleaned.chars().count() < 2 {
         return;
@@ -637,7 +785,11 @@ fn role_matches(element_role: &str, role_word: &str) -> bool {
     let role = lowercase.strip_prefix("ax").unwrap_or(&lowercase);
     let word = role_word.to_ascii_lowercase();
     role == word
-        || (word == "button" && matches!(role, "button" | "radiobutton" | "popupbutton" | "menubaritem"))
+        || (word == "button"
+            && matches!(
+                role,
+                "button" | "radiobutton" | "popupbutton" | "menubaritem"
+            ))
         || (word == "field" && matches!(role, "textfield" | "textarea" | "combobox"))
         || (word == "item" && matches!(role, "menuitem" | "menubaritem" | "row" | "cell"))
 }
@@ -664,18 +816,34 @@ fn element_texts(element: &AccessibilityElement) -> Vec<(String, i32)> {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
 pub enum PlannedAction {
-    Click { x: f64, y: f64 },
+    Click {
+        x: f64,
+        y: f64,
+    },
     ElementPress {
         element_token: String,
         label: String,
         ui_tree_revision: u64,
     },
-    Type { text: String },
-    Key { key: String },
-    Scroll { delta_x: f64, delta_y: f64 },
-    Wait { ms: u64 },
-    Done { reason: Option<String> },
-    Noop { reason: Option<String> },
+    Type {
+        text: String,
+    },
+    Key {
+        key: String,
+    },
+    Scroll {
+        delta_x: f64,
+        delta_y: f64,
+    },
+    Wait {
+        ms: u64,
+    },
+    Done {
+        reason: Option<String>,
+    },
+    Noop {
+        reason: Option<String>,
+    },
 }
 
 #[derive(Debug, Error)]
@@ -861,10 +1029,16 @@ mod tests {
 
     #[test]
     fn single_click_instruction_is_conservative() {
-        assert!(is_single_click_instruction("Click the red TARGET button once."));
+        assert!(is_single_click_instruction(
+            "Click the red TARGET button once."
+        ));
         assert!(is_single_click_instruction("Click the Save button."));
-        assert!(!is_single_click_instruction("Click Save, then type the filename"));
-        assert!(!is_single_click_instruction("Click Save and close the dialog"));
+        assert!(!is_single_click_instruction(
+            "Click Save, then type the filename"
+        ));
+        assert!(!is_single_click_instruction(
+            "Click Save and close the dialog"
+        ));
         assert!(!is_single_click_instruction("Type hello"));
     }
 
@@ -893,6 +1067,16 @@ mod tests {
         let mut disabled = ax_element(1, "AXButton", "Save");
         disabled.enabled = false;
         assert!(find_semantic_click_match("Click the Save button.", &[disabled]).is_none());
+    }
+
+    #[test]
+    fn semantic_match_rejects_long_metadata_label_containing_target() {
+        let tab = ax_element(
+            19,
+            "AXRadioButton",
+            "rt-cua-target-259-hidden-1797483338113",
+        );
+        assert!(find_semantic_click_match("Click the red TARGET button once.", &[tab]).is_none());
     }
 
     #[test]
@@ -966,5 +1150,46 @@ mod tests {
         let last_pixel = local.len() - 4;
         local[last_pixel] = 9;
         assert!(!frame_region_unchanged(&basis, &make(local), 1.0, 1.0, 1));
+    }
+
+    #[test]
+    fn largest_change_region_prefers_solid_control_over_noise() {
+        use std::time::Instant;
+        let geometry = CaptureGeometry {
+            output_width: 64,
+            output_height: 64,
+            native_width: 64.0,
+            native_height: 64.0,
+        };
+        let make = |bytes: Vec<u8>| FramePacket {
+            sequence: 1,
+            captured_at: Instant::now(),
+            received_at: Instant::now(),
+            width: 64,
+            height: 64,
+            geometry,
+            digest: 0,
+            bgra: std::sync::Arc::new(bytes),
+        };
+        let before = make(vec![20; 64 * 64 * 4]);
+        let mut changed = vec![20; 64 * 64 * 4];
+        for y in 30..46 {
+            for x in 8..40 {
+                let index = (y * 64 + x) * 4;
+                changed[index] = 200;
+                changed[index + 1] = 10;
+                changed[index + 2] = 10;
+            }
+        }
+        changed[4] = 240;
+        let after = make(changed);
+        let region = largest_frame_change_region(&before, &after, 8, 24)
+            .expect("solid control should produce a change region");
+        assert!(region.rect.x <= 8);
+        assert!(region.rect.y <= 30);
+        assert!(region.rect.x + region.rect.width >= 40);
+        assert!(region.rect.y + region.rect.height >= 46);
+        assert!(region.rect.width >= 24);
+        assert!(region.density > 0.5);
     }
 }

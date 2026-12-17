@@ -1,0 +1,290 @@
+{
+  "config": {
+    "app": "Safari",
+    "window_id": 1690,
+    "iterations": 5,
+    "warmups": 1,
+    "click_delivery": "direct-background",
+    "capture_width": 1024,
+    "agent_steps": 8,
+    "perception_mode": "auto",
+    "model": "deixis-0.8b",
+    "model_path": "/Users/qusaialtair/Downloads/cua+/models/deixis-0.8b/Deixis-0.8B-Q4_K_M.gguf",
+    "mmproj_path": "/Users/qusaialtair/Downloads/cua+/models/deixis-0.8b/mmproj-Deixis-0.8B-F16.gguf",
+    "llama_url": "http://127.0.0.1:11500",
+    "image_min": 512,
+    "image_max": 512,
+    "json_out": "/tmp/rt-spontaneous-auto.json",
+    "telemetry_dir": "/tmp/rt-telemetry-auto",
+    "annotate_target": true
+  },
+  "samples": [
+    {
+      "iteration": 1,
+      "encode_ms": 0.0,
+      "planner_ms": 105.5,
+      "dispatch_ms": 34.654625,
+      "pipeline_ms": 140.154625,
+      "perceive_to_click_ms": 160454,
+      "server_total_ms": null,
+      "eval_tokens": null,
+      "verified_effect": true,
+      "process_wall_ms": 1092.3373699188232,
+      "target_show_at_ms": 1797484249390,
+      "execution_at_ms": 1797484409844,
+      "planner_raw": "{\"candidate\":\"TARGET\",\"element_index\":4,\"label\":\"TARGET\",\"perception\":\"accessibility\",\"score\":300,\"snapshot_id\":\"s0000013c\",\"truncated\":false}",
+      "planner_action": "ElementPress { element_token: \"s0000013c:4\", label: \"TARGET\", ui_tree_revision: 1797484409801167 }",
+      "execution": "Executed \u2014 pressed accessibility element `TARGET` through the driver \u2014 Sent, effect not verified: Performed AXPress on [4] AXButton \"TARGET\".",
+      "target": {
+        "frame": {
+          "h": 169.0,
+          "w": 274.0,
+          "x": 436.0,
+          "y": 658.0
+        },
+        "center_norm": [
+          0.6701754385964912,
+          0.6900097943192948
+        ]
+      },
+      "reset": {
+        "reset": true,
+        "generation": 311,
+        "shown_at_ms": 1797484249390
+      },
+      "planner_turns": 1,
+      "output_tail": "target: Safari \u2014 rt-cua-target-312-hidden-1797484409585 (pid 83916, window 1690)\ninstruction: Click the red TARGET button once.\nfirst frame: seq=1 1024x1223, native 1710x2042\ndriver pixel-frame prime skipped for direct input hot path\nstep 1: encode 0.0 ms, planner time-to-action 105.5 ms, jpeg 0 KiB\nplanner raw: {\"candidate\":\"TARGET\",\"element_index\":4,\"label\":\"TARGET\",\"perception\":\"accessibility\",\"score\":300,\"snapshot_id\":\"s0000013c\",\"truncated\":false}\nplanner action: ElementPress { element_token: \"s0000013c:4\", label: \"TARGET\", ui_tree_revision: 1797484409801167 }\nexecution: Executed \u2014 pressed accessibility element `TARGET` through the driver \u2014 Sent, effect not verified: Performed AXPress on [4] AXButton \"TARGET\".\n\n\u23ed\ufe0f Window changes not observed: post_action_wait \"none\" returned without waiting. A new window or foreground change seen afterwards is reported on the next action's result. (dispatch Some(34.654625) ms)\nexecution_at_ms: 1797484409844\npost-action evidence: accessibility press was performed; single-click instruction complete\ncapture stopped; frames remained memory-only\n",
+      "error": null
+    },
+    {
+      "iteration": 2,
+      "encode_ms": 0.0,
+      "planner_ms": 25.9,
+      "dispatch_ms": 25.727583,
+      "pipeline_ms": 51.627583,
+      "perceive_to_click_ms": 232,
+      "server_total_ms": null,
+      "eval_tokens": null,
+      "verified_effect": true,
+      "process_wall_ms": 339.72692489624023,
+      "target_show_at_ms": 1797484410726,
+      "execution_at_ms": 1797484410958,
+      "planner_raw": "{\"candidate\":\"TARGET\",\"element_index\":4,\"label\":\"TARGET\",\"perception\":\"accessibility\",\"score\":300,\"snapshot_id\":\"s0000013e\",\"truncated\":false}",
+      "planner_action": "ElementPress { element_token: \"s0000013e:4\", label: \"TARGET\", ui_tree_revision: 1797484410927622 }",
+      "execution": "Executed \u2014 pressed accessibility element `TARGET` through the driver \u2014 Sent, effect not verified: Performed AXPress on [4] AXButton \"TARGET\".",
+      "target": {
+        "frame": {
+          "h": 168.0,
+          "w": 274.0,
+          "x": 299.0,
+          "y": 500.0
+        },
+        "center_norm": [
+          0.5099415204678363,
+          0.534769833496572
+        ]
+      },
+      "reset": {
+        "reset": true,
+        "generation": 313,
+        "planned_show_at_ms": 1797484410726
+      },
+      "planner_turns": 1,
+      "output_tail": "target: Safari \u2014 rt-cua-target-313-hidden-1797484410726 (pid 83916, window 1690)\ninstruction: Click the red TARGET button once.\nfirst frame: seq=1 1024x1223, native 1710x2042\ndriver pixel-frame prime skipped for direct input hot path\nstep 1: encode 0.0 ms, planner time-to-action 25.9 ms, jpeg 0 KiB\nplanner raw: {\"candidate\":\"TARGET\",\"element_index\":4,\"label\":\"TARGET\",\"perception\":\"accessibility\",\"score\":300,\"snapshot_id\":\"s0000013e\",\"truncated\":false}\nplanner action: ElementPress { element_token: \"s0000013e:4\", label: \"TARGET\", ui_tree_revision: 1797484410927622 }\nexecution: Executed \u2014 pressed accessibility element `TARGET` through the driver \u2014 Sent, effect not verified: Performed AXPress on [4] AXButton \"TARGET\".\n\n\ud83e\ude9f After the previous action returned, it opened new window(s): Safari (\"Window\").\n\n\u23ed\ufe0f Window changes not observed: post_action_wait \"none\" returned without waiting. A new window or foreground change seen afterwards is reported on the next action's result. (dispatch Some(25.727583) ms)\nexecution_at_ms: 1797484410958\npost-action evidence: accessibility press was performed; single-click instruction complete\ncapture stopped; frames remained memory-only\n",
+      "error": null
+    },
+    {
+      "iteration": 3,
+      "encode_ms": 0.0,
+      "planner_ms": 21.6,
+      "dispatch_ms": 42.120958,
+      "pipeline_ms": 63.720958,
+      "perceive_to_click_ms": 146,
+      "server_total_ms": null,
+      "eval_tokens": null,
+      "verified_effect": true,
+      "process_wall_ms": 399.1081714630127,
+      "target_show_at_ms": 1797484411946,
+      "execution_at_ms": 1797484412092,
+      "planner_raw": "{\"candidate\":\"TARGET\",\"element_index\":4,\"label\":\"TARGET\",\"perception\":\"accessibility\",\"score\":300,\"snapshot_id\":\"s00000140\",\"truncated\":false}",
+      "planner_action": "ElementPress { element_token: \"s00000140:4\", label: \"TARGET\", ui_tree_revision: 1797484412046029 }",
+      "execution": "Executed \u2014 pressed accessibility element `TARGET` through the driver \u2014 Sent, effect not verified: Performed AXPress on [4] AXButton \"TARGET\".",
+      "target": {
+        "frame": {
+          "h": 168.0,
+          "w": 274.0,
+          "x": 162.0,
+          "y": 770.0
+        },
+        "center_norm": [
+          0.3497076023391813,
+          0.7992164544564153
+        ]
+      },
+      "reset": {
+        "reset": true,
+        "generation": 314,
+        "planned_show_at_ms": 1797484411945
+      },
+      "planner_turns": 1,
+      "output_tail": "target: Safari \u2014 rt-cua-target-314-hidden-1797484411945 (pid 83916, window 1690)\ninstruction: Click the red TARGET button once.\nfirst frame: seq=1 1024x1223, native 1710x2042\ndriver pixel-frame prime skipped for direct input hot path\nstep 1: encode 0.0 ms, planner time-to-action 21.6 ms, jpeg 0 KiB\nplanner raw: {\"candidate\":\"TARGET\",\"element_index\":4,\"label\":\"TARGET\",\"perception\":\"accessibility\",\"score\":300,\"snapshot_id\":\"s00000140\",\"truncated\":false}\nplanner action: ElementPress { element_token: \"s00000140:4\", label: \"TARGET\", ui_tree_revision: 1797484412046029 }\nexecution: Executed \u2014 pressed accessibility element `TARGET` through the driver \u2014 Sent, effect not verified: Performed AXPress on [4] AXButton \"TARGET\".\n\n\ud83e\ude9f After the previous action returned, it opened new window(s): Safari (\"Window\").\n\n\u23ed\ufe0f Window changes not observed: post_action_wait \"none\" returned without waiting. A new window or foreground change seen afterwards is reported on the next action's result. (dispatch Some(42.120958) ms)\nexecution_at_ms: 1797484412092\npost-action evidence: accessibility press was performed; single-click instruction complete\ncapture stopped; frames remained memory-only\n",
+      "error": null
+    },
+    {
+      "iteration": 4,
+      "encode_ms": 0.0,
+      "planner_ms": 45.1,
+      "dispatch_ms": 29.652624999999997,
+      "pipeline_ms": 74.752625,
+      "perceive_to_click_ms": 120,
+      "server_total_ms": null,
+      "eval_tokens": null,
+      "verified_effect": true,
+      "process_wall_ms": 505.8939456939697,
+      "target_show_at_ms": 1797484413214,
+      "execution_at_ms": 1797484413334,
+      "planner_raw": "{\"candidate\":\"TARGET\",\"element_index\":4,\"label\":\"TARGET\",\"perception\":\"accessibility\",\"score\":300,\"snapshot_id\":\"s00000142\",\"truncated\":false}",
+      "planner_action": "ElementPress { element_token: \"s00000142:4\", label: \"TARGET\", ui_tree_revision: 1797484413297039 }",
+      "execution": "Executed \u2014 pressed accessibility element `TARGET` through the driver \u2014 Sent, effect not verified: Performed AXPress on [4] AXButton \"TARGET\".",
+      "target": {
+        "frame": {
+          "h": 168.0,
+          "w": 275.0,
+          "x": 478.0,
+          "y": 612.0
+        },
+        "center_norm": [
+          0.7198830409356726,
+          0.6444662095984329
+        ]
+      },
+      "reset": {
+        "reset": true,
+        "generation": 315,
+        "planned_show_at_ms": 1797484413210
+      },
+      "planner_turns": 1,
+      "output_tail": "target: Safari \u2014 rt-cua-target-315-hidden-1797484413210 (pid 83916, window 1690)\ninstruction: Click the red TARGET button once.\nfirst frame: seq=1 1024x1223, native 1710x2042\ndriver pixel-frame prime skipped for direct input hot path\nstep 1: encode 0.0 ms, planner time-to-action 45.1 ms, jpeg 0 KiB\nplanner raw: {\"candidate\":\"TARGET\",\"element_index\":4,\"label\":\"TARGET\",\"perception\":\"accessibility\",\"score\":300,\"snapshot_id\":\"s00000142\",\"truncated\":false}\nplanner action: ElementPress { element_token: \"s00000142:4\", label: \"TARGET\", ui_tree_revision: 1797484413297039 }\nexecution: Executed \u2014 pressed accessibility element `TARGET` through the driver \u2014 Sent, effect not verified: Performed AXPress on [4] AXButton \"TARGET\".\n\n\ud83e\ude9f After the previous action returned, it opened new window(s): Safari (\"Window\").\n\n\u23ed\ufe0f Window changes not observed: post_action_wait \"none\" returned without waiting. A new window or foreground change seen afterwards is reported on the next action's result. (dispatch Some(29.652624999999997) ms)\nexecution_at_ms: 1797484413334\npost-action evidence: accessibility press was performed; single-click instruction complete\ncapture stopped; frames remained memory-only\n",
+      "error": null
+    },
+    {
+      "iteration": 5,
+      "encode_ms": 0.0,
+      "planner_ms": 55.8,
+      "dispatch_ms": 49.105583,
+      "pipeline_ms": 104.90558300000001,
+      "perceive_to_click_ms": 433,
+      "server_total_ms": null,
+      "eval_tokens": null,
+      "verified_effect": true,
+      "process_wall_ms": 515.8720016479492,
+      "target_show_at_ms": 1797484414221,
+      "execution_at_ms": 1797484414654,
+      "planner_raw": "{\"candidate\":\"TARGET\",\"element_index\":4,\"label\":\"TARGET\",\"perception\":\"accessibility\",\"score\":300,\"snapshot_id\":\"s00000144\",\"truncated\":false}",
+      "planner_action": "ElementPress { element_token: \"s00000144:4\", label: \"TARGET\", ui_tree_revision: 1797484414598579 }",
+      "execution": "Executed \u2014 pressed accessibility element `TARGET` through the driver \u2014 Sent, effect not verified: Performed AXPress on [4] AXButton \"TARGET\".",
+      "target": {
+        "frame": {
+          "h": 169.0,
+          "w": 274.0,
+          "x": 342.0,
+          "y": 453.0
+        },
+        "center_norm": [
+          0.560233918128655,
+          0.4892262487757101
+        ]
+      },
+      "reset": {
+        "reset": true,
+        "generation": 316,
+        "planned_show_at_ms": 1797484414220
+      },
+      "planner_turns": 1,
+      "output_tail": "target: Safari \u2014 rt-cua-target-316-hidden-1797484414220 (pid 83916, window 1690)\ninstruction: Click the red TARGET button once.\nfirst frame: seq=1 1024x1223, native 1710x2042\ndriver pixel-frame prime skipped for direct input hot path\nstep 1: encode 0.0 ms, planner time-to-action 55.8 ms, jpeg 0 KiB\nplanner raw: {\"candidate\":\"TARGET\",\"element_index\":4,\"label\":\"TARGET\",\"perception\":\"accessibility\",\"score\":300,\"snapshot_id\":\"s00000144\",\"truncated\":false}\nplanner action: ElementPress { element_token: \"s00000144:4\", label: \"TARGET\", ui_tree_revision: 1797484414598579 }\nexecution: Executed \u2014 pressed accessibility element `TARGET` through the driver \u2014 Sent, effect not verified: Performed AXPress on [4] AXButton \"TARGET\".\n\n\ud83e\ude9f After the previous action returned, it opened new window(s): Safari (\"Window\").\n\n\u23ed\ufe0f Window changes not observed: post_action_wait \"none\" returned without waiting. A new window or foreground change seen afterwards is reported on the next action's result. (dispatch Some(49.105583) ms)\nexecution_at_ms: 1797484414654\npost-action evidence: accessibility press was performed; single-click instruction complete\ncapture stopped; frames remained memory-only\n",
+      "error": null
+    },
+    {
+      "iteration": 6,
+      "encode_ms": 0.0,
+      "planner_ms": 26.5,
+      "dispatch_ms": 46.267500000000005,
+      "pipeline_ms": 72.76750000000001,
+      "perceive_to_click_ms": 144,
+      "server_total_ms": null,
+      "eval_tokens": null,
+      "verified_effect": true,
+      "process_wall_ms": 381.27875328063965,
+      "target_show_at_ms": 1797484415639,
+      "execution_at_ms": 1797484415783,
+      "planner_raw": "{\"candidate\":\"TARGET\",\"element_index\":4,\"label\":\"TARGET\",\"perception\":\"accessibility\",\"score\":300,\"snapshot_id\":\"s00000146\",\"truncated\":false}",
+      "planner_action": "ElementPress { element_token: \"s00000146:4\", label: \"TARGET\", ui_tree_revision: 1797484415733036 }",
+      "execution": "Executed \u2014 pressed accessibility element `TARGET` through the driver \u2014 Sent, effect not verified: Performed AXPress on [4] AXButton \"TARGET\".",
+      "target": {
+        "frame": {
+          "h": 169.0,
+          "w": 274.0,
+          "x": 205.0,
+          "y": 723.0
+        },
+        "center_norm": [
+          0.4,
+          0.7536728697355534
+        ]
+      },
+      "reset": {
+        "reset": true,
+        "generation": 317,
+        "planned_show_at_ms": 1797484415638
+      },
+      "planner_turns": 1,
+      "output_tail": "target: Safari \u2014 rt-cua-target-317-hidden-1797484415638 (pid 83916, window 1690)\ninstruction: Click the red TARGET button once.\nfirst frame: seq=1 1024x1223, native 1710x2042\ndriver pixel-frame prime skipped for direct input hot path\nstep 1: encode 0.0 ms, planner time-to-action 26.5 ms, jpeg 0 KiB\nplanner raw: {\"candidate\":\"TARGET\",\"element_index\":4,\"label\":\"TARGET\",\"perception\":\"accessibility\",\"score\":300,\"snapshot_id\":\"s00000146\",\"truncated\":false}\nplanner action: ElementPress { element_token: \"s00000146:4\", label: \"TARGET\", ui_tree_revision: 1797484415733036 }\nexecution: Executed \u2014 pressed accessibility element `TARGET` through the driver \u2014 Sent, effect not verified: Performed AXPress on [4] AXButton \"TARGET\".\n\n\ud83e\ude9f After the previous action returned, it opened new window(s): Safari (\"Window\").\n\n\u23ed\ufe0f Window changes not observed: post_action_wait \"none\" returned without waiting. A new window or foreground change seen afterwards is reported on the next action's result. (dispatch Some(46.267500000000005) ms)\nexecution_at_ms: 1797484415783\npost-action evidence: accessibility press was performed; single-click instruction complete\ncapture stopped; frames remained memory-only\n",
+      "error": null
+    }
+  ],
+  "verified_count": 5,
+  "no_dispatch_count": 0,
+  "perceive_to_click_ms": {
+    "count": 5,
+    "mean": 215,
+    "p50": 146.0,
+    "p95": 392.8,
+    "min": 120,
+    "max": 433
+  },
+  "pipeline_ms": {
+    "count": 5,
+    "mean": 73.6,
+    "p50": 72.8,
+    "p95": 98.9,
+    "min": 51.6,
+    "max": 104.9
+  },
+  "encode_ms": {
+    "count": 5,
+    "mean": 0.0,
+    "p50": 0.0,
+    "p95": 0.0,
+    "min": 0.0,
+    "max": 0.0
+  },
+  "planner_ms": {
+    "count": 5,
+    "mean": 35.0,
+    "p50": 26.5,
+    "p95": 53.7,
+    "min": 21.6,
+    "max": 55.8
+  },
+  "dispatch_ms": {
+    "count": 5,
+    "mean": 38.6,
+    "p50": 42.1,
+    "p95": 48.5,
+    "min": 25.7,
+    "max": 49.1
+  },
+  "eval_tokens": {
+    "count": 0
+  }
+}

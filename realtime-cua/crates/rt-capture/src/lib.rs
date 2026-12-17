@@ -3,7 +3,7 @@
 use anyhow::Context;
 use image::codecs::jpeg::JpegEncoder;
 use image::{ExtendedColorType, ImageEncoder};
-use rt_core::FramePacket;
+use rt_core::{FramePacket, PixelRect};
 
 #[derive(Clone, Copy, Debug)]
 pub struct CaptureConfig {
@@ -59,6 +59,46 @@ pub fn encode_frame_jpeg(frame: &FramePacket, quality: u8) -> anyhow::Result<Vec
         .write_image(&rgb, frame.width, frame.height, ExtendedColorType::Rgb8)
         .context("JPEG encode failed")?;
     Ok(encoded)
+}
+
+/// Copy a rectangle out of a frame for memory-only region-of-interest model
+/// input. The crop is a real copy rather than a zero-cost view because the
+/// observation ring may replace its parent frame while encoding is queued.
+pub fn crop_frame(frame: &FramePacket, rect: PixelRect) -> Option<FramePacket> {
+    if rect.width == 0
+        || rect.height == 0
+        || rect.x >= frame.width
+        || rect.y >= frame.height
+        || rect.x + rect.width > frame.width
+        || rect.y + rect.height > frame.height
+    {
+        return None;
+    }
+    let row_bytes = rect.width as usize * 4;
+    let mut bytes = Vec::with_capacity(row_bytes * rect.height as usize);
+    let source_row_bytes = frame.width as usize * 4;
+    for row in rect.y..rect.y + rect.height {
+        let row_start = row as usize * source_row_bytes + rect.x as usize * 4;
+        let range = row_start..row_start + row_bytes;
+        bytes.extend_from_slice(frame.bgra.get(range)?);
+    }
+    let width_scale = rect.width as f64 / frame.width as f64;
+    let height_scale = rect.height as f64 / frame.height as f64;
+    Some(FramePacket {
+        sequence: frame.sequence,
+        captured_at: frame.captured_at,
+        received_at: frame.received_at,
+        width: rect.width,
+        height: rect.height,
+        geometry: rt_core::CaptureGeometry {
+            output_width: rect.width,
+            output_height: rect.height,
+            native_width: frame.geometry.native_width * width_scale,
+            native_height: frame.geometry.native_height * height_scale,
+        },
+        digest: rt_core::frame_digest(&bytes),
+        bgra: std::sync::Arc::new(bytes),
+    })
 }
 
 #[cfg(target_os = "macos")]
