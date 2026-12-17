@@ -215,6 +215,14 @@ Validated on this build:
 
 Caveat: the double-Esc validation used untagged HID-injected events rather than a human physically pressing the keyboard. It validates the monitor/executor path, but a manual hardware-keyboard confirmation should still be performed.
 
+## HUD stop/control update
+
+The macOS HUD is now a real accessory-mode floating panel rather than a prohibited activation-policy process, so its window can actually receive user interaction while remaining outside the Dock/menu bar. It remains `NSWindowSharingNone` by default: the user can see it, but it is excluded from ordinary window capture and therefore does not become observation input. `RT_HUD_CAPTURE_VISIBLE=1` is an explicit local diagnostic override used only for layout validation.
+
+The panel now has a visible **Stop** button. Pressing the button writes a one-word control message over the helper's stdout pipe; `rtd` reads that message on a dedicated thread and raises the same hard-abort epoch as double-Esc without treating it as general physical input. A live controlled run validated this through an accessibility `AXPress` on the HUD button while a planner action was pending: the run terminated with `stopped before dispatch: HUD stop` and no click was dispatched. HUD status now includes phase/step state and post-dispatch status/latency rather than only a static starting message.
+
+Caveat: the Stop control was validated through accessibility activation, not a physical mouse click. The accessibility hierarchy exposes the button at the expected panel location and activation reaches the abort path; a human hardware click should still be manually smoke-tested.
+
 ## Architectural conclusions
 
 1. **Semantic-first is the main latency win.** When the target is exposed through accessibility, even the small spontaneous target is clicked in roughly **94 ms** mean true appearance-to-click time. This is the clearest evidence for the Cua+ ladder: native semantics before pixels.
@@ -229,7 +237,6 @@ Caveat: the double-Esc validation used untagged HID-injected events rather than 
 
 - No true continuous multimodal model stream yet; the planner still receives one frame per planning turn.
 - ROI grounding is experimental and opt-in; it needs asymmetric crops, distractors, crop-anchor validation, and server-stale-request mitigation before becoming a default.
-- No HUD stop button yet.
 - No voice, VAD, push-to-talk, or intent debounce.
 - No Guide-mode click-through annotation overlay.
 - No tier-2 reasoning safety monitor or confirmation countdown.
@@ -244,5 +251,4 @@ Caveat: the double-Esc validation used untagged HID-injected events rather than 
 2. Validate `turbo`/`fast` input profiles across native AppKit, Chromium/Electron, canvas, and press-and-hold surfaces before changing the default away from `reliable`.
 3. Solve remaining llama.cpp stale-request serialization through real server cancellation or genuine asynchronous client cancellation for non-text targets.
 4. Add a real planner/grounder separation: a small decision planner for action type and completion, with Deixis only for click coordinates.
-5. Add HUD stop and richer HUD state.
-6. Then proceed to voice/VAD, Guide overlay, tier-2 safety, and steering.
+5. Then proceed to voice/VAD, Guide overlay, tier-2 safety, and steering.

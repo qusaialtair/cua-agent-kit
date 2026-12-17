@@ -44,6 +44,7 @@ pub enum InputEventKind {
     Keyboard = 2,
     Scroll = 3,
     DoubleEscape = 4,
+    HudStop = 5,
 }
 
 impl InputEventKind {
@@ -53,6 +54,7 @@ impl InputEventKind {
             2 => Self::Keyboard,
             3 => Self::Scroll,
             4 => Self::DoubleEscape,
+            5 => Self::HudStop,
             _ => Self::None,
         }
     }
@@ -83,6 +85,15 @@ impl InputMonitorState {
         if kind == InputEventKind::DoubleEscape {
             self.abort_epoch.fetch_add(1, Ordering::Relaxed);
         }
+    }
+
+    /// Request the same hard-abort epoch transition as double-Esc. Interactive
+    /// controls such as the HUD Stop button use this when they are not
+    /// themselves physical-input events.
+    pub fn request_abort(&self) {
+        self.last_kind
+            .store(InputEventKind::HudStop as u64, Ordering::Relaxed);
+        self.abort_epoch.fetch_add(1, Ordering::Relaxed);
     }
 
     pub fn snapshot(&self) -> InputSnapshot {
@@ -172,7 +183,12 @@ mod macos {
     /// deliberately independent of the planner and UI: a stalled model call
     /// must not disable physical-input or double-Esc detection.
     pub fn start_input_monitor() -> Result<InputMonitor, InputMonitorError> {
-        let state = Arc::new(InputMonitorState::new());
+        start_input_monitor_with_state(Arc::new(InputMonitorState::new()))
+    }
+
+    pub fn start_input_monitor_with_state(
+        state: Arc<InputMonitorState>,
+    ) -> Result<InputMonitor, InputMonitorError> {
         let stopped = Arc::new(AtomicBool::new(false));
         let (ready_tx, ready_rx) = mpsc::channel();
         let thread_state = Arc::clone(&state);
@@ -674,8 +690,8 @@ mod macos {
 pub use macos::{
     post_key_foreground, post_left_click_background, post_left_click_background_with_profile,
     post_left_click_foreground, post_scroll_foreground, post_type_text_foreground,
-    skylight_post_available, start_input_monitor, ActiveInputError, InputMonitor,
-    InputMonitorError,
+    skylight_post_available, start_input_monitor, start_input_monitor_with_state, ActiveInputError,
+    InputMonitor, InputMonitorError,
 };
 
 #[cfg(not(target_os = "macos"))]
@@ -691,4 +707,20 @@ pub struct InputMonitor;
 #[cfg(not(target_os = "macos"))]
 pub fn start_input_monitor() -> Result<InputMonitor, InputMonitorError> {
     Err(InputMonitorError::Unsupported)
+}
+
+#[cfg(test)]
+mod control_state_tests {
+    use super::{InputEventKind, InputMonitorState};
+
+    #[test]
+    fn explicit_abort_request_raises_only_abort_epoch() {
+        let state = InputMonitorState::new();
+        let baseline = state.snapshot();
+        state.request_abort();
+        let after = state.snapshot();
+        assert_eq!(after.physical_epoch, baseline.physical_epoch);
+        assert_eq!(after.abort_epoch, baseline.abort_epoch + 1);
+        assert_eq!(after.last_kind, InputEventKind::HudStop);
+    }
 }

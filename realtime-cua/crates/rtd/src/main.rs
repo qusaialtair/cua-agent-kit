@@ -15,8 +15,9 @@ use rt_core::{
 use rt_driver::{frontmost_window, CuaDriverClient};
 use rt_executor::{ActionExecutor, ClickDelivery, ExecutionStatus};
 use rt_input::{
-    start_input_monitor, BackgroundClickProfile, InputMonitorState, BACKGROUND_CLICK_FAST,
-    BACKGROUND_CLICK_RELIABLE, BACKGROUND_CLICK_TRACEABLE, BACKGROUND_CLICK_TURBO,
+    start_input_monitor, start_input_monitor_with_state, BackgroundClickProfile, InputMonitorState,
+    BACKGROUND_CLICK_FAST, BACKGROUND_CLICK_RELIABLE, BACKGROUND_CLICK_TRACEABLE,
+    BACKGROUND_CLICK_TURBO,
 };
 use rt_model::{LlamaCppPlanner, OllamaPlanner, Planner, PlannerError, PlannerOutput};
 use std::io::Write;
@@ -776,6 +777,7 @@ async fn ocr_react_probe(
             if let Some(interrupt) = control_interrupt(state, baseline) {
                 terminal_reason = match interrupt {
                     ControlInterrupt::Abort => "double_escape_abort",
+                    ControlInterrupt::HudStop => "hud_stop",
                     ControlInterrupt::HumanInput => "human_input",
                 };
                 break;
@@ -1164,13 +1166,7 @@ async fn run(
             "max_steps": max_steps,
         }),
     );
-    let mut hud = match HudClient::spawn() {
-        Ok(hud) => Some(hud),
-        Err(error) => {
-            println!("warning: HUD unavailable ({error}); continuing with terminal status only");
-            None
-        }
-    };
+    let mut hud: Option<HudClient> = None;
     hud_status(&mut hud, "selecting target window");
     if let Err(error) = driver
         .configure_cursor_motion(
@@ -1212,10 +1208,11 @@ async fn run(
         }
     }
 
-    let input_monitor = match start_input_monitor() {
+    let control_state = Arc::new(InputMonitorState::new());
+    let _input_monitor = match start_input_monitor_with_state(Arc::clone(&control_state)) {
         Ok(monitor) => Some(monitor),
         Err(error) if allow_no_input_monitor => {
-            println!("warning: input monitor unavailable ({error}); continuing without double-Esc because --allow-no-input-monitor was passed");
+            println!("warning: input monitor unavailable ({error}); continuing without physical-input detection because --allow-no-input-monitor was passed");
             None
         }
         Err(error) => {
@@ -1224,7 +1221,14 @@ async fn run(
             );
         }
     };
-    let input_state = input_monitor.as_ref().map(|monitor| monitor.state());
+    let input_state = Some(control_state);
+    hud = match HudClient::spawn(input_state.clone()) {
+        Ok(hud) => Some(hud),
+        Err(error) => {
+            println!("warning: HUD unavailable ({error}); continuing with terminal status only");
+            None
+        }
+    };
 
     let ring = Arc::new(ObservationRing::new(8));
     let capture_ring = Arc::clone(&ring);
@@ -1731,6 +1735,17 @@ Actions already performed toward this instruction:\n{}\nDo not repeat a complete
                 "dispatch_ms": report.dispatch_latency_ms,
                 "finished_at_ms": execution_finished_at_ms,
             }),
+        );
+        let dispatch_text = report
+            .dispatch_latency_ms
+            .map(|latency| format!("{latency:.1} ms"))
+            .unwrap_or_else(|| "not dispatched".to_owned());
+        hud_status(
+            &mut hud,
+            &format!(
+                "step {step}: {:?} · dispatch {dispatch_text}",
+                report.status
+            ),
         );
         if report.status == ExecutionStatus::Executed {
             last_vision_digest = None;
@@ -2475,7 +2490,7 @@ struct HudClient {
 }
 
 impl HudClient {
-    fn spawn() -> anyhow::Result<Self> {
+    fn spawn(stop_state: Option<Arc<InputMonitorState>>) -> anyhow::Result<Self> {
         let executable = std::env::current_exe()?
             .parent()
             .ok_or_else(|| anyhow::anyhow!("current executable has no parent directory"))?
@@ -2488,9 +2503,22 @@ impl HudClient {
         }
         let mut child = std::process::Command::new(executable)
             .stdin(std::process::Stdio::piped())
-            .stdout(std::process::Stdio::null())
+            .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::null())
             .spawn()?;
+        if let (Some(stdout), Some(state)) = (child.stdout.take(), stop_state) {
+            std::thread::Builder::new()
+                .name("rt-hud-control".to_owned())
+                .spawn(move || {
+                    use std::io::BufRead;
+                    let reader = std::io::BufReader::new(stdout);
+                    for line in reader.lines() {
+                        if matches!(line, Ok(ref text) if text == "stop") {
+                            state.request_abort();
+                        }
+                    }
+                })?;
+        }
         let stdin = child
             .stdin
             .take()
@@ -2545,6 +2573,7 @@ fn actions_effectively_identical(previous: &PlannedAction, candidate: &PlannedAc
 enum ControlInterrupt {
     HumanInput,
     Abort,
+    HudStop,
 }
 
 impl std::fmt::Display for ControlInterrupt {
@@ -2552,6 +2581,7 @@ impl std::fmt::Display for ControlInterrupt {
         match self {
             Self::HumanInput => write!(formatter, "physical user input took priority"),
             Self::Abort => write!(formatter, "double-Esc abort"),
+            Self::HudStop => write!(formatter, "HUD stop"),
         }
     }
 }
@@ -2562,7 +2592,11 @@ fn control_interrupt(
 ) -> Option<ControlInterrupt> {
     let snapshot = state.snapshot();
     if snapshot.abort_epoch != baseline.abort_epoch {
-        Some(ControlInterrupt::Abort)
+        if snapshot.last_kind == rt_input::InputEventKind::HudStop {
+            Some(ControlInterrupt::HudStop)
+        } else {
+            Some(ControlInterrupt::Abort)
+        }
     } else if snapshot.physical_epoch != baseline.physical_epoch {
         Some(ControlInterrupt::HumanInput)
     } else {

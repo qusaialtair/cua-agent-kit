@@ -19,8 +19,9 @@ mod macos {
     // Link AppKit even though window construction intentionally uses raw
     // runtime messages rather than typed binding calls.
     use anyhow::Context;
-    use objc2::runtime::AnyObject;
-    use objc2::{class, msg_send};
+    use objc2::mutability::Immutable;
+    use objc2::runtime::{AnyObject, NSObject};
+    use objc2::{class, declare_class, msg_send, sel, ClassType, DeclaredClass};
     use objc2_app_kit as _;
     use objc2_foundation::{NSPoint, NSRect, NSSize};
     use std::io::BufRead;
@@ -36,6 +37,27 @@ mod macos {
     const STATUS_WINDOW_LEVEL: i64 = 25;
     // CanJoinAllSpaces | Stationary | FullScreenAuxiliary.
     const COLLECTION_BEHAVIOR: u64 = 1 | (1 << 4) | (1 << 8);
+
+    declare_class!(
+        struct HudResponder;
+
+        unsafe impl ClassType for HudResponder {
+            type Super = NSObject;
+            type Mutability = Immutable;
+            const NAME: &'static str = "RealtimeCuaHudResponder";
+        }
+
+        impl DeclaredClass for HudResponder {}
+
+        unsafe impl HudResponder {
+            #[method(stop:)]
+            fn stop(&self, _sender: *mut AnyObject) {
+                use std::io::Write;
+                println!("stop");
+                let _ = std::io::stdout().flush();
+            }
+        }
+    );
 
     #[derive(Debug)]
     struct HudState {
@@ -83,8 +105,9 @@ mod macos {
         if app.is_null() {
             anyhow::bail!("NSApplication sharedApplication was null");
         }
-        // NSApplicationActivationPolicyProhibited = 2: no Dock icon or menu bar.
-        let _: bool = msg_send![app, setActivationPolicy: 2i64];
+        // NSApplicationActivationPolicyAccessory = 1: no Dock icon or menu bar,
+        // but ordinary windows/panels are still allowed. Prohibited suppresses UI.
+        let _: bool = msg_send![app, setActivationPolicy: 1i64];
         let _: () = msg_send![app, finishLaunching];
 
         let screen: *mut AnyObject = msg_send![class!(NSScreen), mainScreen];
@@ -123,9 +146,16 @@ mod macos {
         let _: () = msg_send![window, setOpaque: false];
         let _: () = msg_send![window, setBackgroundColor: background];
         let _: () = msg_send![window, setHasShadow: true];
-        let _: () = msg_send![window, setIgnoresMouseEvents: true];
+        let _: () = msg_send![window, setIgnoresMouseEvents: false];
         // NSWindowSharingNone: the HUD is user-facing chrome, not observation input.
-        let _: () = msg_send![window, setSharingType: 0u64];
+        // RT_HUD_CAPTURE_VISIBLE is a diagnostic override used only when visually
+        // validating HUD layout in local screenshots.
+        let sharing_type = if std::env::var_os("RT_HUD_CAPTURE_VISIBLE").is_some() {
+            1u64
+        } else {
+            0u64
+        };
+        let _: () = msg_send![window, setSharingType: sharing_type];
         let _: () = msg_send![window, setLevel: STATUS_WINDOW_LEVEL];
         let _: () = msg_send![window, setCollectionBehavior: COLLECTION_BEHAVIOR];
         let _: () = msg_send![window, setReleasedWhenClosed: false];
@@ -142,13 +172,43 @@ mod macos {
         let label_frame = NSRect {
             origin: NSPoint { x: 18.0, y: 13.0 },
             size: NSSize {
-                width: WIDTH - 36.0,
+                width: WIDTH - 112.0,
                 height: 24.0,
             },
         };
         let label = label("Realtime CUA starting…", label_frame);
         let _: () = msg_send![content, addSubview: label];
+
+        let responder: *mut AnyObject = msg_send![HudResponder::class(), new];
+        let button_frame = NSRect {
+            origin: NSPoint {
+                x: WIDTH - 76.0,
+                y: 10.0,
+            },
+            size: NSSize {
+                width: 58.0,
+                height: 29.0,
+            },
+        };
+        let allocated_button: *mut AnyObject = msg_send![class!(NSButton), alloc];
+        let button: *mut AnyObject = msg_send![allocated_button, initWithFrame: button_frame];
+        let _: () = msg_send![button, setTitle: ns_string("Stop")];
+        let button_font: *mut AnyObject =
+            msg_send![class!(NSFont), systemFontOfSize: 13.0f64 weight: 0.6f64];
+        if !button_font.is_null() {
+            let _: () = msg_send![button, setFont: button_font];
+        }
+        let _: () = msg_send![button, setTarget: responder];
+        let _: () = msg_send![button, setAction: sel!(stop:)];
+        let _: () = msg_send![content, addSubview: button];
         let _: () = msg_send![window, orderFrontRegardless];
+        if std::env::var_os("RT_HUD_DEBUG").is_some() {
+            let window_visible: bool = msg_send![window, isVisible];
+            eprintln!(
+                "rt-hud debug: window={window:p} visible={window_visible} frame=({:.1},{:.1},{:.1},{:.1})",
+                frame.origin.x, frame.origin.y, frame.size.width, frame.size.height
+            );
+        }
 
         let mut last_status = String::new();
         let mut was_visible = true;
