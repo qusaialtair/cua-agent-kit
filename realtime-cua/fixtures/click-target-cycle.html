@@ -1,0 +1,57 @@
+<!doctype html><meta charset="utf-8"><title>rt-cua-cycle</title>
+<style>
+html,body{margin:0;width:100%;height:100%;background:#f3f3f3;font-family:system-ui}
+button{position:absolute;width:48px;height:28px;border:0;border-radius:6px;background:#d71919;color:white;font-size:12px;font-weight:700}
+#result{position:absolute;left:4%;top:6%;font-size:30px;color:#333}
+#nonce{position:absolute;left:4%;top:13%;font-size:16px;color:#777}
+</style>
+<div id="result">waiting</div><div id="nonce"></div><button id="target" style="display:none">TARGET</button>
+<script>
+const run=(Number(localStorage.getItem('rt-cua-cycle-run')||'0')+1);
+localStorage.setItem('rt-cua-cycle-run',String(run));
+document.getElementById('nonce').textContent='cycle fixture run '+run;
+const target=document.getElementById('target');
+const result=document.getElementById('result');
+let cycle=0;
+let currentShownAt=0;
+let timer=null;
+
+function clearTimer(){
+  if(timer!==null){clearTimeout(timer);timer=null;}
+}
+
+function scheduleCycle(){
+  clearTimer();
+  cycle+=1;
+  target.style.display='none';
+  result.textContent='waiting';
+  const showDelayMs=650+(cycle*137)%450;
+  const plannedShowAt=Date.now()+showDelayMs;
+  document.title=`rt-cua-c${cycle}-h${plannedShowAt%100000}`;
+  timer=setTimeout(()=>showTarget(cycle),showDelayMs);
+}
+
+function showTarget(expectedCycle){
+  if(expectedCycle!==cycle)return;
+  target.style.left=(8+(cycle*37)%53)+'%';
+  target.style.top=(25+(cycle*29)%46)+'%';
+  target.style.display='block';
+  const shownAt=Date.now();
+  currentShownAt=shownAt;
+  document.title=`rt-cua-c${cycle}-s${shownAt%100000}`;
+  timer=setTimeout(()=>{
+    if(expectedCycle===cycle)scheduleCycle();
+  },1200);
+}
+
+target.addEventListener('click',()=>{
+  const clickedAt=Date.now();
+  result.textContent='clicked '+new Date().toISOString();
+  document.title=`rt-cua-c${cycle}-k${clickedAt%100000}-s${currentShownAt%100000}`;
+  target.style.display='none';
+  clearTimer();
+  timer=setTimeout(scheduleCycle,650);
+});
+
+scheduleCycle();
+</script>

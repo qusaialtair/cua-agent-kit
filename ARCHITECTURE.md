@@ -1313,4 +1313,12 @@ The macOS vertical slice now exists under `realtime-cua/` and has a dedicated ev
 - Cua Driver's default agent-cursor animation can dominate semantic click latency, so realtime execution needs a dedicated fast cursor session/profile;
 - double-Esc abort, physical-input epoch detection, repeated-action double-fire protection, and single-click post-action completion were validated on the live macOS slice.
 
-These results reinforce the central design: semantic targeting must be the first rung, with vision used as a fallback rather than the universal perception mechanism. They also expose the next required benchmark upgrade: true spontaneous-target timing while the agent is already running, rather than post-reset pipeline timing.
+The OCR/persistent-observation work has since strengthened that evidence:
+
+- Apple Vision OCR now runs directly on memory-only capture frames, with no screenshot files, subprocesses, or network service;
+- visual-change ROI validation plus 2× memory-only crop scaling detects the small controlled text target in roughly 6–11 ms when warm;
+- a persistent cycling-target harness keeps capture, OCR, and input lanes alive across samples. In the latest controlled Chromium run it verified **20/20** clicks with **48.7 ms mean / 50.0 ms median true DOM shown-to-click-effect latency** at 60 fps capture;
+- warm PID-routed input-posting calls can be sub-millisecond after initialization, but that is only dispatch-return latency. The honest end-to-end figure remains the roughly 50 ms browser-visible effect measurement;
+- the zero-settle/zero-dwell input profile used for that result is experimental and Chromium-validated only; cross-application input compatibility still needs explicit evidence.
+
+These results reinforce the central design: semantic/native targeting must be the first rung, lightweight native OCR/change validation the second for text controls, and a VLM/VLA only the fallback for pixels that lack semantic or text evidence. They also validate the continuous-observation thesis: when capture and input remain warm, controlled perception-to-effect latency can be tens of milliseconds rather than seconds even before using a proprietary realtime model stream.

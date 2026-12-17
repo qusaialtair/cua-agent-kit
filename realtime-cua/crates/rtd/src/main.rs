@@ -181,6 +181,48 @@ enum Command {
         #[arg(long, default_value_t = 2)]
         seconds: u64,
     },
+    /// Measure a persistent OCR reaction loop against a self-cycling target fixture.
+    OcrReactProbe {
+        /// Text-target instruction used by the OCR matcher
+        #[arg(long, default_value = "Click the red TARGET button once.")]
+        instruction: String,
+        /// Application exact name
+        #[arg(long)]
+        app: String,
+        /// Exact window id
+        #[arg(long)]
+        window_id: u32,
+        /// Number of clicked appearances to measure
+        #[arg(long, default_value_t = 8)]
+        iterations: usize,
+        /// Maximum probe duration in seconds
+        #[arg(long, default_value_t = 30)]
+        timeout_seconds: u64,
+        /// Maximum capture output width in pixels
+        #[arg(long, default_value_t = 1024)]
+        capture_width: u32,
+        /// Maximum capture frame rate
+        #[arg(long, default_value_t = 30)]
+        capture_fps: u32,
+        /// Click delivery lane
+        #[arg(long, value_enum, default_value_t = ClickDeliveryArg::DirectBackground)]
+        click_delivery: ClickDeliveryArg,
+        /// Input timing/choreography profile
+        #[arg(long, value_enum, default_value_t = InputProfile::Reliable)]
+        input_profile: InputProfile,
+        /// Override pointer-settle delay before background mouse-down
+        #[arg(long)]
+        input_settle_ms: Option<u64>,
+        /// Override background click dwell
+        #[arg(long)]
+        input_dwell_ms: Option<u64>,
+        /// Development override: run even if the input tap is unavailable
+        #[arg(long, default_value_t = false)]
+        allow_no_input_monitor: bool,
+        /// Write structured probe telemetry as JSON Lines
+        #[arg(long)]
+        telemetry_jsonl: Option<PathBuf>,
+    },
     /// Probe passive physical-input and double-Esc detection.
     InputMonitorProbe {
         /// Probe duration in seconds
@@ -275,6 +317,9 @@ enum Command {
         /// Maximum capture output width in pixels; height follows the window aspect ratio
         #[arg(long, default_value_t = 1024)]
         capture_width: u32,
+        /// Maximum capture frame rate
+        #[arg(long, default_value_t = 30)]
+        capture_fps: u32,
         /// Perception ladder for Act mode
         #[arg(long, value_enum, default_value_t = PerceptionMode::Auto)]
         perception_mode: PerceptionMode,
@@ -319,6 +364,37 @@ async fn main() -> anyhow::Result<()> {
             window_id,
             seconds,
         } => ocr_probe(&driver, app.as_deref(), window_id, seconds).await,
+        Command::OcrReactProbe {
+            instruction,
+            app,
+            window_id,
+            iterations,
+            timeout_seconds,
+            capture_width,
+            capture_fps,
+            click_delivery,
+            input_profile,
+            input_settle_ms,
+            input_dwell_ms,
+            allow_no_input_monitor,
+            telemetry_jsonl,
+        } => {
+            ocr_react_probe(
+                &driver,
+                &instruction,
+                &app,
+                window_id,
+                iterations,
+                timeout_seconds,
+                capture_width,
+                capture_fps,
+                click_delivery,
+                background_click_profile(input_profile, input_settle_ms, input_dwell_ms),
+                allow_no_input_monitor,
+                telemetry_jsonl.as_deref(),
+            )
+            .await
+        }
         Command::InputMonitorProbe { seconds } => input_monitor_probe(seconds).await,
         Command::InputProbe {
             app,
@@ -385,6 +461,7 @@ async fn main() -> anyhow::Result<()> {
             cursor_glide_ms,
             cursor_dwell_ms,
             capture_width,
+            capture_fps,
             perception_mode,
             max_steps,
             allow_no_input_monitor,
@@ -414,6 +491,7 @@ async fn main() -> anyhow::Result<()> {
                     cursor_dwell_ms,
                 ),
                 capture_width,
+                capture_fps,
                 perception_mode,
                 max_steps,
                 allow_no_input_monitor,
@@ -577,6 +655,291 @@ async fn ocr_probe(
     if !recognized {
         println!("ocr probe captured no frame before the deadline");
     }
+    session.stop();
+    Ok(())
+}
+
+fn parse_cycle_clicked_title(title: &str) -> Option<(u128, u128)> {
+    // Window titles can be truncated by macOS/Chrome, so the cycling fixture
+    // encodes short modulo timestamps: rt-cua-c<cycle>-k<clicked>-s<shown>.
+    let rest = title.strip_prefix("rt-cua-c")?;
+    let (_, timing) = rest.split_once("-k")?;
+    let (clicked_at, shown_at) = timing.split_once("-s")?;
+    let clicked_at = clicked_at.parse::<u128>().ok()?;
+    let shown_at = shown_at.parse::<u128>().ok()?;
+    Some((shown_at, clicked_at))
+}
+
+async fn ocr_react_probe(
+    driver: &CuaDriverClient,
+    instruction: &str,
+    app: &str,
+    window_id: u32,
+    iterations: usize,
+    timeout_seconds: u64,
+    capture_width: u32,
+    capture_fps: u32,
+    click_delivery: ClickDeliveryArg,
+    background_click_profile: BackgroundClickProfile,
+    allow_no_input_monitor: bool,
+    telemetry_path: Option<&std::path::Path>,
+) -> anyhow::Result<()> {
+    let telemetry = Telemetry::open(telemetry_path)?;
+    telemetry.event(
+        "react_probe_start",
+        serde_json::json!({
+            "instruction_len": instruction.chars().count(),
+            "iterations": iterations,
+            "click_delivery": format!("{click_delivery:?}"),
+        }),
+    );
+    let target = choose_target(driver, Some(app), Some(window_id)).await?;
+    println!(
+        "persistent OCR react probe: {} — {} (pid {}, window {})",
+        target.app_name, target.title, target.pid, target.window_id
+    );
+    telemetry.event(
+        "target_selected",
+        serde_json::json!({
+            "pid": target.pid,
+            "window_id": target.window_id,
+            "bounds": target.bounds,
+        }),
+    );
+
+    let input_monitor = match start_input_monitor() {
+        Ok(monitor) => Some(monitor),
+        Err(error) if allow_no_input_monitor => {
+            println!("warning: input monitor unavailable ({error}); continuing because --allow-no-input-monitor was passed");
+            None
+        }
+        Err(error) => anyhow::bail!("input monitor unavailable ({error}); grant Input Monitoring permission or pass --allow-no-input-monitor"),
+    };
+    let input_state = input_monitor.as_ref().map(|monitor| monitor.state());
+    let input_baseline = input_state.as_ref().map(|state| state.snapshot());
+
+    let ring = Arc::new(ObservationRing::new(8));
+    let capture_ring = Arc::clone(&ring);
+    let capture_window_id = target.window_id;
+    let session = tokio::task::spawn_blocking(move || {
+        start_window_stream(
+            capture_window_id,
+            CaptureConfig {
+                max_width: capture_width,
+                fps: capture_fps,
+                ..CaptureConfig::default()
+            },
+            capture_ring,
+        )
+    })
+    .await??;
+    wait_for_first_frame(&ring).await?;
+    let first = ring.latest().context("capture produced no frame")?;
+    telemetry.event(
+        "capture_first_frame",
+        serde_json::json!({
+            "sequence": first.sequence,
+            "width": first.width,
+            "height": first.height,
+        }),
+    );
+
+    // Warm Vision and establish whether the first cycle starts hidden or visible.
+    // The first already-visible appearance is used only for arming/warmup so it
+    // cannot contaminate the persistent-agent measurement with startup timing.
+    let initial_scan = ocr_fast_turn(instruction, &ring, &first).await?;
+    let mut armed = initial_scan.is_none();
+    telemetry.event(
+        "react_probe_armed",
+        serde_json::json!({
+            "initially_armed": armed,
+            "initial_target_visible": initial_scan.is_some(),
+        }),
+    );
+
+    let executor = ActionExecutor {
+        driver,
+        freshness_window: Duration::from_millis(500),
+        click_delivery: click_delivery.into(),
+        background_click_profile,
+    };
+    let deadline = std::time::Instant::now() + Duration::from_secs(timeout_seconds);
+    let mut last_digest = first.digest;
+    let mut samples = Vec::new();
+    let mut dispatch_samples = Vec::new();
+    let mut effect_samples = Vec::new();
+    let mut verified_count = 0usize;
+    let mut terminal_reason = "deadline";
+
+    while samples.len() < iterations && std::time::Instant::now() < deadline {
+        if let (Some(state), Some(baseline)) = (&input_state, input_baseline) {
+            if let Some(interrupt) = control_interrupt(state, baseline) {
+                terminal_reason = match interrupt {
+                    ControlInterrupt::Abort => "double_escape_abort",
+                    ControlInterrupt::HumanInput => "human_input",
+                };
+                break;
+            }
+        }
+        let Some(frame) = ring.latest() else {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+            continue;
+        };
+        if frame.digest == last_digest {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+            continue;
+        }
+        last_digest = frame.digest;
+        if visual_change_roi(&ring, &frame).is_none() {
+            continue;
+        }
+        let scan = ocr_fast_turn(instruction, &ring, &frame).await?;
+        match scan {
+            Some(ocr) if armed => {
+                armed = false;
+                let detection_finished = std::time::Instant::now();
+                let action = ocr.turn.action.clone();
+                let pixel_frame = rt_driver::DriverPixelFrame {
+                    width: frame.width,
+                    height: frame.height,
+                };
+                let report = executor
+                    .execute(&action, &target, &ring, frame.sequence, &frame, pixel_frame)
+                    .await?;
+                let click_finished = std::time::Instant::now();
+                let finished_unix_ms = unix_time_ms();
+                let detected_ms = detection_finished
+                    .saturating_duration_since(frame.captured_at)
+                    .as_secs_f64()
+                    * 1000.0;
+                let vision_to_click_ms = click_finished
+                    .saturating_duration_since(frame.captured_at)
+                    .as_secs_f64()
+                    * 1000.0;
+                let dispatch_ms = report.dispatch_latency_ms.unwrap_or(0.0);
+                let executed = report.status == ExecutionStatus::Executed;
+
+                let mut verified = false;
+                let mut clicked_timing = None;
+                if executed {
+                    let verify_deadline = std::time::Instant::now() + Duration::from_millis(800);
+                    while std::time::Instant::now() < verify_deadline {
+                        if let Ok(windows) = driver.list_windows(Some(app)).await {
+                            if let Some(window) = windows.iter().find(|window| {
+                                window.window_id == target.window_id
+                                    && (window.title.contains("-k")
+                                        || window.title.contains("-clicked-"))
+                            }) {
+                                verified = true;
+                                clicked_timing = parse_cycle_clicked_title(&window.title);
+                                if clicked_timing.is_none() && window.title.starts_with("rt-cua-c")
+                                {
+                                    println!("unparsed cycle title: {}", window.title);
+                                }
+                                break;
+                            }
+                        }
+                        tokio::time::sleep(Duration::from_millis(25)).await;
+                    }
+                }
+                let shown_to_effect_ms = clicked_timing.map(|(shown_at, clicked_at)| {
+                    if clicked_at >= shown_at {
+                        clicked_at - shown_at
+                    } else {
+                        clicked_at + 100_000 - shown_at
+                    }
+                }
+                    as f64);
+                if let Some(shown_to_effect_ms) = shown_to_effect_ms {
+                    effect_samples.push(shown_to_effect_ms);
+                }
+                if verified {
+                    verified_count += 1;
+                }
+                if executed {
+                    samples.push(vision_to_click_ms);
+                    dispatch_samples.push(dispatch_ms);
+                }
+                let sample_index = samples.len();
+                let (x, y) = match action {
+                    PlannedAction::Click { x, y } => (x, y),
+                    _ => (f64::NAN, f64::NAN),
+                };
+                telemetry.event(
+                    "react_click",
+                    serde_json::json!({
+                        "sample": sample_index,
+                        "sequence": frame.sequence,
+                        "captured_to_detection_ms": detected_ms,
+                        "ocr_ms": ocr.ocr_ms,
+                        "dispatch_ms": dispatch_ms,
+                        "vision_to_click_ms": vision_to_click_ms,
+                        "status": format!("{:?}", report.status),
+                        "verified": verified,
+                        "used_roi": ocr.used_roi,
+                        "box_count": ocr.box_count,
+                        "matched_text": ocr.matched_text,
+                        "x": x,
+                        "y": y,
+                        "finished_at_ms": finished_unix_ms,
+                        "shown_to_effect_ms": shown_to_effect_ms,
+                    }),
+                );
+                println!(
+                    "react sample {}: vision-to-click {:.1} ms (detect {:.1}, dispatch {:.1}, OCR {:.1}, verified={}, shown-to-effect {:?} ms)",
+                    sample_index,
+                    vision_to_click_ms,
+                    detected_ms,
+                    dispatch_ms,
+                    ocr.ocr_ms,
+                    verified,
+                    shown_to_effect_ms
+                );
+            }
+            Some(_) => {
+                telemetry.event(
+                    "react_scan_present_disarmed",
+                    serde_json::json!({"sequence": frame.sequence}),
+                );
+            }
+            None => {
+                if !armed {
+                    telemetry.event(
+                        "react_rearmed",
+                        serde_json::json!({"sequence": frame.sequence}),
+                    );
+                }
+                armed = true;
+            }
+        }
+    }
+
+    if samples.len() >= iterations {
+        terminal_reason = "iterations_complete";
+    }
+    let stats = latency_stats(&samples);
+    let dispatch_stats = latency_stats(&dispatch_samples);
+    let effect_stats = latency_stats(&effect_samples);
+    telemetry.event(
+        "react_probe_summary",
+        serde_json::json!({
+            "terminal_reason": terminal_reason,
+            "samples": samples.len(),
+            "verified_count": verified_count,
+            "vision_to_click": stats,
+            "dispatch": dispatch_stats,
+            "shown_to_effect": effect_stats,
+        }),
+    );
+    println!(
+        "persistent OCR react summary: verified {}/{}; vision-to-click {:?}; dispatch {:?}; shown-to-effect {:?}; reason {}",
+        verified_count,
+        samples.len(),
+        stats,
+        dispatch_stats,
+        effect_stats,
+        terminal_reason
+    );
     session.stop();
     Ok(())
 }
@@ -784,6 +1147,7 @@ async fn run(
     click_delivery: ClickDeliveryArg,
     control_profile: RealtimeControlProfile,
     capture_width: u32,
+    capture_fps: u32,
     perception_mode: PerceptionMode,
     max_steps: usize,
     allow_no_input_monitor: bool,
@@ -870,6 +1234,7 @@ async fn run(
             window_id,
             CaptureConfig {
                 max_width: capture_width,
+                fps: capture_fps,
                 ..CaptureConfig::default()
             },
             capture_ring,
@@ -2257,7 +2622,7 @@ fn expand_home(path: &str) -> PathBuf {
 
 #[cfg(test)]
 mod tests {
-    use super::{ocr_match_score, within_one_edit};
+    use super::{ocr_match_score, parse_cycle_clicked_title, within_one_edit};
 
     #[test]
     fn one_edit_matching_accepts_single_ocr_truncation() {
@@ -2273,5 +2638,14 @@ mod tests {
         assert!(ocr_match_score(instruction, "TARGET").is_some());
         assert!(ocr_match_score(instruction, "TARGE").is_some());
         assert!(ocr_match_score(instruction, "fixture generation").is_none());
+    }
+
+    #[test]
+    fn cycle_title_parser_reads_short_shown_and_clicked_timestamps() {
+        assert_eq!(
+            parse_cycle_clicked_title("rt-cua-c12-k34567-s34500"),
+            Some((34500, 34567))
+        );
+        assert_eq!(parse_cycle_clicked_title("rt-cua-c12-s34500"), None);
     }
 }

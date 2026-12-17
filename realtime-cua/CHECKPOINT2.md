@@ -162,6 +162,29 @@ Important interpretation caveats:
 - The 2× upscale is important for small text: without it, some correct change crops produced zero fast-OCR boxes and fell into the 350 ms VLM fallback tail. In the latest controlled run, every measured sample stayed on the OCR lane.
 - `turbo` intentionally uses zero pointer-settle and zero click-dwell. It was **10/10 verified** on this controlled Chromium fixture, but that is not cross-application proof. It remains an explicit opt-in profile; `reliable` remains the default.
 
+### Persistent-agent OCR reaction benchmark
+
+The process-per-iteration limitation is now addressed by `fixtures/click-target-cycle.html`, `rtd ocr-react-probe`, and `bench/persistent_react_benchmark.py`. The cycling fixture repeatedly hides and re-shows the small target at randomized positions. The probe keeps one Rust process, one capture stream, one Vision runtime, and one input lane alive across all samples; the first clicked appearance is used as warmup and excluded from measured statistics.
+
+Latest controlled release run, 20 measured samples + 1 warmup, 60 fps capture, `turbo` direct-background input:
+
+- verified clicks: **20/20**
+- true DOM shown-to-click-effect mean: **48.7 ms**
+- p50: **50.0 ms**
+- min/max: **29–64 ms**
+- first-memory-frame-to-dispatch mean: **17.0 ms**
+- first-memory-frame-to-dispatch p50: **13.9 ms**
+- warm input-dispatch mean: **0.16 ms** (p50 **0.054 ms**)
+
+Raw artifact: `bench/results/persistent-ocr-react.json`.
+
+Metric definitions matter:
+
+- **Shown-to-effect** is the honest headline: the fixture records `Date.now()` when the target is shown and again when its click handler runs. It includes browser compositing/display, ScreenCaptureKit delivery, OCR detection, OS input delivery, and application event handling.
+- **First-memory-frame-to-dispatch** starts when the changed frame has been copied into the agent's memory and ends when the input posting call returns. It is useful for pipeline attribution but excludes display/capture latency and asynchronous OS input delivery.
+- The sub-millisecond warm dispatch number therefore does **not** mean the application observes a click in sub-millisecond time. It means the PID-routed event-posting calls themselves become very cheap after first-use initialization. The end-to-end effect remains the roughly **50 ms** number above.
+- This is a controlled Chromium text-target result using the experimental zero-dwell `turbo` profile. It is not yet a cross-application input-compatibility claim.
+
 ## Telemetry and cancellation update
 
 `rtd run` can now write structured JSONL telemetry through `--telemetry-jsonl`. Events include target selection, first captured frame, ROI selection, planner steps, executions, stale-observation cancellation, post-action completion, and terminal state. Telemetry deliberately contains timings/metadata only, not screenshots or raw frame bytes.
@@ -200,12 +223,11 @@ Caveat: the double-Esc validation used untagged HID-injected events rather than 
 4. **Client-side cancellation is not server-side cancellation.** Aborting a stale HTTP request does not reliably free llama.cpp's single slot, so stale hidden-frame or wrong-ROI inference can serialize in front of the correct request.
 5. **The driver’s default reliability/visibility behavior can dominate latency.** The agent cursor animation was a larger cost than AX target resolution. Realtime mode needs a dedicated session/motion profile.
 6. **Input choreography needs empirical per-surface validation.** The window-relative background-input bug shows that large-target success can hide small-coordinate errors. Small-target probes must be part of input-lane acceptance.
-7. **Native OCR is now the third rung of the perception ladder.** Accessibility remains best when available; on-device OCR plus change validation is the fast middle lane for appearing text controls; Deixis/VLM grounding is the expensive fallback for non-text visual targets. The measured runs are not perfectly input-profile-matched, but both semantic and OCR lanes now demonstrate sub-100 ms controlled-target potential, while VLM spontaneous-target paths remain about **1.4–1.9 s**. OCR is no longer inference-bound; it is limited mostly by frame cadence, event validation, and input delivery.
+7. **Native OCR is now the third rung of the perception ladder.** Accessibility remains important when available; on-device OCR plus change validation is the fast middle lane for appearing text controls; Deixis/VLM grounding is the expensive fallback for non-text visual targets. In the persistent controlled harness, the OCR lane achieved **20/20 verified clicks** with roughly **50 ms median true shown-to-effect latency**, while VLM spontaneous-target paths remain about **1.4–1.9 s**. OCR is no longer inference-bound; end-to-end latency is dominated by browser/display/capture delivery and small OCR detection cost.
 
 ## Remaining Checkpoint 2 / pre-Checkpoint 3 gaps
 
 - No true continuous multimodal model stream yet; the planner still receives one frame per planning turn.
-- The spontaneous benchmark is still process-per-iteration rather than a persistent long-lived agent session.
 - ROI grounding is experimental and opt-in; it needs asymmetric crops, distractors, crop-anchor validation, and server-stale-request mitigation before becoming a default.
 - No HUD stop button yet.
 - No voice, VAD, push-to-talk, or intent debounce.
@@ -219,9 +241,8 @@ Caveat: the double-Esc validation used untagged HID-injected events rather than 
 ## Recommended next implementation order
 
 1. Harden OCR/ROI evaluation: asymmetric crop placement, simultaneous distractors, OCR-role correlation, stale-frame adversarial cases, and no center-biased success credit.
-2. Convert the benchmark to a persistent long-lived agent/session harness rather than one process per iteration, eliminating reset/startup contamination from the spontaneous metric.
-3. Validate `turbo`/`fast` input profiles across native AppKit, Chromium/Electron, canvas, and press-and-hold surfaces before changing the default away from `reliable`.
-4. Solve remaining llama.cpp stale-request serialization through real server cancellation or genuine asynchronous client cancellation for non-text targets.
-5. Add a real planner/grounder separation: a small decision planner for action type and completion, with Deixis only for click coordinates.
-6. Add HUD stop and richer HUD state.
-7. Then proceed to voice/VAD, Guide overlay, tier-2 safety, and steering.
+2. Validate `turbo`/`fast` input profiles across native AppKit, Chromium/Electron, canvas, and press-and-hold surfaces before changing the default away from `reliable`.
+3. Solve remaining llama.cpp stale-request serialization through real server cancellation or genuine asynchronous client cancellation for non-text targets.
+4. Add a real planner/grounder separation: a small decision planner for action type and completion, with Deixis only for click coordinates.
+5. Add HUD stop and richer HUD state.
+6. Then proceed to voice/VAD, Guide overlay, tier-2 safety, and steering.
