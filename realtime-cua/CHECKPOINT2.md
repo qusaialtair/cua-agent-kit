@@ -24,6 +24,8 @@ The current vertical slice has:
 - observation-driven client-side replanning when the basis frame changes;
 - structured JSONL telemetry without raw frame persistence;
 - experimental opt-in change-ROI vision encoding;
+- a native on-device OCR/change-validation lane for appearing text controls;
+- structured OCR fast-path telemetry;
 - a controlled randomized spontaneous-target benchmark harness, including a small-target fixture.
 
 Major features still missing are listed at the end.
@@ -132,11 +134,34 @@ Raw artifacts:
 
 The ROI path now has a conservative anchor-consistency gate: if the model's crop-relative click is far from the changed-region anchor, the action is rejected and the next turn falls back to full-frame grounding. In a post-gate smoke run this correctly prevented browser-chrome change crops from dispatching top-left clicks. It also showed the remaining cost of that conservative design: the full-frame fallback sometimes missed the small target, so a rejected bad ROI can become a task failure rather than a successful recovery. Change-density telemetry was added, but density alone did not distinguish solid browser-chrome repaints from the solid red fixture button; it must not be treated as a semantic target classifier.
 
+### Native OCR/change-validation lane, Chrome
+
+The missing middle lane is now implemented. `rt-capture` can run Apple Vision OCR directly on the memory-only BGRA frame: no screenshot file, no subprocess, and no network service. In `--vision-roi` mode the agent first performs a cheap OCR warm/scan, waits briefly for a significant visual-change event instead of sending the hidden baseline to the VLM, OCRs the changed crop first, and only falls back to full-frame OCR or the VLM when needed. The matcher requires a unique exact normalized text match, with a deliberately small one-edit tolerance for OCR truncation. That tolerance was necessary because Vision often read the small fixture's `TARGET` label as `TARGE` while still assigning confidence 1.0.
+
+Latest release-binary small spontaneous-target run, 5 samples + 1 warmup, direct-background input:
+
+- verified clicks: **5/5**
+- true appearance-to-click mean: **178.8 ms**
+- p50: **142.0 ms**
+- min: **104 ms**
+- pipeline mean: **73.2 ms**
+- OCR target-resolution mean: **14.8 ms**
+- dispatch mean: **58.4 ms**
+
+Raw artifact: `bench/results/spontaneous-small-native-ocr-roi.json`.
+
+Important interpretation caveats:
+
+- The mean is inflated by the process-per-iteration harness. In two rows the target appeared before or almost before the first capture frame, so part of the measured time is process/capture startup rather than continuous-agent reaction. Rows that cleanly exercised the already-capturing event path were **104–145 ms** appearance-to-click.
+- OCR is a lane for **appearing text controls**, not proof that an arbitrary pixel region is a button. The ROI path validates that the OCR box is inside the raw visual-change region; the static full-frame fallback requires unique exact text but cannot independently prove role. Treat that fallback as experimental until it is correlated with accessibility geometry or another control detector.
+- The OCR lane does not solve icon-only or non-text targets. Those still need Deixis/VLM grounding or a visual control detector.
+- First-ever Vision initialization can be expensive on a cold machine/process, but the spontaneous agent warms it on the hidden baseline before the target appears. Warm crop OCR in the benchmark was often only **4–8 ms**.
+
 ## Telemetry and cancellation update
 
 `rtd run` can now write structured JSONL telemetry through `--telemetry-jsonl`. Events include target selection, first captured frame, ROI selection, planner steps, executions, stale-observation cancellation, post-action completion, and terminal state. Telemetry deliberately contains timings/metadata only, not screenshots or raw frame bytes.
 
-The vision planner now receives the observation ring and cancels the client-side request when the basis frame changes. This prevents obviously stale coordinate clicks from being dispatched, but it is **not** sufficient as a latency optimization: the local llama.cpp server can continue occupying its single inference slot after the client aborts. Server-side cancellation, multiple slots, or avoiding unnecessary hidden-frame inference remains an open performance blocker.
+The vision planner now receives the observation ring and cancels the client-side request when the basis frame changes. This prevents obviously stale coordinate clicks from being dispatched, but it is **not** sufficient as a latency optimization: the local llama.cpp server can continue occupying its single inference slot after the client aborts. Server-side cancellation or multiple slots remain open performance questions. The new ROI-mode event gate avoids the most common cause of that serialization: it no longer sends the hidden baseline frame to the VLM while waiting for a spontaneous target. A controlled two-slot experiment also showed poor scaling on the 8 GB M2: concurrent decode slowed sharply (roughly 45–49 ms/token versus about 12 ms/token uncontended), so parallelism is not a substitute for avoiding stale inference.
 
 ## Input and dispatch findings
 
@@ -169,14 +194,13 @@ Caveat: the double-Esc validation used untagged HID-injected events rather than 
 4. **Client-side cancellation is not server-side cancellation.** Aborting a stale HTTP request does not reliably free llama.cpp's single slot, so stale hidden-frame or wrong-ROI inference can serialize in front of the correct request.
 5. **The driver’s default reliability/visibility behavior can dominate latency.** The agent cursor animation was a larger cost than AX target resolution. Realtime mode needs a dedicated session/motion profile.
 6. **Input choreography needs empirical per-surface validation.** The window-relative background-input bug shows that large-target success can hide small-coordinate errors. Small-target probes must be part of input-lane acceptance.
-7. **Native OCR is a promising missing middle lane.** Both Computah and OpenSkydive use OS-native OCR. OCR-validated change regions could handle appearing text/buttons without paying a VLM round trip, especially when the accessibility tree is thin.
+7. **Native OCR is now the third rung of the perception ladder.** Accessibility remains best when available; on-device OCR plus change validation is the fast middle lane for appearing text controls; Deixis/VLM grounding is the expensive fallback for non-text visual targets. The benchmark supports that ordering: roughly **94 ms** semantic, **142 ms median** OCR/change, and **1.4–1.9 s** VLM spontaneous-target paths.
 
 ## Remaining Checkpoint 2 / pre-Checkpoint 3 gaps
 
 - No true continuous multimodal model stream yet; the planner still receives one frame per planning turn.
 - The spontaneous benchmark is still process-per-iteration rather than a persistent long-lived agent session.
 - ROI grounding is experimental and opt-in; it needs asymmetric crops, distractors, crop-anchor validation, and server-stale-request mitigation before becoming a default.
-- No native OCR lane yet.
 - No HUD stop button yet.
 - No voice, VAD, push-to-talk, or intent debounce.
 - No Guide-mode click-through annotation overlay.
@@ -189,11 +213,10 @@ Caveat: the double-Esc validation used untagged HID-injected events rather than 
 
 ## Recommended next implementation order
 
-1. Harden ROI evaluation: asymmetric crop placement, simultaneous distractors, crop-anchor consistency, and no center-biased success credit.
-2. Add a native OCR/change lane so appearing text controls can be validated without a VLM round trip.
-3. Solve llama.cpp stale-request serialization through real server cancellation, a second slot, or avoidance of low-value hidden-frame inference.
-4. Add a real planner/grounder separation: a small decision planner for action type and completion, with Deixis only for click coordinates.
-5. Convert the benchmark to a persistent long-lived agent/session harness rather than one process per iteration.
-6. Add configurable cursor speed and input dwell profiles.
-7. Add HUD stop and richer HUD state.
-8. Then proceed to voice/VAD, Guide overlay, tier-2 safety, and steering.
+1. Harden OCR/ROI evaluation: asymmetric crop placement, simultaneous distractors, OCR-role correlation, stale-frame adversarial cases, and no center-biased success credit.
+2. Convert the benchmark to a persistent long-lived agent/session harness rather than one process per iteration, eliminating reset/startup contamination from the spontaneous metric.
+3. Add configurable cursor speed and input dwell profiles, then re-tune the 50–60 ms background dispatch cost without sacrificing click reliability.
+4. Solve remaining llama.cpp stale-request serialization through real server cancellation or genuine asynchronous client cancellation for non-text targets.
+5. Add a real planner/grounder separation: a small decision planner for action type and completion, with Deixis only for click coordinates.
+6. Add HUD stop and richer HUD state.
+7. Then proceed to voice/VAD, Guide overlay, tier-2 safety, and steering.

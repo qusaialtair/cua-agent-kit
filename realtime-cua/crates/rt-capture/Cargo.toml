@@ -13,5 +13,8 @@ tracing.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 screencapturekit = { version = "8.0.1", features = ["macos_15_0"] }
-objc2 = "0.5"
-objc2-app-kit = { version = "0.2", features = ["NSApplication"] }
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", features = ["NSApplication"] }
+objc2-foundation = "0.3"
+objc2-core-graphics = "0.3"
+objc2-vision = "0.3.2"

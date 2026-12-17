@@ -41,6 +41,38 @@ fn platform_prepare_window_server() -> anyhow::Result<()> {
     Ok(())
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct OcrBox {
+    pub text: String,
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+    pub confidence: f32,
+}
+
+impl OcrBox {
+    pub fn center(&self) -> (f64, f64) {
+        (self.x + self.width / 2.0, self.y + self.height / 2.0)
+    }
+}
+
+/// Run native on-device OCR over a memory-only frame. No image is written to
+/// disk. On non-macOS platforms this currently returns an empty result.
+pub fn recognize_text(frame: &FramePacket) -> anyhow::Result<Vec<OcrBox>> {
+    platform_recognize_text(frame)
+}
+
+#[cfg(target_os = "macos")]
+fn platform_recognize_text(frame: &FramePacket) -> anyhow::Result<Vec<OcrBox>> {
+    macos::recognize_text(frame)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn platform_recognize_text(_frame: &FramePacket) -> anyhow::Result<Vec<OcrBox>> {
+    Ok(Vec::new())
+}
+
 /// Encode the tightly packed BGRA frame held in memory. The result is also
 /// memory-only; this crate deliberately exposes no screenshot-to-disk path.
 pub fn encode_frame_jpeg(frame: &FramePacket, quality: u8) -> anyhow::Result<Vec<u8>> {
@@ -150,6 +182,135 @@ mod macos {
             let _: () = msg_send![app, finishLaunching];
         }
         Ok(())
+    }
+
+    unsafe extern "C-unwind" fn release_frame_bytes(
+        info: *mut std::ffi::c_void,
+        _data: std::ptr::NonNull<std::ffi::c_void>,
+        _size: usize,
+    ) {
+        drop(unsafe { Arc::from_raw(info as *const Vec<u8>) });
+    }
+
+    /// Recognize text entirely on-device with Apple Vision. The input is the
+    /// in-memory BGRA frame already produced by capture; the function creates
+    /// no files and does not send pixels to a network service.
+    pub fn recognize_text(frame: &rt_core::FramePacket) -> anyhow::Result<Vec<crate::OcrBox>> {
+        use objc2::{AnyThread, ClassType};
+        use objc2_core_graphics::{
+            CGBitmapInfo, CGColorRenderingIntent, CGColorSpace, CGDataProvider, CGImage,
+            CGImageAlphaInfo, CGImageByteOrderInfo,
+        };
+        use objc2_foundation::{NSArray, NSDictionary};
+        use objc2_vision::{
+            VNImageRequestHandler, VNRecognizeTextRequest, VNRequest, VNRequestTextRecognitionLevel,
+        };
+        use std::ffi::c_void;
+        use std::ptr;
+
+        if frame.width == 0
+            || frame.height == 0
+            || frame.bgra.len() < frame.width as usize * frame.height as usize * 4
+        {
+            anyhow::bail!("invalid BGRA frame for OCR");
+        }
+
+        let pixels = Arc::clone(&frame.bgra);
+        let data_ptr = pixels.as_ptr() as *const c_void;
+        let data_len = pixels.len();
+        let info = Arc::into_raw(pixels) as *mut c_void;
+        let provider = match unsafe {
+            CGDataProvider::with_data(info, data_ptr, data_len, Some(release_frame_bytes))
+        } {
+            Some(provider) => provider,
+            None => {
+                drop(unsafe { Arc::from_raw(info as *const Vec<u8>) });
+                anyhow::bail!("CGDataProvider creation failed");
+            }
+        };
+        let color_space = CGColorSpace::new_device_rgb()
+            .ok_or_else(|| anyhow::anyhow!("CGColorSpace creation failed"))?;
+        // ScreenCaptureKit supplies little-endian BGRA bytes. PremultipliedFirst
+        // with Order32Little is Core Graphics' canonical representation for that layout.
+        let bitmap_info = CGBitmapInfo(
+            CGImageAlphaInfo::PremultipliedFirst.0 | CGImageByteOrderInfo::Order32Little.0,
+        );
+        let image = unsafe {
+            CGImage::new(
+                frame.width as usize,
+                frame.height as usize,
+                8,
+                32,
+                frame.width as usize * 4,
+                Some(&color_space),
+                bitmap_info,
+                Some(&provider),
+                ptr::null(),
+                false,
+                CGColorRenderingIntent::RenderingIntentDefault,
+            )
+        }
+        .ok_or_else(|| anyhow::anyhow!("CGImage creation failed"))?;
+
+        let request = VNRecognizeTextRequest::new();
+        request.setRecognitionLevel(VNRequestTextRecognitionLevel::Fast);
+        request.setUsesLanguageCorrection(false);
+        let options = NSDictionary::dictionary();
+        let handler = unsafe {
+            VNImageRequestHandler::initWithCGImage_options(
+                VNImageRequestHandler::alloc(),
+                &image,
+                &options,
+            )
+        };
+        let requests = NSArray::<VNRequest>::arrayWithObject(request.as_super().as_super());
+        handler
+            .performRequests_error(&requests)
+            .map_err(|error| anyhow::anyhow!("Vision OCR request failed: {error:?}"))?;
+
+        let mut boxes = Vec::new();
+        if let Some(results) = request.results() {
+            for index in 0..results.count() {
+                let observation = results.objectAtIndex(index);
+                let candidates = observation.topCandidates(1);
+                let Some(candidate) = candidates.firstObject() else {
+                    continue;
+                };
+                let text = candidate.string().to_string();
+                if text.trim().is_empty() {
+                    continue;
+                }
+                let bbox = unsafe { observation.boundingBox() };
+                let nx = bbox.origin.x;
+                let ny = bbox.origin.y;
+                let nw = bbox.size.width;
+                let nh = bbox.size.height;
+                if !nx.is_finite()
+                    || !ny.is_finite()
+                    || !nw.is_finite()
+                    || !nh.is_finite()
+                    || nw <= 0.0
+                    || nh <= 0.0
+                {
+                    continue;
+                }
+                let frame_width = f64::from(frame.width);
+                let frame_height = f64::from(frame.height);
+                // Vision boxes are normalized with a bottom-left origin; convert
+                // to the same top-left pixel coordinate space as FramePacket.
+                boxes.push(crate::OcrBox {
+                    text: text.trim().to_string(),
+                    x: nx.clamp(0.0, 1.0) * frame_width,
+                    y: (1.0 - (ny + nh).clamp(0.0, 1.0)) * frame_height,
+                    width: (nw.clamp(0.0, 1.0) * frame_width).max(1.0),
+                    height: (nh.clamp(0.0, 1.0) * frame_height).max(1.0),
+                    confidence: candidate.confidence(),
+                });
+            }
+        }
+        boxes.sort_by(|a, b| a.y.total_cmp(&b.y).then_with(|| a.x.total_cmp(&b.x)));
+        boxes.truncate(240);
+        Ok(boxes)
     }
 
     pub struct CaptureSession {

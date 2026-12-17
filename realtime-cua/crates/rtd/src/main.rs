@@ -5,7 +5,8 @@ use base64::Engine;
 use clap::{Parser, Subcommand, ValueEnum};
 use rt_bench::latency_stats;
 use rt_capture::{
-    crop_frame, encode_frame_jpeg, prepare_window_server, start_window_stream, CaptureConfig,
+    crop_frame, encode_frame_jpeg, prepare_window_server, recognize_text, start_window_stream,
+    CaptureConfig,
 };
 use rt_core::{
     find_semantic_click_match, largest_frame_change_region, parse_planned_action, ActionUpdateOp,
@@ -105,6 +106,18 @@ enum Command {
         window_id: Option<u32>,
         /// Probe duration in seconds
         #[arg(long, default_value_t = 3)]
+        seconds: u64,
+    },
+    /// Probe native on-device OCR over a captured window.
+    OcrProbe {
+        /// Filter by application name
+        #[arg(long)]
+        app: Option<String>,
+        /// Exact window ID from `rtd windows`
+        #[arg(long)]
+        window_id: Option<u32>,
+        /// Probe duration in seconds
+        #[arg(long, default_value_t = 2)]
         seconds: u64,
     },
     /// Probe passive physical-input and double-Esc detection.
@@ -216,6 +229,11 @@ async fn main() -> anyhow::Result<()> {
             window_id,
             seconds,
         } => capture_probe(&driver, app.as_deref(), window_id, seconds).await,
+        Command::OcrProbe {
+            app,
+            window_id,
+            seconds,
+        } => ocr_probe(&driver, app.as_deref(), window_id, seconds).await,
         Command::InputMonitorProbe { seconds } => input_monitor_probe(seconds).await,
         Command::InputProbe {
             app,
@@ -402,6 +420,65 @@ async fn capture_probe(
     Ok(())
 }
 
+async fn ocr_probe(
+    driver: &CuaDriverClient,
+    app: Option<&str>,
+    window_id: Option<u32>,
+    seconds: u64,
+) -> anyhow::Result<()> {
+    let target = choose_target(driver, app, window_id).await?;
+    println!(
+        "ocr capturing {} — {} (pid {}, window {})",
+        target.app_name, target.title, target.pid, target.window_id
+    );
+    let ring = Arc::new(ObservationRing::new(8));
+    let capture_ring = Arc::clone(&ring);
+    let window_id = target.window_id;
+    let session = tokio::task::spawn_blocking(move || {
+        start_window_stream(window_id, CaptureConfig::default(), capture_ring)
+    })
+    .await??;
+
+    let deadline = std::time::Instant::now() + Duration::from_secs(seconds);
+    let mut recognized = false;
+    while std::time::Instant::now() < deadline {
+        if let Some(frame) = ring.latest() {
+            let ocr_frame = frame.clone();
+            let started = std::time::Instant::now();
+            let boxes = tokio::task::spawn_blocking(move || recognize_text(&ocr_frame)).await??;
+            let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
+            println!(
+                "ocr seq={} frame={}x{} boxes={} time={:.1} ms",
+                frame.sequence,
+                frame.width,
+                frame.height,
+                boxes.len(),
+                elapsed_ms
+            );
+            for item in boxes.iter().take(20) {
+                let (cx, cy) = item.center();
+                println!(
+                    "  `{text}` box=({x:.1},{y:.1},{w:.1},{h:.1}) center=({cx:.1},{cy:.1}) conf={conf:.2}",
+                    text = item.text,
+                    x = item.x,
+                    y = item.y,
+                    w = item.width,
+                    h = item.height,
+                    conf = item.confidence
+                );
+            }
+            recognized = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    if !recognized {
+        println!("ocr probe captured no frame before the deadline");
+    }
+    session.stop();
+    Ok(())
+}
+
 fn unix_time_ms() -> u128 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -455,6 +532,7 @@ impl Telemetry {
 #[derive(Clone, Copy, Debug)]
 struct ChangeRoi {
     rect: PixelRect,
+    raw_rect: PixelRect,
     anchor_x: f64,
     anchor_y: f64,
     weight: usize,
@@ -524,6 +602,7 @@ fn visual_change_roi(ring: &ObservationRing, current: &rt_core::FramePacket) -> 
             width,
             height,
         },
+        raw_rect: region,
         anchor_x,
         anchor_y,
         weight: change.weight,
@@ -752,10 +831,41 @@ async fn run(
         click_delivery: click_delivery.into(),
     };
     let input_baseline = input_state.as_ref().map(|state| state.snapshot());
+    let mut primed_ocr_turn: Option<(u64, OcrFastTurn)> = None;
+    if vision_roi_enabled && perception_mode != PerceptionMode::Accessibility {
+        if let Some(frame) = ring.latest() {
+            match ocr_fast_turn(instruction, &ring, &frame).await {
+                Ok(Some(ocr)) => {
+                    primed_ocr_turn = Some((frame.digest, ocr));
+                }
+                Ok(None) => {}
+                Err(error) => println!("ocr fast path unavailable: {error}"),
+            }
+        }
+        if primed_ocr_turn.is_none() {
+            println!("waiting for a visual-change event before vision grounding");
+            let wait_started = std::time::Instant::now();
+            let deadline = wait_started + Duration::from_millis(2500);
+            while std::time::Instant::now() < deadline {
+                if let Some(latest) = ring.latest() {
+                    if visual_change_roi(&ring, &latest).is_some() {
+                        println!(
+                            "visual-change event arrived after {:.1} ms",
+                            wait_started.elapsed().as_secs_f64() * 1000.0
+                        );
+                        break;
+                    }
+                }
+                tokio::time::sleep(Duration::from_millis(15)).await;
+            }
+        }
+    }
     let mut action_history = Vec::new();
     let mut last_vision_digest: Option<u64> = None;
+    let mut last_ocr_digest: Option<u64> = None;
     let mut vision_roi_rejected = false;
     let mut last_executed_action: Option<PlannedAction> = None;
+    let mut pending_planner_finals = Vec::new();
     let mut terminal = false;
     for step in 1..=max_steps {
         let frame = ring.latest().context("capture produced no frame")?;
@@ -791,13 +901,52 @@ Actions already performed toward this instruction:\n{}\nDo not repeat a complete
             None
         };
 
+        let ocr_turn =
+            if semantic_turn.is_none() && perception_mode != PerceptionMode::Accessibility {
+                let primed = primed_ocr_turn
+                    .take()
+                    .and_then(|(digest, ocr)| (digest == frame.digest).then_some(ocr));
+                if primed.is_some() {
+                    primed
+                } else if last_ocr_digest != Some(frame.digest) {
+                    match ocr_fast_turn(instruction, &ring, &frame).await {
+                        Ok(ocr) => {
+                            last_ocr_digest = Some(frame.digest);
+                            ocr
+                        }
+                        Err(error) => {
+                            println!("ocr fast path unavailable: {error}");
+                            last_ocr_digest = Some(frame.digest);
+                            None
+                        }
+                    }
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+
         let skip_vision_grounding = semantic_turn.is_none()
+            && ocr_turn.is_none()
             && perception_mode != PerceptionMode::Accessibility
             && last_vision_digest == Some(frame.digest);
         let mut vision_roi: Option<ChangeRoi> = None;
 
         let mut turn = if let Some(turn) = semantic_turn {
             turn
+        } else if let Some(ocr) = ocr_turn {
+            telemetry.event(
+                "ocr_fast_path",
+                serde_json::json!({
+                    "step": step,
+                    "ocr_ms": ocr.ocr_ms,
+                    "box_count": ocr.box_count,
+                    "matched_text": ocr.matched_text,
+                    "used_roi": ocr.used_roi,
+                }),
+            );
+            ocr.turn
         } else if perception_mode == PerceptionMode::Accessibility {
             PlannerTurn {
                 action: PlannedAction::Noop {
@@ -1082,22 +1231,7 @@ Actions already performed toward this instruction:\n{}\nDo not repeat a complete
             });
         }
         if let Some(task) = turn.planner_task {
-            match tokio::time::timeout(Duration::from_secs(2), task).await {
-                Ok(Ok(Ok(output))) => {
-                    println!(
-                        "planner final: server total {:?} ms, eval tokens {:?}",
-                        output.total_duration_ms, output.eval_count
-                    );
-                    if output.action != turn.action {
-                        println!(
-                            "warning: final planner action differed from streamed ready action"
-                        );
-                    }
-                }
-                Ok(Ok(Err(error))) => println!("planner final failed after dispatch: {error}"),
-                Ok(Err(error)) => println!("planner final task failed after dispatch: {error}"),
-                Err(_) => println!("planner final was still streaming 2 s after dispatch"),
-            }
+            pending_planner_finals.push(task);
         } else if let Some(output) = turn.final_output {
             println!(
                 "planner final: server total {:?} ms, eval tokens {:?}",
@@ -1183,10 +1317,271 @@ Actions already performed toward this instruction:\n{}\nDo not repeat a complete
         );
         hud_status(&mut hud, "session finished");
     }
+    for task in pending_planner_finals {
+        match tokio::time::timeout(Duration::from_millis(500), task).await {
+            Ok(Ok(Ok(output))) => println!(
+                "planner final: server total {:?} ms, eval tokens {:?}",
+                output.total_duration_ms, output.eval_count
+            ),
+            Ok(Ok(Err(error))) => println!("planner final failed after dispatch: {error}"),
+            Ok(Err(error)) => println!("planner final task failed after dispatch: {error}"),
+            Err(_) => println!("planner final was still streaming 500 ms after dispatch"),
+        }
+    }
     heartbeat.abort();
     session.stop();
     println!("capture stopped; frames remained memory-only");
     Ok(())
+}
+
+fn normalize_ocr_words(text: &str) -> String {
+    let mut out = String::new();
+    let mut spacing = false;
+    for ch in text.chars().flat_map(char::to_lowercase) {
+        if ch.is_alphanumeric() {
+            if spacing && !out.is_empty() {
+                out.push(' ');
+            }
+            spacing = false;
+            out.push(ch);
+        } else {
+            spacing = true;
+        }
+    }
+    out
+}
+
+fn within_one_edit(a: &str, b: &str) -> bool {
+    if a == b {
+        return true;
+    }
+    let a_chars: Vec<char> = a.chars().collect();
+    let b_chars: Vec<char> = b.chars().collect();
+    if a_chars.len() == b_chars.len() {
+        return a_chars
+            .iter()
+            .zip(&b_chars)
+            .filter(|(left, right)| left != right)
+            .count()
+            == 1;
+    }
+    if a_chars.len().abs_diff(b_chars.len()) != 1 {
+        return false;
+    }
+    let (shorter, longer) = if a_chars.len() < b_chars.len() {
+        (&a_chars, &b_chars)
+    } else {
+        (&b_chars, &a_chars)
+    };
+    let mut left = 0;
+    let mut right = 0;
+    let mut edits = 0;
+    while left < shorter.len() && right < longer.len() {
+        if shorter[left] == longer[right] {
+            left += 1;
+            right += 1;
+        } else {
+            edits += 1;
+            if edits > 1 {
+                return false;
+            }
+            right += 1;
+        }
+    }
+    true
+}
+
+fn ocr_match_score(instruction: &str, text: &str) -> Option<i32> {
+    let normalized_text = normalize_ocr_words(text);
+    let compact_text = normalized_text.replace(' ', "");
+    let mut best = None;
+    for candidate in rt_core::semantic_click_candidates(instruction) {
+        let normalized_candidate = normalize_ocr_words(&candidate.text);
+        let compact_candidate = normalized_candidate.replace(' ', "");
+        if normalized_candidate.is_empty() {
+            continue;
+        }
+        let exact = normalized_text == normalized_candidate;
+        let compact_exact = compact_candidate.len() >= 4 && compact_text == compact_candidate;
+        let fuzzy_exact = compact_candidate.len() >= 5
+            && compact_text.len() >= 4
+            && within_one_edit(&compact_text, &compact_candidate);
+        if exact || compact_exact || fuzzy_exact {
+            let penalty = if exact || compact_exact { 0 } else { 8 };
+            let score = 150 + candidate.priority - penalty;
+            best = Some(best.map_or(score, |current: i32| current.max(score)));
+        }
+    }
+    best
+}
+
+fn ocr_center_within_change(
+    item: &rt_capture::OcrBox,
+    crop: PixelRect,
+    raw_change: PixelRect,
+) -> bool {
+    let (cx, cy) = item.center();
+    let inflation = 6.0;
+    let x0 = raw_change.x as f64 - crop.x as f64 - inflation;
+    let y0 = raw_change.y as f64 - crop.y as f64 - inflation;
+    let x1 = raw_change.x as f64 + raw_change.width as f64 - crop.x as f64 + inflation;
+    let y1 = raw_change.y as f64 + raw_change.height as f64 - crop.y as f64 + inflation;
+    cx >= x0 && cx <= x1 && cy >= y0 && cy <= y1
+}
+
+struct OcrFastTurn {
+    turn: PlannerTurn,
+    ocr_ms: f64,
+    box_count: usize,
+    matched_text: String,
+    used_roi: bool,
+}
+
+async fn recognize_frame_text(
+    frame: rt_core::FramePacket,
+) -> anyhow::Result<(Vec<rt_capture::OcrBox>, f64)> {
+    let started = std::time::Instant::now();
+    let boxes = tokio::task::spawn_blocking(move || recognize_text(&frame)).await??;
+    Ok((boxes, started.elapsed().as_secs_f64() * 1000.0))
+}
+
+fn collect_ocr_matches(
+    instruction: &str,
+    boxes: &[rt_capture::OcrBox],
+    spatial_filter: Option<(PixelRect, PixelRect)>,
+) -> Vec<(i32, f32, rt_capture::OcrBox)> {
+    let mut matches = Vec::new();
+    for item in boxes {
+        if item.confidence < 0.5 {
+            continue;
+        }
+        let Some(score) = ocr_match_score(instruction, &item.text) else {
+            continue;
+        };
+        if let Some((crop, raw_change)) = spatial_filter {
+            if !ocr_center_within_change(item, crop, raw_change) {
+                continue;
+            }
+        }
+        matches.push((score, item.confidence, item.clone()));
+    }
+    matches
+}
+
+async fn ocr_fast_turn(
+    instruction: &str,
+    ring: &ObservationRing,
+    frame: &rt_core::FramePacket,
+) -> anyhow::Result<Option<OcrFastTurn>> {
+    if !rt_core::is_single_click_instruction(instruction)
+        || rt_core::semantic_click_candidates(instruction).is_empty()
+    {
+        return Ok(None);
+    }
+    let roi = visual_change_roi(ring, frame);
+    let mut offset_x = 0;
+    let mut offset_y = 0;
+    let mut used_roi = false;
+    let mut spatial_filter = None;
+    let boxes;
+    let ocr_ms;
+
+    if let Some(roi) = roi.as_ref() {
+        if let Some(cropped) = crop_frame(frame, roi.rect) {
+            let (roi_boxes, roi_ocr_ms) = recognize_frame_text(cropped).await?;
+            let roi_matches =
+                collect_ocr_matches(instruction, &roi_boxes, Some((roi.rect, roi.raw_rect)));
+            if !roi_matches.is_empty() {
+                offset_x = roi.rect.x;
+                offset_y = roi.rect.y;
+                used_roi = true;
+                spatial_filter = Some((roi.rect, roi.raw_rect));
+                boxes = roi_boxes;
+                ocr_ms = roi_ocr_ms;
+            } else {
+                println!(
+                    "ocr fast path: no exact target in change ROI ({} boxes, {roi_ocr_ms:.1} ms); scanning full frame",
+                    roi_boxes.len()
+                );
+                let full_frame = frame.clone();
+                let scanned = recognize_frame_text(full_frame).await?;
+                boxes = scanned.0;
+                ocr_ms = roi_ocr_ms + scanned.1;
+            }
+        } else {
+            let full_frame = frame.clone();
+            let scanned = recognize_frame_text(full_frame).await?;
+            boxes = scanned.0;
+            ocr_ms = scanned.1;
+        }
+    } else {
+        let full_frame = frame.clone();
+        let scanned = recognize_frame_text(full_frame).await?;
+        boxes = scanned.0;
+        ocr_ms = scanned.1;
+    }
+
+    let mut matches = collect_ocr_matches(instruction, &boxes, spatial_filter);
+    if matches.is_empty() {
+        println!(
+            "ocr fast path: no exact target text in {} boxes ({ocr_ms:.1} ms{})",
+            boxes.len(),
+            if used_roi { ", ROI" } else { "" }
+        );
+        return Ok(None);
+    }
+    matches.sort_by(|a, b| {
+        b.0.cmp(&a.0)
+            .then_with(|| b.1.total_cmp(&a.1))
+            .then_with(|| (b.2.width * b.2.height).total_cmp(&(a.2.width * a.2.height)))
+    });
+    let best_score = matches[0].0;
+    let best_confidence = matches[0].1;
+    let best_count = matches
+        .iter()
+        .filter(|(score, confidence, _)| {
+            *score == best_score && (*confidence - best_confidence).abs() < 0.2
+        })
+        .count();
+    if best_count != 1 {
+        println!(
+            "ocr fast path: ambiguous exact target matches ({best_count}) in {} boxes",
+            boxes.len()
+        );
+        return Ok(None);
+    }
+    let (_, _, item) = matches.remove(0);
+    let (cx, cy) = item.center();
+    let x = ((offset_x as f64) + cx) / frame.width as f64;
+    let y = ((offset_y as f64) + cy) / frame.height as f64;
+    if !(0.0..=1.0).contains(&x) || !(0.0..=1.0).contains(&y) {
+        return Ok(None);
+    }
+    let raw_content = serde_json::json!({
+        "action": "click",
+        "x": x,
+        "y": y,
+        "ocr_text": item.text,
+        "ocr_confidence": item.confidence,
+    })
+    .to_string();
+    println!(
+        "ocr fast path: `{}` center normalized ({x:.4},{y:.4}) in {ocr_ms:.1} ms{}",
+        item.text,
+        if used_roi { ", ROI" } else { "" }
+    );
+    Ok(Some(OcrFastTurn {
+        turn: PlannerTurn {
+            action: PlannedAction::Click { x, y },
+            raw_content,
+            final_output: None,
+            planner_task: None,
+        },
+        ocr_ms,
+        box_count: boxes.len(),
+        matched_text: item.text,
+        used_roi,
+    }))
 }
 
 async fn semantic_fast_turn(
@@ -1684,4 +2079,25 @@ fn expand_home(path: &str) -> PathBuf {
         }
     }
     PathBuf::from(path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ocr_match_score, within_one_edit};
+
+    #[test]
+    fn one_edit_matching_accepts_single_ocr_truncation() {
+        assert!(within_one_edit("targe", "target"));
+        assert!(within_one_edit("target", "target"));
+        assert!(!within_one_edit("tar", "target"));
+        assert!(!within_one_edit("txxxe", "target"));
+    }
+
+    #[test]
+    fn ocr_match_accepts_exact_and_truncated_target_text() {
+        let instruction = "Click the red TARGET button once.";
+        assert!(ocr_match_score(instruction, "TARGET").is_some());
+        assert!(ocr_match_score(instruction, "TARGE").is_some());
+        assert!(ocr_match_score(instruction, "fixture generation").is_none());
+    }
 }
