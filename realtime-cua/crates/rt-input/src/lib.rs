@@ -609,6 +609,122 @@ mod macos {
         Ok(())
     }
 
+    fn ascii_key(ch: char) -> Option<(u16, u64)> {
+        use core_graphics::event::CGEventFlags;
+        let shift = CGEventFlags::CGEventFlagShift.bits();
+        let (code, shifted) = match ch {
+            'a' => (0, false), 's' => (1, false), 'd' => (2, false), 'f' => (3, false),
+            'h' => (4, false), 'g' => (5, false), 'z' => (6, false), 'x' => (7, false),
+            'c' => (8, false), 'v' => (9, false), 'b' => (11, false), 'q' => (12, false),
+            'w' => (13, false), 'e' => (14, false), 'r' => (15, false), 'y' => (16, false),
+            't' => (17, false), '1' => (18, false), '2' => (19, false), '3' => (20, false),
+            '4' => (21, false), '6' => (22, false), '5' => (23, false), '=' => (24, false),
+            '9' => (25, false), '7' => (26, false), '-' => (27, false), '8' => (28, false),
+            '0' => (29, false), ']' => (30, false), 'o' => (31, false), 'u' => (32, false),
+            '[' => (33, false), 'i' => (34, false), 'p' => (35, false), 'l' => (37, false),
+            'j' => (38, false), '\'' => (39, false), 'k' => (40, false), ';' => (41, false),
+            '\\' => (42, false), ',' => (43, false), '/' => (44, false), 'n' => (45, false),
+            'm' => (46, false), '.' => (47, false), ' ' => (49, false), '`' => (50, false),
+            'A' => (0, true), 'S' => (1, true), 'D' => (2, true), 'F' => (3, true),
+            'H' => (4, true), 'G' => (5, true), 'Z' => (6, true), 'X' => (7, true),
+            'C' => (8, true), 'V' => (9, true), 'B' => (11, true), 'Q' => (12, true),
+            'W' => (13, true), 'E' => (14, true), 'R' => (15, true), 'Y' => (16, true),
+            'T' => (17, true), '!' => (18, true), '@' => (19, true), '#' => (20, true),
+            '$' => (21, true), '^' => (22, true), '%' => (23, true), '+' => (24, true),
+            '(' => (25, true), '&' => (26, true), '_' => (27, true), '*' => (28, true),
+            ')' => (29, true), '}' => (30, true), 'O' => (31, true), 'U' => (32, true),
+            '{' => (33, true), 'I' => (34, true), 'P' => (35, true), 'L' => (37, true),
+            'J' => (38, true), '"' => (39, true), 'K' => (40, true), ':' => (41, true),
+            '|' => (42, true), '<' => (43, true), '?' => (44, true), 'N' => (45, true),
+            'M' => (46, true), '>' => (47, true), '~' => (50, true),
+            _ => return None,
+        };
+        Some((code, if shifted { shift } else { 0 }))
+    }
+
+    fn post_background_key_pair(
+        pid: i32,
+        window_id: u32,
+        keycode: u16,
+        flags: u64,
+        text: Option<&str>,
+    ) -> Result<(), ActiveInputError> {
+        use core_graphics::event::{CGEvent, CGEventFlags, EventField};
+        use core_graphics::event_source::{CGEventSource, CGEventSourceStateID};
+
+        let source = CGEventSource::new(CGEventSourceStateID::Private)
+            .map_err(|_| ActiveInputError::EventSource)?;
+        for down in [true, false] {
+            let event = CGEvent::new_keyboard_event(source.clone(), keycode, down)
+                .map_err(|_| ActiveInputError::Event("background-keyboard"))?;
+            if let Some(text) = text {
+                event.set_string(text);
+            }
+            event.set_flags(CGEventFlags::from_bits_retain(flags));
+            event.set_integer_value_field(EventField::EVENT_TARGET_UNIX_PROCESS_ID, i64::from(pid));
+            event.set_integer_value_field(
+                EventField::EVENT_SOURCE_UNIX_PROCESS_ID,
+                i64::from(std::process::id()),
+            );
+            event.set_integer_value_field(51, i64::from(window_id));
+            tag_event(&event);
+            event.post_to_pid(pid);
+        }
+        Ok(())
+    }
+
+    /// Press and release one non-modifier key against a specific process/window
+    /// without moving the user's cursor. This narrow lane assumes the target's
+    /// keyboard focus has already been established; Cua Driver remains the
+    /// compatibility fallback for focus acquisition and verification.
+    pub fn post_key_background(
+        pid: i32,
+        window_id: u32,
+        key: &str,
+    ) -> Result<(), ActiveInputError> {
+        let code = key_code(key)?;
+        post_background_key_pair(pid, window_id, code, 0, None)
+    }
+
+    /// Type text into an already keyboard-focused target window using
+    /// PID-routed CoreGraphics events. Printable ASCII uses real ANSI virtual
+    /// keycodes; other scalar values use Unicode key-event payloads.
+    pub fn post_type_text_background(
+        pid: i32,
+        window_id: u32,
+        text: &str,
+    ) -> Result<(), ActiveInputError> {
+        use core_graphics::event::CGEventFlags;
+        let mut first = true;
+        for ch in text.chars() {
+            if !first {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            first = false;
+            match ch {
+                '\n' | '\r' => post_background_key_pair(pid, window_id, 36, 0, None)?,
+                '\t' => post_background_key_pair(pid, window_id, 48, 0, None)?,
+                _ => {
+                    if let Some((keycode, flags)) = ascii_key(ch) {
+                        let mut encoded = [0u16; 2];
+                        let units = ch.encode_utf16(&mut encoded);
+                        let payload = String::from_utf16_lossy(units);
+                        post_background_key_pair(
+                            pid,
+                            window_id,
+                            keycode,
+                            flags & CGEventFlags::CGEventFlagShift.bits(),
+                            Some(&payload),
+                        )?;
+                    } else {
+                        post_background_key_pair(pid, window_id, 0, 0, Some(&ch.to_string()))?;
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// Type text at the HID tap using Unicode key-event payloads. Control
     /// characters return and tab are sent as their real key transitions. This
     /// is intentionally small compared with Cua Driver's compatibility ladder;
@@ -688,8 +804,9 @@ mod macos {
 
 #[cfg(target_os = "macos")]
 pub use macos::{
-    post_key_foreground, post_left_click_background, post_left_click_background_with_profile,
-    post_left_click_foreground, post_scroll_foreground, post_type_text_foreground,
+    post_key_background, post_key_foreground, post_left_click_background,
+    post_left_click_background_with_profile, post_left_click_foreground, post_scroll_foreground,
+    post_type_text_background, post_type_text_foreground,
     skylight_post_available, start_input_monitor, start_input_monitor_with_state, ActiveInputError,
     InputMonitor, InputMonitorError,
 };

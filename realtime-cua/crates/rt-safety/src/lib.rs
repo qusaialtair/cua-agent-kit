@@ -21,9 +21,10 @@ impl SafetyDecision {
 /// and must stay fast enough to run for every partial action update.
 pub fn tier1_decision(action: &PlannedAction, target: &WindowTarget) -> SafetyDecision {
     match action {
-        PlannedAction::Done { .. } | PlannedAction::Noop { .. } | PlannedAction::Wait { .. } => {
-            SafetyDecision::Allow
-        }
+        PlannedAction::Done { .. }
+        | PlannedAction::Infeasible { .. }
+        | PlannedAction::Noop { .. }
+        | PlannedAction::Wait { .. } => SafetyDecision::Allow,
         PlannedAction::Type { text } => classify_text(text, target),
         PlannedAction::Key { key } => {
             let key = key.to_ascii_lowercase();
@@ -155,6 +156,8 @@ mod tests {
             element_token: "s00000001:1".into(),
             label: "Delete".into(),
             ui_tree_revision: 1,
+            center_x: None,
+            center_y: None,
         };
         assert!(matches!(
             tier1_decision(&action, &target()),

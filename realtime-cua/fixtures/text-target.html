@@ -1,0 +1,24 @@
+<!doctype html><meta charset="utf-8"><title>rt-cua-text-target</title>
+<style>
+html,body{margin:0;width:100%;height:100%;background:#f3f3f3;font-family:system-ui}
+#field{position:absolute;left:18%;top:34%;width:64%;height:12%;font-size:34px;padding:12px;border:4px solid #777;border-radius:10px;background:white;color:#111}
+#result{position:absolute;left:4%;top:6%;font-size:30px;color:#333}
+#field:focus{border-color:#315efb;outline:none}
+#hint{position:absolute;left:18%;top:24%;font-size:20px;color:#555}
+</style>
+<div id="result">empty</div><div id="hint">text field below</div><input id="field" autocomplete="off" placeholder="type here">
+<script>
+const field=document.getElementById('field');
+const result=document.getElementById('result');
+field.addEventListener('input',()=>{
+  result.textContent='typing: '+field.value;
+  document.title='rt-cua-text-typing';
+});
+field.addEventListener('keydown',event=>{
+  if(event.key==='Enter'){
+    event.preventDefault();
+    result.textContent='submitted: '+field.value;
+    document.title='rt-cua-text-submitted-'+field.value.replace(/\s+/g,'-');
+  }
+});
+</script>

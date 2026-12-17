@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::collections::VecDeque;
 use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
@@ -48,6 +48,8 @@ pub struct AccessibilityElement {
     pub frame: Option<ElementFrame>,
     pub actions: Vec<String>,
     pub depth: u32,
+    pub parent_index: Option<u32>,
+    pub in_web_content: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -431,6 +433,20 @@ pub fn largest_frame_change_region(
     })
 }
 
+pub fn material_frame_change(before: &FramePacket, after: &FramePacket) -> bool {
+    if before.sequence == after.sequence && before.digest == after.digest {
+        return false;
+    }
+    if before.width != after.width || before.height != after.height {
+        return true;
+    }
+    let Some(region) = largest_frame_change_region(before, after, 8, 24) else {
+        return false;
+    };
+    let thin_caret_like_region = region.rect.width <= 10 || region.rect.height <= 10;
+    !thin_caret_like_region && region.weight >= 32
+}
+
 impl Default for ObservationRing {
     fn default() -> Self {
         Self::new(8)
@@ -458,7 +474,10 @@ pub fn frame_digest_chunks<'a>(chunks: impl IntoIterator<Item = &'a [u8]>) -> u6
 }
 
 pub fn is_single_click_instruction(instruction: &str) -> bool {
-    if semantic_click_candidates(instruction).is_empty() {
+    if !instruction_tokens(instruction)
+        .iter()
+        .any(|token| is_click_verb(token))
+    {
         return false;
     }
     let lower = instruction.to_ascii_lowercase();
@@ -532,6 +551,261 @@ pub fn semantic_click_candidates(instruction: &str) -> Vec<SemanticCandidate> {
         }
     }
     candidates
+}
+
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DecisionOptionKind {
+    Element,
+    TypeText,
+    Eyes,
+    Enter,
+    ScrollDown,
+    ScrollUp,
+    Wait,
+    Done,
+    Unknown,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DecisionOption {
+    pub value: String,
+    pub text: String,
+    pub kind: DecisionOptionKind,
+    pub element_index: Option<u32>,
+    pub element_token: Option<String>,
+    pub element_label: Option<String>,
+}
+
+impl DecisionOption {
+    fn simple(value: &str, text: &str, kind: DecisionOptionKind) -> Self {
+        Self {
+            value: value.to_owned(),
+            text: text.to_owned(),
+            kind,
+            element_index: None,
+            element_token: None,
+            element_label: None,
+        }
+    }
+}
+
+pub fn extract_text_to_type(instruction: &str) -> Option<String> {
+    for (open, close) in [('"', '"'), ('\'', '\''), ('“', '”')] {
+        if let Some(start) = instruction.find(open) {
+            let after = &instruction[start + open.len_utf8()..];
+            if let Some(end) = after.find(close) {
+                let text = after[..end].trim();
+                if !text.is_empty() {
+                    return Some(text.to_owned());
+                }
+            }
+        }
+    }
+    let lower = instruction.to_ascii_lowercase();
+    for verb in ["type ", "write ", "input "] {
+        if let Some(start) = lower.find(verb).map(|pos| pos + verb.len()) {
+            let mut end = instruction.len();
+            for delimiter in [
+                ", and then", ", and", " and then", " and press", ";", "\n", ".",
+            ] {
+                if let Some(pos) = lower[start..].find(delimiter).map(|pos| start + pos) {
+                    end = end.min(pos);
+                }
+            }
+            let text = instruction[start..end].trim();
+            if !text.is_empty() {
+                return Some(text.to_owned());
+            }
+        }
+    }
+    None
+}
+
+pub fn instruction_requests_enter(instruction: &str) -> bool {
+    let lower = instruction.to_ascii_lowercase();
+    [
+        "press enter",
+        "press return",
+        "hit enter",
+        "hit return",
+        "then enter",
+        "and enter",
+    ]
+    .iter()
+    .any(|phrase| lower.contains(phrase))
+}
+
+fn decision_relevance(instruction: &str, text_to_type: Option<&str>, element: &AccessibilityElement) -> f64 {
+    let mut query = instruction.to_ascii_lowercase();
+    if let Some(text) = text_to_type {
+        query.push(' ');
+        query.push_str(&text.to_ascii_lowercase());
+    }
+    let query_tokens = instruction_tokens(&query);
+    let label = element
+        .label
+        .as_deref()
+        .or(element.title.as_deref())
+        .or(element.value.as_deref())
+        .or(element.help.as_deref())
+        .unwrap_or(&element.role);
+    let searchable = format!("{} {}", element.role, label).to_ascii_lowercase();
+    let searchable_tokens = instruction_tokens(&searchable);
+    let mut score = 0.0;
+    for token in &query_tokens {
+        if is_click_verb(token) || is_target_stopword(token) || token == "type" || token == "write" {
+            continue;
+        }
+        if searchable_tokens.iter().any(|candidate| candidate == token) {
+            score += 1.0;
+        }
+    }
+    if query_tokens
+        .iter()
+        .any(|token| is_role_word(token) && role_matches(&element.role, token))
+    {
+        score += 1.5;
+    }
+    if has_press_action(element) {
+        score += 0.2;
+    }
+    score
+}
+
+pub fn build_decision_options(
+    instruction: &str,
+    elements: &[AccessibilityElement],
+    include_eyes: bool,
+) -> Vec<DecisionOption> {
+    build_decision_options_with_controls(instruction, elements, include_eyes, true, true, true)
+}
+
+pub fn build_decision_options_with_controls(
+    instruction: &str,
+    elements: &[AccessibilityElement],
+    include_eyes: bool,
+    include_type: bool,
+    include_done: bool,
+    include_enter: bool,
+) -> Vec<DecisionOption> {
+    let text_to_type = extract_text_to_type(instruction);
+    let mut ranked = elements
+        .iter()
+        .filter(|element| {
+            element.enabled
+                && is_actionable_role(&element.role)
+                && (has_press_action(element)
+                    || matches!(
+                        element.role.as_str(),
+                        "AXTextField" | "AXTextArea" | "AXComboBox"
+                    ))
+        })
+        .map(|element| {
+            let label = element
+                .label
+                .clone()
+                .or_else(|| element.title.clone())
+                .or_else(|| element.value.clone())
+                .or_else(|| element.help.clone())
+                .unwrap_or_else(|| element.role.clone());
+            (
+                decision_relevance(instruction, text_to_type.as_deref(), element),
+                element.in_web_content,
+                element.depth,
+                element.element_index,
+                element,
+                label,
+            )
+        })
+        .collect::<Vec<_>>();
+    ranked.sort_by(
+        |(score_a, web_a, depth_a, index_a, _, _), (score_b, web_b, depth_b, index_b, _, _)| {
+            score_b
+                .partial_cmp(score_a)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then(web_b.cmp(web_a))
+                .then(depth_b.cmp(depth_a))
+                .then(index_a.cmp(index_b))
+        },
+    );
+    let positive_count = ranked.iter().filter(|(score, _, _, _, _, _)| *score > 0.0).count();
+    let candidate_count = if positive_count > 0 {
+        positive_count.clamp(2, 6)
+    } else {
+        9.min(ranked.len())
+    };
+    let mut options = Vec::new();
+    for (_, _, _, _, element, label) in ranked.into_iter().take(candidate_count) {
+        let role = element.role.strip_prefix("AX").unwrap_or(&element.role).to_ascii_lowercase();
+        let context = if element.in_web_content {
+            "page "
+        } else if element.role == "AXMenuBarItem" {
+            "menu bar "
+        } else if element
+            .parent_index
+            .and_then(|parent| elements.iter().find(|candidate| candidate.element_index == parent))
+            .is_some_and(|parent| parent.role == "AXToolbar")
+        {
+            "toolbar "
+        } else {
+            ""
+        };
+        let text = if matches!(element.role.as_str(), "AXTextField" | "AXTextArea" | "AXComboBox") {
+            format!("{context}{role} '{label}'")
+        } else {
+            format!("{context}{role} '{label}'")
+        };
+        options.push(DecisionOption {
+            value: format!("e{}", element.element_index),
+            text,
+            kind: DecisionOptionKind::Element,
+            element_index: Some(element.element_index),
+            element_token: Some(element.element_token.clone()),
+            element_label: Some(label),
+        });
+    }
+    if include_type {
+        if let Some(text) = text_to_type {
+            options.push(DecisionOption::simple(
+                "type",
+                &format!("type '{text}'"),
+                DecisionOptionKind::TypeText,
+            ));
+        }
+    }
+    if include_eyes {
+        options.push(DecisionOption::simple(
+            "eyes",
+            "click what the vision grounding model points to for the goal",
+            DecisionOptionKind::Eyes,
+        ));
+    }
+    if include_enter {
+        options.push(DecisionOption::simple(
+            "enter",
+            "press enter",
+            DecisionOptionKind::Enter,
+        ));
+    }
+    options.extend([
+        DecisionOption::simple("scroll_down", "scroll down", DecisionOptionKind::ScrollDown),
+        DecisionOption::simple("scroll_up", "scroll up", DecisionOptionKind::ScrollUp),
+        DecisionOption::simple("wait", "wait for the screen to update", DecisionOptionKind::Wait),
+    ]);
+    if include_done {
+        options.push(DecisionOption::simple(
+            "done",
+            "the goal is complete",
+            DecisionOptionKind::Done,
+        ));
+    }
+    options.push(DecisionOption::simple(
+        "unknown",
+        "the state does not contain enough information to decide",
+        DecisionOptionKind::Unknown,
+    ));
+    options
 }
 
 pub fn find_semantic_click_match(
@@ -632,6 +906,64 @@ pub fn find_semantic_click_match(
                 ambiguous = true;
             }
             Some(_) => {}
+        }
+    }
+    if best.as_ref().map_or(true, |current| current.score < 180) {
+        // Generic instructions such as "click the text field" often have no
+        // useful label at all. Match the requested accessibility role directly,
+        // preferring web-page content over browser/menu chrome when the role
+        // itself is otherwise ambiguous.
+        for element in elements {
+            if !element.enabled || !is_actionable_role(&element.role) {
+                continue;
+            }
+            if !instruction_tokens
+                .iter()
+                .any(|token| is_role_word(token) && role_matches(&element.role, token))
+            {
+                continue;
+            }
+            let mut score = 150;
+            if has_press_action(element) {
+                score += 10;
+            }
+            if element
+                .frame
+                .is_some_and(|frame| frame.width > 1.0 && frame.height > 1.0)
+            {
+                score += 5;
+            }
+            if element.in_web_content {
+                score += 35;
+            }
+            let label = element
+                .label
+                .clone()
+                .or_else(|| element.title.clone())
+                .or_else(|| element.value.clone())
+                .or_else(|| element.help.clone())
+                .unwrap_or_else(|| element.role.clone());
+            let candidate = SemanticClickMatch {
+                element_index: element.element_index,
+                element_token: element.element_token.clone(),
+                label,
+                score,
+                candidate: element.role.clone(),
+            };
+            match &best {
+                None => {
+                    best = Some(candidate);
+                    ambiguous = false;
+                }
+                Some(current) if candidate.score > current.score => {
+                    best = Some(candidate);
+                    ambiguous = false;
+                }
+                Some(current) if candidate.score >= current.score.saturating_sub(8) => {
+                    ambiguous = true;
+                }
+                Some(_) => {}
+            }
         }
     }
     let best = best?;
@@ -824,6 +1156,10 @@ pub enum PlannedAction {
         element_token: String,
         label: String,
         ui_tree_revision: u64,
+        #[serde(default)]
+        center_x: Option<f64>,
+        #[serde(default)]
+        center_y: Option<f64>,
     },
     Type {
         text: String,
@@ -839,6 +1175,9 @@ pub enum PlannedAction {
         ms: u64,
     },
     Done {
+        reason: Option<String>,
+    },
+    Infeasible {
         reason: Option<String>,
     },
     Noop {
@@ -894,9 +1233,82 @@ pub fn extract_json_object(text: &str) -> Option<&str> {
     (end > start).then_some(&text[start..=end])
 }
 
+pub fn extract_tool_call_json(text: &str) -> Option<&str> {
+    let start = text.find("<tool_call>")? + "<tool_call>".len();
+    let end = text[start..]
+        .find("</tool_call>")
+        .map(|offset| start + offset)
+        .unwrap_or(text.len());
+    extract_json_object(&text[start..end])
+}
+
+fn coordinate_pair(value: &Value, key: &str) -> Option<(f64, f64)> {
+    let pair = value.get(key)?.as_array()?;
+    Some((pair.first()?.as_f64()?, pair.get(1)?.as_f64()?))
+}
+
+pub fn canonical_action_value(value: &Value) -> Option<Value> {
+    let action_type = value.get("action_type")?.as_str()?.to_ascii_lowercase();
+    match action_type.as_str() {
+        "click" | "tap" => {
+            let (x, y) = coordinate_pair(value, "coordinate")?;
+            Some(json!({"action":"click","x":x,"y":y}))
+        }
+        "input_text" => Some(json!({
+            "action":"type",
+            "text":value.get("text")?.as_str()?
+        })),
+        "keyboard_enter" => Some(json!({"action":"key","key":"enter"})),
+        "scroll" => {
+            let direction = value.get("direction")?.as_str()?.to_ascii_lowercase();
+            let (delta_x, delta_y) = match direction.as_str() {
+                "down" => (0.0, 1.0),
+                "up" => (0.0, -1.0),
+                "right" => (1.0, 0.0),
+                "left" => (-1.0, 0.0),
+                _ => return None,
+            };
+            Some(json!({"action":"scroll","delta_x":delta_x,"delta_y":delta_y}))
+        }
+        "wait" => Some(json!({"action":"wait","ms":500})),
+        "answer" => Some(json!({
+            "action":"done",
+            "reason":value.get("text")?.as_str()?
+        })),
+        "status" => {
+            let status = value.get("goal_status")?.as_str()?.to_ascii_lowercase();
+            let action = match status.as_str() {
+                "complete" => "done",
+                "infeasible" => "infeasible",
+                _ => return None,
+            };
+            Some(json!({
+                "action":action,
+                "reason":format!("planner status: {status}")
+            }))
+        }
+        _ => None,
+    }
+}
+
 pub fn parse_planned_action(text: &str) -> Result<PlannedAction, PlannerParseError> {
-    let json = extract_json_object(text).ok_or(PlannerParseError::MissingJson)?;
+    let json = extract_tool_call_json(text)
+        .or_else(|| extract_json_object(text))
+        .ok_or(PlannerParseError::MissingJson)?;
     let value: Value = serde_json::from_str(json)?;
+    let value = if value.get("action_type").is_some() {
+        canonical_action_value(&value).ok_or_else(|| {
+            PlannerParseError::UnsupportedAction(
+                value
+                    .get("action_type")
+                    .and_then(Value::as_str)
+                    .unwrap_or("unknown")
+                    .to_owned(),
+            )
+        })?
+    } else {
+        value
+    };
     if value
         .get("not_found")
         .and_then(Value::as_bool)
@@ -934,6 +1346,12 @@ pub fn parse_planned_action(text: &str) -> Result<PlannedAction, PlannerParseErr
             ms: value.get("ms").and_then(Value::as_u64).unwrap_or(250),
         }),
         "done" | "finish" | "finished" => Ok(PlannedAction::Done {
+            reason: value
+                .get("reason")
+                .and_then(Value::as_str)
+                .map(str::to_owned),
+        }),
+        "infeasible" | "impossible" | "failed" => Ok(PlannedAction::Infeasible {
             reason: value
                 .get("reason")
                 .and_then(Value::as_str)
@@ -1016,6 +1434,8 @@ mod tests {
             }),
             actions: vec!["AXPress".to_owned()],
             depth: 3,
+            parent_index: None,
+            in_web_content: false,
         }
     }
 
@@ -1033,6 +1453,7 @@ mod tests {
             "Click the red TARGET button once."
         ));
         assert!(is_single_click_instruction("Click the Save button."));
+        assert!(is_single_click_instruction("Click the red button once."));
         assert!(!is_single_click_instruction(
             "Click Save, then type the filename"
         ));
@@ -1051,6 +1472,19 @@ mod tests {
         let found = find_semantic_click_match("Click the red TARGET button once.", &elements)
             .expect("unique button should match");
         assert_eq!(found.element_index, 2);
+    }
+
+    #[test]
+    fn semantic_role_match_prefers_web_content_over_toolbar_chrome() {
+        let mut page_field = ax_element(4, "AXTextField", "type here");
+        page_field.in_web_content = true;
+        let toolbar_field = ax_element(12, "AXTextField", "smart search field");
+        let found = find_semantic_click_match(
+            "Click the text field, type hello world, and press enter.",
+            &[toolbar_field, page_field],
+        )
+        .expect("web text field should win the generic role match");
+        assert_eq!(found.element_index, 4);
     }
 
     #[test]
@@ -1102,6 +1536,128 @@ mod tests {
     fn parses_grounding_not_found_as_noop() {
         let action = parse_planned_action(r#"{"not_found":true}"#).unwrap();
         assert!(matches!(action, PlannedAction::Noop { .. }));
+    }
+
+    #[test]
+    fn parses_sico_tool_call_click() {
+        let action = parse_planned_action(
+            r#"<summary>Click the target.</summary>
+<tool_call>{"action_type":"click","coordinate":[500,250]}</tool_call>"#,
+        )
+        .unwrap();
+        assert_eq!(action, PlannedAction::Click { x: 0.5, y: 0.25 });
+    }
+
+    #[test]
+    fn parses_sico_action_types() {
+        let typed = parse_planned_action(
+            r#"<tool_call>{"action_type":"input_text","text":"hello"}</tool_call>"#,
+        )
+        .unwrap();
+        assert_eq!(typed, PlannedAction::Type { text: "hello".into() });
+        let scroll = parse_planned_action(
+            r#"<tool_call>{"action_type":"scroll","direction":"down"}</tool_call>"#,
+        )
+        .unwrap();
+        assert_eq!(scroll, PlannedAction::Scroll { delta_x: 0.0, delta_y: 1.0 });
+        let done = parse_planned_action(
+            r#"<tool_call>{"action_type":"status","goal_status":"complete"}</tool_call>"#,
+        )
+        .unwrap();
+        assert!(matches!(done, PlannedAction::Done { .. }));
+        let infeasible = parse_planned_action(
+            r#"<tool_call>{"action_type":"status","goal_status":"infeasible"}</tool_call>"#,
+        )
+        .unwrap();
+        assert!(matches!(infeasible, PlannedAction::Infeasible { .. }));
+    }
+
+    #[test]
+    fn extracts_text_to_type_from_quotes_and_plain_instructions() {
+        assert_eq!(
+            extract_text_to_type("Type \"Hello World\" into the field"),
+            Some("Hello World".to_owned())
+        );
+        assert_eq!(
+            extract_text_to_type("Click the field, type hello world, and press enter"),
+            Some("hello world".to_owned())
+        );
+        assert_eq!(extract_text_to_type("Click the button"), None);
+        assert!(instruction_requests_enter("Click the field, type hello world, and press enter"));
+        assert!(!instruction_requests_enter("Click the button"));
+    }
+
+    #[test]
+    fn decision_options_include_ranked_elements_and_control_actions() {
+        let elements = vec![
+            AccessibilityElement {
+                element_index: 4,
+                element_token: "token-target".into(),
+                role: "AXButton".into(),
+                label: Some("TARGET".into()),
+                title: None,
+                value: None,
+                help: None,
+                enabled: true,
+                frame: None,
+                actions: vec!["AXPress".into()],
+                depth: 4,
+                parent_index: None,
+                in_web_content: false,
+            },
+            AccessibilityElement {
+                element_index: 12,
+                element_token: "token-field".into(),
+                role: "AXTextField".into(),
+                label: Some("smart search field".into()),
+                title: None,
+                value: None,
+                help: None,
+                enabled: true,
+                frame: None,
+                actions: vec!["AXConfirm".into()],
+                depth: 2,
+                parent_index: None,
+                in_web_content: false,
+            },
+        ];
+        let options = build_decision_options("Click the TARGET button once.", &elements, true);
+        assert_eq!(options[0].value, "e4");
+        assert!(options.iter().any(|option| option.kind == DecisionOptionKind::Eyes));
+        assert!(options.iter().any(|option| option.kind == DecisionOptionKind::Done));
+        assert!(options.iter().any(|option| option.kind == DecisionOptionKind::Unknown));
+    }
+
+    #[test]
+    fn decision_controls_can_hide_type_and_done_until_unlocked() {
+        let elements = vec![AccessibilityElement {
+            element_index: 4,
+            element_token: "token-field".into(),
+            role: "AXTextField".into(),
+            label: Some("type here".into()),
+            title: None,
+            value: None,
+            help: None,
+            enabled: true,
+            frame: None,
+            actions: vec!["AXPress".into()],
+            depth: 4,
+            parent_index: None,
+            in_web_content: false,
+        }];
+        let options = build_decision_options_with_controls(
+            "Click the field, type hello world, and press enter",
+            &elements,
+            true,
+            false,
+            false,
+            false,
+        );
+        assert!(!options.iter().any(|option| option.kind == DecisionOptionKind::TypeText));
+        assert!(!options.iter().any(|option| option.kind == DecisionOptionKind::Done));
+        assert!(!options.iter().any(|option| option.kind == DecisionOptionKind::Enter));
+        assert!(options.iter().any(|option| option.kind == DecisionOptionKind::Element));
+        assert!(options.iter().any(|option| option.kind == DecisionOptionKind::Unknown));
     }
 
     #[test]
@@ -1191,5 +1747,48 @@ mod tests {
         assert!(region.rect.y + region.rect.height >= 46);
         assert!(region.rect.width >= 24);
         assert!(region.density > 0.5);
+    }
+
+    fn synthetic_frame(width: u32, height: u32, paint: &[(u32, u32, u32, u32)]) -> FramePacket {
+        let mut bgra = vec![240, 240, 240, 255].repeat((width * height) as usize);
+        for &(x, y, w, h) in paint {
+            for py in y..(y + h).min(height) {
+                for px in x..(x + w).min(width) {
+                    let index = ((py * width + px) * 4) as usize;
+                    bgra[index..index + 4].copy_from_slice(&[20, 20, 220, 255]);
+                }
+            }
+        }
+        FramePacket {
+            sequence: 1,
+            captured_at: std::time::Instant::now(),
+            received_at: std::time::Instant::now(),
+            width,
+            height,
+            geometry: CaptureGeometry {
+                output_width: width,
+                output_height: height,
+                native_width: f64::from(width),
+                native_height: f64::from(height),
+            },
+            digest: frame_digest(&bgra),
+            bgra: std::sync::Arc::new(bgra),
+        }
+    }
+
+    #[test]
+    fn material_change_ignores_thin_caret_blinks() {
+        let before = synthetic_frame(128, 96, &[]);
+        let mut after = synthetic_frame(128, 96, &[(40, 30, 2, 36)]);
+        after.sequence = 2;
+        assert!(!material_frame_change(&before, &after));
+    }
+
+    #[test]
+    fn material_change_detects_compact_control_changes() {
+        let before = synthetic_frame(128, 96, &[]);
+        let mut after = synthetic_frame(128, 96, &[(40, 30, 24, 18)]);
+        after.sequence = 2;
+        assert!(material_frame_change(&before, &after));
     }
 }

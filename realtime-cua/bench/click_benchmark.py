@@ -48,9 +48,16 @@ def ensure_server(args):
     port=args.llama_url.rstrip('/').rsplit(':',1)[1]
     log=open('/tmp/rt-cua-bench-llama.log','wb')
     cmd=[str(SERVER),'--model',str(model),'--mmproj',str(mmproj),'--port',port,'--host','127.0.0.1','--no-webui','--offline','-c','8192','-np','1']
-    if 'deixis' not in args.model.lower() and 'deixis' not in str(model).lower():
-        cmd.extend(['--no-jinja','--chat-template','chatml'])
-    cmd.extend(['--reasoning','off','--image-min-tokens',str(args.image_min),'--image-max-tokens',str(args.image_max),'--cache-type-k','q8_0','--cache-type-v','q8_0','--flash-attn','on','-b','1024','-ub','1024'])
+    model_text=(args.model+' '+str(model)).lower()
+    sico='sico' in model_text
+    deixis='deixis' in model_text
+    if sico:
+        cmd.append('--jinja')
+    else:
+        if not deixis:
+            cmd.extend(['--no-jinja','--chat-template','chatml'])
+        cmd.extend(['--reasoning','off'])
+    cmd.extend(['--image-min-tokens',str(args.image_min),'--image-max-tokens',str(args.image_max),'--cache-type-k','q8_0','--cache-type-v','q8_0','--flash-attn','on','-b','1024','-ub','1024'])
     proc=subprocess.Popen(cmd,stdout=log,stderr=subprocess.STDOUT)
     deadline=time.time()+25
     while time.time()<deadline:
@@ -144,6 +151,27 @@ def last_match(pattern,text,flags=0):
     matches=list(re.finditer(pattern,text,flags))
     return matches[-1] if matches else None
 
+
+def click_step_output(out):
+    for block in re.split(r'(?m)(?=^step \d+:)',out):
+        if 'planner action: Click' not in block or 'execution: Executed' not in block:
+            continue
+        step=re.search(r'encode ([0-9.]+) ms, planner time-to-action ([0-9.]+) ms',block)
+        dispatch=re.search(r'dispatch Some\(([0-9.]+)\) ms',block)
+        execution_at=re.search(r'^execution_at_ms: (\d+)$',block,re.MULTILINE)
+        planner_raw=re.search(r'^planner raw: (.*)$',block,re.MULTILINE)
+        planner_action=re.search(r'^planner action: (.*)$',block,re.MULTILINE)
+        execution=re.search(r'^execution: (.*)$',block,re.MULTILINE)
+        return {
+            'step':step,
+            'dispatch':dispatch,
+            'execution_at':execution_at,
+            'planner_raw':planner_raw,
+            'planner_action':planner_action,
+            'execution':execution,
+        }
+    return None
+
 def main():
     ap=argparse.ArgumentParser()
     ap.add_argument('--app',default='Safari')
@@ -153,6 +181,7 @@ def main():
     ap.add_argument('--click-delivery',default='direct-background',choices=['direct-background','direct-foreground','driver-background'])
     ap.add_argument('--capture-width',type=int,default=1024)
     ap.add_argument('--agent-steps',type=int,default=8,help='maximum planner/executor turns; spontaneous targets usually require initial no-op turns')
+    ap.add_argument('--instruction',default='Click the red TARGET button once.')
     ap.add_argument('--perception-mode',default='auto',choices=['auto','accessibility','vision'])
     ap.add_argument('--model',default='qwen3-vl:2b-instruct')
     ap.add_argument('--model-path')
@@ -177,7 +206,7 @@ def main():
             if not reset_info:
                 raise RuntimeError('controlled fixture did not reset to a hidden rt-cua-target state')
             started=time.time()
-            cmd=[str(RTD),'run','Click the red TARGET button once.','--app',args.app,'--window-id',str(args.window_id),'--max-steps',str(args.agent_steps),'--click-delivery',args.click_delivery,'--capture-width',str(args.capture_width),'--perception-mode',args.perception_mode,'--model',args.model,'--llama-url',args.llama_url,'--llama-image-min-tokens',str(args.image_min),'--llama-image-max-tokens',str(args.image_max)]
+            cmd=[str(RTD),'run',args.instruction,'--app',args.app,'--window-id',str(args.window_id),'--max-steps',str(args.agent_steps),'--click-delivery',args.click_delivery,'--capture-width',str(args.capture_width),'--perception-mode',args.perception_mode,'--model',args.model,'--llama-url',args.llama_url,'--llama-image-min-tokens',str(args.image_min),'--llama-image-max-tokens',str(args.image_max)]
             if args.model_path:
                 cmd.extend(['--llama-model-path',args.model_path,'--llama-mmproj-path',args.mmproj_path])
             if args.telemetry_dir:
@@ -202,13 +231,14 @@ def main():
             if proc.returncode!=0:
                 raise RuntimeError('rtd failed:\n'+out)
             target_info=target_geometry(args) if args.annotate_target else None
-            step=last_match(r'encode ([0-9.]+) ms, planner time-to-action ([0-9.]+) ms',out)
-            dispatch=last_match(r'dispatch Some\(([0-9.]+)\) ms',out)
-            final=last_match(r'server total Some\(([0-9.]+)\) ms, eval tokens Some\((\d+)\)',out)
-            execution_at=last_match(r'^execution_at_ms: (\d+)$',out,re.MULTILINE)
-            planner_raw=last_match(r'^planner raw: (.*)$',out,re.MULTILINE)
-            planner_action=last_match(r'^planner action: (.*)$',out,re.MULTILINE)
-            execution=last_match(r'^execution: (.*)$',out,re.MULTILINE)
+            click_step=click_step_output(out)
+            step=(click_step or {}).get('step') or last_match(r'encode ([0-9.]+) ms, planner time-to-action ([0-9.]+) ms',out)
+            dispatch=(click_step or {}).get('dispatch') or last_match(r'dispatch Some\(([0-9.]+)\) ms',out)
+            final=re.search(r'server total Some\(([0-9.]+)\) ms, eval tokens Some\((\d+)\)',out)
+            execution_at=(click_step or {}).get('execution_at') or re.search(r'^execution_at_ms: (\d+)$',out,re.MULTILINE)
+            planner_raw=(click_step or {}).get('planner_raw') or last_match(r'^planner raw: (.*)$',out,re.MULTILINE)
+            planner_action=(click_step or {}).get('planner_action') or last_match(r'^planner action: (.*)$',out,re.MULTILINE)
+            execution=(click_step or {}).get('execution') or last_match(r'^execution: (.*)$',out,re.MULTILINE)
             verified=clicked(args)
             planner_raw_value=planner_raw.group(1) if planner_raw else None
             planner_action_value=planner_action.group(1) if planner_action else None

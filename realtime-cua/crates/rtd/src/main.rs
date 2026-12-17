@@ -9,7 +9,9 @@ use rt_capture::{
     start_window_stream, CaptureConfig,
 };
 use rt_core::{
-    find_semantic_click_match, largest_frame_change_region, parse_planned_action, ActionUpdateOp,
+    build_decision_options_with_controls, extract_text_to_type, find_semantic_click_match,
+    instruction_requests_enter,
+    largest_frame_change_region, parse_planned_action, ActionUpdateOp, DecisionOptionKind,
     ObservationRing, PixelRect, PlannedAction,
 };
 use rt_driver::{frontmost_window, CuaDriverClient};
@@ -19,7 +21,10 @@ use rt_input::{
     BACKGROUND_CLICK_FAST, BACKGROUND_CLICK_RELIABLE, BACKGROUND_CLICK_TRACEABLE,
     BACKGROUND_CLICK_TURBO,
 };
-use rt_model::{LlamaCppPlanner, OllamaPlanner, Planner, PlannerError, PlannerOutput};
+use rt_model::{
+    DecisionClient, LlamaCppPlanner, LlamaDecisionClient, OllamaDecisionClient, OllamaPlanner,
+    Planner, PlannerError, PlannerOutput,
+};
 use std::io::Write;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -54,6 +59,22 @@ impl Default for PlannerBackend {
     }
 }
 
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+enum DecisionBackend {
+    /// Ollama /api/generate. Convenient, but qwen3.5 currently runs through MLX
+    /// and does not reuse changing-prefix decision state efficiently.
+    Ollama,
+    /// Text-only llama.cpp /completion backend with native KV prefix reuse.
+    Llama,
+}
+
+impl Default for DecisionBackend {
+    fn default() -> Self {
+        Self::Llama
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 enum PerceptionMode {
     Auto,
@@ -62,6 +83,20 @@ enum PerceptionMode {
 }
 
 impl Default for PerceptionMode {
+    fn default() -> Self {
+        Self::Auto
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+enum DecisionPlannerMode {
+    /// Use the one-token accessibility decision planner before visual grounding.
+    Auto,
+    /// Disable the decision planner and go straight to the legacy vision planner fallback.
+    Off,
+}
+
+impl Default for DecisionPlannerMode {
     fn default() -> Self {
         Self::Auto
     }
@@ -270,9 +305,27 @@ enum Command {
         /// Ollama model name / local model label
         #[arg(long, default_value = "qwen3-vl:2b-instruct")]
         model: String,
-        /// Planner backend implementation
+        /// Planner backend implementation for the visual grounding fallback
         #[arg(long, value_enum, default_value_t = PlannerBackend::Llama)]
         planner_backend: PlannerBackend,
+        /// Structured one-token decision planner mode
+        #[arg(long, value_enum, default_value_t = DecisionPlannerMode::Auto)]
+        decision_planner: DecisionPlannerMode,
+        /// Ollama text decision model used for first-token action scoring
+        #[arg(long, default_value = "qwen3.5:0.8b")]
+        decision_model: String,
+        /// Decision-model inference backend
+        #[arg(long, value_enum, default_value_t = DecisionBackend::Llama)]
+        decision_backend: DecisionBackend,
+        /// Text-only llama.cpp decision-server base URL
+        #[arg(long, default_value = "http://127.0.0.1:11502")]
+        decision_llama_url: String,
+        /// GGUF model path for the text decision server; defaults to the cached Qwen3-0.6B model when present
+        #[arg(long)]
+        decision_model_path: Option<PathBuf>,
+        /// Minimum uncalibrated decision probability required before accepting a direct action
+        #[arg(long, default_value_t = 0.0)]
+        decision_min_confidence: f64,
         /// Ollama base URL
         #[arg(long, default_value = "http://127.0.0.1:11434")]
         ollama: String,
@@ -448,6 +501,12 @@ async fn main() -> anyhow::Result<()> {
             window_id,
             model,
             planner_backend,
+            decision_planner,
+            decision_model,
+            decision_backend,
+            decision_llama_url,
+            decision_model_path,
+            decision_min_confidence,
             ollama,
             llama_url,
             llama_server,
@@ -471,11 +530,18 @@ async fn main() -> anyhow::Result<()> {
         } => {
             run(
                 &driver,
+                &socket,
                 &instruction,
                 app.as_deref(),
                 window_id,
                 &model,
                 planner_backend,
+                decision_planner,
+                &decision_model,
+                decision_backend,
+                &decision_llama_url,
+                decision_model_path.as_deref(),
+                decision_min_confidence,
                 &ollama,
                 &llama_url,
                 &llama_server,
@@ -1086,6 +1152,7 @@ fn action_kind(action: &PlannedAction) -> &'static str {
         PlannedAction::Scroll { .. } => "scroll",
         PlannedAction::Wait { .. } => "wait",
         PlannedAction::Done { .. } => "done",
+        PlannedAction::Infeasible { .. } => "infeasible",
         PlannedAction::Noop { .. } => "noop",
     }
 }
@@ -1132,13 +1199,54 @@ async fn input_monitor_probe(seconds: u64) -> anyhow::Result<()> {
     Ok(())
 }
 
+async fn prepare_ollama_decision_client(
+    ollama: &str,
+    decision_model: &str,
+) -> Option<DecisionClient> {
+    let client = OllamaDecisionClient::new(ollama, decision_model);
+    match client.is_loaded().await {
+        Ok(true) => {
+            println!("structured decision planner {decision_model} is already resident");
+            Some(DecisionClient::Ollama(client))
+        }
+        Ok(false) => {
+            println!("warming structured decision planner {decision_model} via Ollama ...");
+            let warm_started = std::time::Instant::now();
+            match client.warm().await {
+                Ok(()) => {
+                    println!(
+                        "decision planner warm in {:.1} ms",
+                        warm_started.elapsed().as_secs_f64() * 1000.0
+                    );
+                    Some(DecisionClient::Ollama(client))
+                }
+                Err(error) => {
+                    println!("structured decision planner unavailable: {error}");
+                    None
+                }
+            }
+        }
+        Err(error) => {
+            println!("structured decision planner status unavailable: {error}");
+            None
+        }
+    }
+}
+
 async fn run(
     driver: &CuaDriverClient,
+    driver_socket: &std::path::Path,
     instruction: &str,
     app: Option<&str>,
     window_id: Option<u32>,
     model: &str,
     planner_backend: PlannerBackend,
+    decision_planner: DecisionPlannerMode,
+    decision_model: &str,
+    decision_backend: DecisionBackend,
+    decision_llama_url: &str,
+    decision_model_path: Option<&std::path::Path>,
+    decision_min_confidence: f64,
     ollama: &str,
     llama_url: &str,
     llama_server: &std::path::Path,
@@ -1192,6 +1300,34 @@ async fn run(
         target.app_name, target.title, target.pid, target.window_id
     );
     println!("instruction: {instruction}");
+    let (accessibility_cache, accessibility_task) = if perception_mode != PerceptionMode::Vision {
+        let cache: AccessibilityCache = Arc::new(Mutex::new(None));
+        match CuaDriverClient::connect(driver_socket).await {
+            Ok(cache_driver) => {
+                let cache_writer = Arc::clone(&cache);
+                let cache_target = target.clone();
+                let task = tokio::spawn(async move {
+                    loop {
+                        if let Ok(snapshot) = cache_driver
+                            .accessibility_snapshot(&cache_target, None, 250)
+                            .await
+                        {
+                            store_accessibility_cache(&cache_writer, snapshot);
+                        }
+                        tokio::time::sleep(Duration::from_millis(20)).await;
+                    }
+                });
+                (Some(cache), Some(task))
+            }
+            Err(error) => {
+                println!("continuous accessibility observer unavailable: {error}");
+                (None, None)
+            }
+        }
+    } else {
+        (None, None)
+    };
+
     if click_delivery == ClickDeliveryArg::DirectForeground {
         let raise_started = std::time::Instant::now();
         match driver.bring_to_front(&target).await {
@@ -1309,7 +1445,6 @@ async fn run(
         click_delivery: click_delivery.into(),
         background_click_profile: control_profile.background_click,
     };
-    let input_baseline = input_state.as_ref().map(|state| state.snapshot());
     let mut primed_ocr_turn: Option<(u64, OcrFastTurn)> = None;
     if vision_roi_enabled && perception_mode != PerceptionMode::Accessibility {
         if let Some(frame) = ring.latest() {
@@ -1381,6 +1516,63 @@ async fn run(
             }
         }
     }
+    let mut _decision_llama_guard: Option<LlamaServerGuard> = None;
+    let mut decision_client = if decision_planner == DecisionPlannerMode::Auto
+        && perception_mode != PerceptionMode::Vision
+    {
+        match decision_backend {
+            DecisionBackend::Ollama => prepare_ollama_decision_client(ollama, decision_model).await,
+            DecisionBackend::Llama => {
+                let default_model = expand_home(
+                    "~/.cache/rt-cua/models/Qwen_Qwen3-0.6B-Q4_K_M.gguf",
+                );
+                let model_path = decision_model_path
+                    .map(std::path::Path::to_path_buf)
+                    .or(default_model.exists().then_some(default_model));
+                let mut client = None;
+                if let Some(model_path) = model_path {
+                    match ensure_decision_llama_server(
+                        decision_llama_url,
+                        llama_server,
+                        &model_path,
+                    )
+                    .await
+                    {
+                        Ok(guard) => {
+                            _decision_llama_guard = Some(guard);
+                            let llama_client =
+                                DecisionClient::Llama(LlamaDecisionClient::new(decision_llama_url));
+                            match llama_client.warm().await {
+                                Ok(()) => {
+                                    println!(
+                                        "structured decision planner ready through llama.cpp at {decision_llama_url}"
+                                    );
+                                    client = Some(llama_client);
+                                }
+                                Err(error) => {
+                                    println!("llama.cpp decision planner unavailable: {error}");
+                                }
+                            }
+                        }
+                        Err(error) => {
+                            println!("llama.cpp decision server unavailable: {error}");
+                        }
+                    }
+                } else {
+                    println!(
+                        "llama.cpp decision model missing; pass --decision-model-path or cache Qwen3-0.6B"
+                    );
+                }
+                if client.is_none() {
+                    println!("falling back to the Ollama decision backend");
+                    client = prepare_ollama_decision_client(ollama, decision_model).await;
+                }
+                client
+            }
+        }
+    } else {
+        None
+    };
     let mut action_history = Vec::new();
     let mut last_vision_digest: Option<u64> = None;
     let mut last_ocr_digest: Option<u64> = None;
@@ -1388,38 +1580,48 @@ async fn run(
     let mut last_executed_action: Option<PlannedAction> = None;
     let mut pending_planner_finals = Vec::new();
     let mut terminal = false;
+    let input_baseline = input_state.as_ref().map(|state| state.snapshot());
     for step in 1..=max_steps {
         let frame = ring.latest().context("capture produced no frame")?;
         let basis_generation = frame.sequence;
         hud_status(&mut hud, &format!("planning step {step}"));
-        let contextual_instruction = if action_history.is_empty() {
-            instruction.to_owned()
-        } else {
-            format!(
-                "{instruction}
-Actions already performed toward this instruction:\n{}\nDo not repeat a completed action unless the current screen proves it failed.",
-                action_history
-                    .iter()
-                    .enumerate()
-                    .map(|(index, detail)| format!("{}. {}", index + 1, detail))
-                    .collect::<Vec<_>>()
-                    .join("\n")
-            )
-        };
+        let action_history_text = action_history
+            .iter()
+            .enumerate()
+            .map(|(index, detail)| format!("{}. {}", index + 1, detail))
+            .collect::<Vec<_>>()
+            .join("\n");
 
         let mut encode_ms = 0.0;
         let mut jpeg_len = 0;
         let mut planner_started = std::time::Instant::now();
-        let semantic_turn = if perception_mode != PerceptionMode::Vision {
-            match semantic_fast_turn(driver, &target, instruction).await {
-                Ok(turn) => turn,
+        let preplanned_turn = explicit_type_macro_turn(
+            instruction,
+            &action_history_text,
+            "deferred-observation",
+        );
+        if let Some(turn) = preplanned_turn.as_ref() {
+            println!("explicit type macro: {:?}", turn.action);
+        }
+        let (semantic_turn, accessibility_snapshot) = if preplanned_turn.is_some() {
+            (preplanned_turn, None)
+        } else if perception_mode != PerceptionMode::Vision {
+            match scan_accessibility_fast_path(
+                driver,
+                &target,
+                instruction,
+                accessibility_cache.as_ref(),
+            )
+            .await
+            {
+                Ok(scan) => (scan.turn, Some(scan.snapshot)),
                 Err(error) => {
                     println!("accessibility fast path unavailable: {error}");
-                    None
+                    (None, None)
                 }
             }
         } else {
-            None
+            (None, None)
         };
 
         let ocr_turn =
@@ -1448,8 +1650,45 @@ Actions already performed toward this instruction:\n{}\nDo not repeat a complete
                 None
             };
 
+        let mut decision_turn = None;
+        if semantic_turn.is_none() && ocr_turn.is_none() {
+            if let (Some(client), Some(snapshot)) = (decision_client.as_ref(), accessibility_snapshot.as_ref()) {
+                match decision_fast_turn(
+                    &target,
+                    snapshot,
+                    instruction,
+                    &action_history_text,
+                    step,
+                    max_steps,
+                    client,
+                    perception_mode != PerceptionMode::Accessibility,
+                    decision_min_confidence,
+                )
+                .await
+                {
+                    Ok(outcome) => {
+                        println!("{}", outcome.note);
+                        telemetry.event(
+                            "decision_fast_path",
+                            serde_json::json!({
+                                "step": step,
+                                "note": outcome.note,
+                                "use_vision": outcome.use_vision,
+                            }),
+                        );
+                        decision_turn = outcome.turn;
+                    }
+                    Err(error) => {
+                        println!("structured decision planner failed: {error}");
+                        decision_client = None;
+                    }
+                }
+            }
+        }
+
         let skip_vision_grounding = semantic_turn.is_none()
             && ocr_turn.is_none()
+            && decision_turn.is_none()
             && perception_mode != PerceptionMode::Accessibility
             && last_vision_digest == Some(frame.digest);
         let mut vision_roi: Option<ChangeRoi> = None;
@@ -1468,6 +1707,8 @@ Actions already performed toward this instruction:\n{}\nDo not repeat a complete
                 }),
             );
             ocr.turn
+        } else if let Some(decision) = decision_turn {
+            decision
         } else if perception_mode == PerceptionMode::Accessibility {
             PlannerTurn {
                 action: PlannedAction::Noop {
@@ -1587,7 +1828,8 @@ Actions already performed toward this instruction:\n{}\nDo not repeat a complete
             planner_started = std::time::Instant::now();
             match plan_turn(
                 planner,
-                &contextual_instruction,
+                instruction,
+                &action_history_text,
                 &target,
                 &jpeg_base64,
                 basis_generation,
@@ -1751,8 +1993,10 @@ Actions already performed toward this instruction:\n{}\nDo not repeat a complete
                 report.status
             ),
         );
-        if report.status == ExecutionStatus::Executed {
+        if matches!(report.status, ExecutionStatus::Executed | ExecutionStatus::Stale) {
             last_vision_digest = None;
+        }
+        if report.status == ExecutionStatus::Executed {
             last_executed_action = Some(turn.action.clone());
             action_history.push(match turn.action {
                 PlannedAction::Click { x, y } => format!(
@@ -1816,6 +2060,7 @@ Actions already performed toward this instruction:\n{}\nDo not repeat a complete
         }
         match report.status {
             ExecutionStatus::Done
+            | ExecutionStatus::Infeasible
             | ExecutionStatus::ConfirmationRequired
             | ExecutionStatus::Denied => {
                 terminal = true;
@@ -1872,6 +2117,9 @@ Actions already performed toward this instruction:\n{}\nDo not repeat a complete
                 println!("planner final cancelled after streaming for 500 ms after dispatch");
             }
         }
+    }
+    if let Some(task) = accessibility_task {
+        task.abort();
     }
     heartbeat.abort();
     session.stop();
@@ -2151,19 +2399,133 @@ async fn ocr_fast_turn(
     }))
 }
 
-async fn semantic_fast_turn(
+type AccessibilityCache = Arc<Mutex<Option<(rt_core::AccessibilitySnapshot, std::time::Instant)>>>;
+
+fn fresh_cached_accessibility(cache: &AccessibilityCache) -> Option<rt_core::AccessibilitySnapshot> {
+    cache.lock().ok().and_then(|guard| {
+        guard.as_ref().and_then(|(snapshot, captured_at)| {
+            (captured_at.elapsed() <= Duration::from_millis(350)).then(|| snapshot.clone())
+        })
+    })
+}
+
+fn accessibility_snapshot_sequence(snapshot_id: &str) -> Option<u64> {
+    snapshot_id
+        .strip_prefix('s')
+        .and_then(|digits| u64::from_str_radix(digits, 16).ok())
+}
+
+fn store_accessibility_cache(cache: &AccessibilityCache, snapshot: rt_core::AccessibilitySnapshot) {
+    if let Ok(mut guard) = cache.lock() {
+        let should_replace = match guard.as_ref() {
+            None => true,
+            Some((existing, _)) => match (
+                accessibility_snapshot_sequence(&snapshot.snapshot_id),
+                accessibility_snapshot_sequence(&existing.snapshot_id),
+            ) {
+                (Some(candidate), Some(current)) => candidate >= current,
+                _ => true,
+            },
+        };
+        if should_replace {
+            *guard = Some((snapshot, std::time::Instant::now()));
+        }
+    }
+}
+
+fn normalized_element_center(
+    target: &rt_core::WindowTarget,
+    frame: rt_core::ElementFrame,
+) -> Option<(f64, f64)> {
+    if target.bounds.width <= 0.0 || target.bounds.height <= 0.0 {
+        return None;
+    }
+    let x = (frame.x + frame.width * 0.5 - target.bounds.x) / target.bounds.width;
+    let y = (frame.y + frame.height * 0.5 - target.bounds.y) / target.bounds.height;
+    ((0.0..=1.0).contains(&x) && (0.0..=1.0).contains(&y)).then_some((x, y))
+}
+
+fn explicit_type_macro_turn(
+    instruction: &str,
+    action_history_text: &str,
+    snapshot_id: &str,
+) -> Option<PlannerTurn> {
+    let text_to_type = extract_text_to_type(instruction)?;
+    let has_activated_target = action_history_text.contains("accessibility press")
+        || action_history_text.contains("click at normalized");
+    let has_completed_type = action_history_text.contains("Type {")
+        || action_history_text.contains("typed ");
+    let enter_after_type = instruction_requests_enter(instruction);
+    let has_completed_enter = action_history_text.contains("Key { key: \"enter\"")
+        || action_history_text.contains("pressed enter");
+    let (action, macro_name) = if has_activated_target && !has_completed_type {
+        (
+            PlannedAction::Type {
+                text: text_to_type,
+            },
+            "type_after_target_activation",
+        )
+    } else if has_completed_type && enter_after_type && !has_completed_enter {
+        (
+            PlannedAction::Key {
+                key: "enter".to_owned(),
+            },
+            "enter_after_type",
+        )
+    } else if has_completed_type && (!enter_after_type || has_completed_enter) {
+        (
+            PlannedAction::Done {
+                reason: Some("explicit click/type macro completed all requested actions".to_owned()),
+            },
+            "complete_after_type_macro",
+        )
+    } else {
+        return None;
+    };
+    Some(PlannerTurn {
+        action,
+        raw_content: serde_json::json!({
+            "perception": "explicit_macro",
+            "macro": macro_name,
+            "snapshot_id": snapshot_id,
+        })
+        .to_string(),
+        final_output: None,
+        planner_task: None,
+    })
+}
+
+struct AccessibilityFastScan {
+    snapshot: rt_core::AccessibilitySnapshot,
+    turn: Option<PlannerTurn>,
+}
+
+async fn scan_accessibility_fast_path(
     driver: &CuaDriverClient,
     target: &rt_core::WindowTarget,
     instruction: &str,
-) -> anyhow::Result<Option<PlannerTurn>> {
+    cache: Option<&AccessibilityCache>,
+) -> anyhow::Result<AccessibilityFastScan> {
+    let snapshot = match cache.and_then(fresh_cached_accessibility) {
+        Some(snapshot) => snapshot,
+        None => {
+            let snapshot = driver.accessibility_snapshot(target, None, 250).await?;
+            if let Some(cache) = cache {
+                store_accessibility_cache(cache, snapshot.clone());
+            }
+            snapshot
+        }
+    };
     let candidates = rt_core::semantic_click_candidates(instruction);
     if candidates.is_empty() {
-        return Ok(None);
+        return Ok(AccessibilityFastScan {
+            snapshot,
+            turn: None,
+        });
     }
-    let snapshot = driver.accessibility_snapshot(target, None, 250).await?;
-    let mut selected_snapshot = snapshot;
-    let mut selected = find_semantic_click_match(instruction, &selected_snapshot.elements);
-    if selected_snapshot.truncated {
+    let mut selected_snapshot_revision = snapshot.ui_tree_revision;
+    let mut selected = find_semantic_click_match(instruction, &snapshot.elements);
+    if snapshot.truncated {
         selected = None;
         for candidate in candidates.iter().take(3) {
             let query = candidate.text.replace('|', " ");
@@ -2171,35 +2533,320 @@ async fn semantic_fast_turn(
                 .accessibility_snapshot(target, Some(&query), 250)
                 .await?;
             if let Some(found) = find_semantic_click_match(instruction, &queried.elements) {
-                selected_snapshot = queried;
+                selected_snapshot_revision = queried.ui_tree_revision;
                 selected = Some(found);
                 break;
             }
         }
     }
-    let Some(semantic) = selected else {
-        return Ok(None);
-    };
-    let action = PlannedAction::ElementPress {
-        element_token: semantic.element_token.clone(),
-        label: semantic.label.clone(),
-        ui_tree_revision: selected_snapshot.ui_tree_revision,
-    };
-    Ok(Some(PlannerTurn {
-        action,
+    if selected.is_none() && std::env::var_os("RT_DEBUG_SEMANTIC").is_some() {
+        println!(
+            "semantic debug: candidates={} textfields={:?}",
+            candidates.len(),
+            snapshot
+                .elements
+                .iter()
+                .filter(|element| matches!(element.role.as_str(), "AXTextField" | "AXTextArea" | "AXComboBox"))
+                .map(|element| {
+                    format!(
+                        "{}:{} label={:?} web={} enabled={} actions={:?}",
+                        element.element_index,
+                        element.role,
+                        element.label,
+                        element.in_web_content,
+                        element.enabled,
+                        element.actions
+                    )
+                })
+                .collect::<Vec<_>>()
+        );
+    }
+    let turn = selected.map(|semantic| {
+        let center = snapshot
+            .elements
+            .iter()
+            .find(|element| element.element_index == semantic.element_index)
+            .and_then(|element| element.frame)
+            .and_then(|frame| normalized_element_center(target, frame));
+        PlannerTurn {
+        action: PlannedAction::ElementPress {
+            element_token: semantic.element_token.clone(),
+            label: semantic.label.clone(),
+            ui_tree_revision: selected_snapshot_revision,
+            center_x: center.map(|center| center.0),
+            center_y: center.map(|center| center.1),
+        },
         raw_content: serde_json::json!({
             "perception": "accessibility",
             "candidate": semantic.candidate,
             "label": semantic.label,
             "element_index": semantic.element_index,
             "score": semantic.score,
-            "snapshot_id": selected_snapshot.snapshot_id,
-            "truncated": selected_snapshot.truncated
+            "snapshot_id": snapshot.snapshot_id,
+            "truncated": snapshot.truncated
         })
         .to_string(),
         final_output: None,
         planner_task: None,
-    }))
+        }
+    });
+    Ok(AccessibilityFastScan { snapshot, turn })
+}
+
+struct DecisionFastOutcome {
+    turn: Option<PlannerTurn>,
+    use_vision: bool,
+    note: String,
+}
+
+async fn decision_fast_turn(
+    target: &rt_core::WindowTarget,
+    snapshot: &rt_core::AccessibilitySnapshot,
+    instruction: &str,
+    action_history_text: &str,
+    step: usize,
+    max_steps: usize,
+    client: &DecisionClient,
+    include_eyes: bool,
+    min_confidence: f64,
+) -> anyhow::Result<DecisionFastOutcome> {
+    let has_activated_target = action_history_text.contains("accessibility press")
+        || action_history_text.contains("click at normalized");
+    let has_completed_type = action_history_text.contains("Type {")
+        || action_history_text.contains("typed ");
+    let has_completed_enter = action_history_text.contains("Key { key: \"enter\"")
+        || action_history_text.contains("pressed enter");
+    let text_to_type = extract_text_to_type(instruction);
+    let enter_after_type = text_to_type.is_some() && instruction_requests_enter(instruction);
+
+    // Explicit click/type/enter instructions are a deterministic macro once
+    // their target has been activated. The learned decision model is still
+    // responsible for choosing that target; replaying the user-specified text
+    // or Enter key does not need another neural inference.
+    if let Some(text) = text_to_type.clone() {
+        if has_activated_target && !has_completed_type {
+            return Ok(DecisionFastOutcome {
+                turn: Some(PlannerTurn {
+                    action: PlannedAction::Type { text },
+                    raw_content: serde_json::json!({
+                        "perception": "decision_macro",
+                        "macro": "type_after_target_activation",
+                        "snapshot_id": snapshot.snapshot_id,
+                    })
+                    .to_string(),
+                    final_output: None,
+                    planner_task: None,
+                }),
+                use_vision: false,
+                note: "decision macro: target already activated, typing requested text".to_owned(),
+            });
+        }
+        if has_completed_type && enter_after_type && !has_completed_enter {
+            return Ok(DecisionFastOutcome {
+                turn: Some(PlannerTurn {
+                    action: PlannedAction::Key {
+                        key: "enter".to_owned(),
+                    },
+                    raw_content: serde_json::json!({
+                        "perception": "decision_macro",
+                        "macro": "enter_after_type",
+                        "snapshot_id": snapshot.snapshot_id,
+                    })
+                    .to_string(),
+                    final_output: None,
+                    planner_task: None,
+                }),
+                use_vision: false,
+                note: "decision macro: text step complete, pressing requested enter".to_owned(),
+            });
+        }
+        if has_completed_type && enter_after_type && has_completed_enter {
+            return Ok(DecisionFastOutcome {
+                turn: Some(PlannerTurn {
+                    action: PlannedAction::Done {
+                        reason: Some(
+                            "explicit click/type/enter macro completed all requested actions".to_owned(),
+                        ),
+                    },
+                    raw_content: serde_json::json!({
+                        "perception": "decision_macro",
+                        "macro": "complete_after_enter",
+                        "snapshot_id": snapshot.snapshot_id,
+                    })
+                    .to_string(),
+                    final_output: None,
+                    planner_task: None,
+                }),
+                use_vision: false,
+                note: "decision macro: explicit click/type/enter sequence complete".to_owned(),
+            });
+        }
+    }
+
+    let type_macro_pending = text_to_type.is_some()
+        && (!has_completed_type || (enter_after_type && !has_completed_enter));
+    let include_type = has_activated_target && !has_completed_type;
+    let include_enter = (text_to_type.is_none() || has_completed_type) && !has_completed_enter;
+    let include_done = !action_history_text.is_empty() && !type_macro_pending;
+    let options = build_decision_options_with_controls(
+        instruction,
+        &snapshot.elements,
+        include_eyes,
+        include_type,
+        include_done,
+        include_enter,
+    );
+    let state = serde_json::json!({
+        "goal": instruction,
+        "text_to_type": text_to_type,
+        "app": target.app_name,
+        "window": target.title,
+        "step": format!("{step} of {max_steps}"),
+        "history": if action_history_text.is_empty() { "No actions yet." } else { action_history_text },
+        "accessibility": {
+            "element_count": snapshot.elements.len(),
+            "truncated": snapshot.truncated,
+        },
+        "controls": {
+            "type_option_unlocked": include_type,
+            "done_option_unlocked": include_done,
+        }
+    });
+    let decision_started = std::time::Instant::now();
+    let decision = client.choose_action(&state, &options).await?;
+    let decision_ms = decision_started.elapsed().as_secs_f64() * 1000.0;
+    let selected = options
+        .iter()
+        .find(|option| option.value == decision.value)
+        .ok_or_else(|| anyhow::anyhow!("decision selected unknown option {}", decision.value))?;
+    let mut ranked_probabilities = decision.probabilities.clone();
+    ranked_probabilities.sort_by(|(_, a), (_, b)| b.total_cmp(a));
+    let top_probabilities = ranked_probabilities
+        .iter()
+        .take(5)
+        .map(|(value, probability)| {
+            serde_json::json!({"value": value, "probability": probability})
+        })
+        .collect::<Vec<_>>();
+    let low_confidence = decision.confidence < min_confidence;
+    let mut note = format!(
+        "decision {} ({}) confidence {:.3} in {:.1} ms",
+        selected.value, decision.symbol, decision.confidence, decision_ms
+    );
+    let mut use_vision = matches!(
+        selected.kind,
+        DecisionOptionKind::Eyes | DecisionOptionKind::Unknown
+    ) || low_confidence;
+    if low_confidence {
+        note.push_str(&format!(
+            "; below confidence floor {min_confidence:.3}, using visual fallback"
+        ));
+    }
+    let action = match selected.kind {
+        DecisionOptionKind::Element => {
+            let element_index = selected
+                .element_index
+                .ok_or_else(|| anyhow::anyhow!("element decision omitted element index"))?;
+            let element = snapshot
+                .elements
+                .iter()
+                .find(|element| element.element_index == element_index)
+                .ok_or_else(|| anyhow::anyhow!("decision element {element_index} missing from snapshot"))?;
+            let center = element
+                .frame
+                .and_then(|frame| normalized_element_center(target, frame));
+            PlannedAction::ElementPress {
+                element_token: element.element_token.clone(),
+                label: selected
+                    .element_label
+                    .clone()
+                    .unwrap_or_else(|| element.role.clone()),
+                ui_tree_revision: snapshot.ui_tree_revision,
+                center_x: center.map(|center| center.0),
+                center_y: center.map(|center| center.1),
+            }
+        }
+        DecisionOptionKind::TypeText => {
+            if let Some(text) = text_to_type {
+                PlannedAction::Type { text }
+            } else {
+                use_vision = true;
+                PlannedAction::Noop {
+                    reason: Some("decision selected type but no text was available".to_owned()),
+                }
+            }
+        }
+        DecisionOptionKind::Enter => PlannedAction::Key {
+            key: "enter".to_owned(),
+        },
+        DecisionOptionKind::ScrollDown => PlannedAction::Scroll {
+            delta_x: 0.0,
+            delta_y: 1.0,
+        },
+        DecisionOptionKind::ScrollUp => PlannedAction::Scroll {
+            delta_x: 0.0,
+            delta_y: -1.0,
+        },
+        DecisionOptionKind::Wait => PlannedAction::Wait { ms: 350 },
+        DecisionOptionKind::Done => PlannedAction::Done {
+            reason: Some("structured decision planner marked the goal complete".to_owned()),
+        },
+        DecisionOptionKind::Eyes | DecisionOptionKind::Unknown => PlannedAction::Noop {
+            reason: Some("decision planner requested fallback".to_owned()),
+        },
+    };
+    if use_vision && !include_eyes {
+        return Ok(DecisionFastOutcome {
+            turn: Some(PlannerTurn {
+                action: PlannedAction::Noop {
+                    reason: Some(format!(
+                        "decision requested visual fallback, but vision is disabled ({note})"
+                    )),
+                },
+                raw_content: serde_json::json!({
+                    "perception": "decision",
+                    "decision": decision.value,
+                    "symbol": decision.symbol,
+                    "confidence": decision.confidence,
+                    "decision_ms": decision_ms,
+                    "model_total_duration_ms": decision.total_duration_ms,
+                    "prompt_eval_count": decision.prompt_eval_count,
+                    "top": top_probabilities,
+                    "low_confidence": low_confidence,
+                    "snapshot_id": snapshot.snapshot_id,
+                })
+                .to_string(),
+                final_output: None,
+                planner_task: None,
+            }),
+            use_vision: false,
+            note,
+        });
+    }
+    let turn = (!use_vision).then_some(PlannerTurn {
+        action,
+        raw_content: serde_json::json!({
+            "perception": "decision",
+            "decision": decision.value,
+            "symbol": decision.symbol,
+            "confidence": decision.confidence,
+            "decision_ms": decision_ms,
+            "model_total_duration_ms": decision.total_duration_ms,
+            "prompt_eval_count": decision.prompt_eval_count,
+            "top": top_probabilities,
+            "low_confidence": low_confidence,
+            "snapshot_id": snapshot.snapshot_id,
+            "truncated": snapshot.truncated,
+        })
+        .to_string(),
+        final_output: None,
+        planner_task: None,
+    });
+    Ok(DecisionFastOutcome {
+        turn,
+        use_vision,
+        note,
+    })
 }
 
 fn planner_backend_is_healthy(base_url: &str) -> bool {
@@ -2220,6 +2867,85 @@ impl Drop for LlamaServerGuard {
             let _ = child.wait();
         }
     }
+}
+
+async fn ensure_decision_llama_server(
+    base_url: &str,
+    server_path: &std::path::Path,
+    model_path: &std::path::Path,
+) -> anyhow::Result<LlamaServerGuard> {
+    if planner_backend_is_healthy(base_url) {
+        println!("llama decision backend already healthy at {base_url}");
+        return Ok(LlamaServerGuard { child: None });
+    }
+    if !model_path.exists() {
+        anyhow::bail!(
+            "decision model does not exist at {}; pass --decision-model-path",
+            model_path.display()
+        );
+    }
+    if !server_path.exists() {
+        anyhow::bail!(
+            "llama-server does not exist at {}; pass --llama-server or use --decision-backend ollama",
+            server_path.display()
+        );
+    }
+    let port = planner_port(base_url)?;
+    println!("starting local llama decision server on 127.0.0.1:{port}");
+    let log_path = std::path::Path::new("/tmp/rt-cua-decision-llama-server.log");
+    let log = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(log_path)?;
+    let stderr = log.try_clone()?;
+    let child = std::process::Command::new(server_path)
+        .arg("--model")
+        .arg(model_path)
+        .arg("--port")
+        .arg(port.to_string())
+        .arg("--host")
+        .arg("127.0.0.1")
+        .arg("--no-webui")
+        .arg("--offline")
+        .arg("-c")
+        .arg("4096")
+        .arg("-np")
+        .arg("1")
+        .arg("--reasoning")
+        .arg("off")
+        .arg("--cache-type-k")
+        .arg("q8_0")
+        .arg("--cache-type-v")
+        .arg("q8_0")
+        .arg("--flash-attn")
+        .arg("on")
+        .arg("-b")
+        .arg("1024")
+        .arg("-ub")
+        .arg("1024")
+        .stdin(std::process::Stdio::null())
+        .stdout(log)
+        .stderr(stderr)
+        .spawn()?;
+    let url = base_url.trim_end_matches('/').to_owned();
+    let healthy = tokio::task::spawn_blocking(move || {
+        let deadline = std::time::Instant::now() + Duration::from_secs(15);
+        while std::time::Instant::now() < deadline {
+            if planner_backend_is_healthy(&url) {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(75));
+        }
+        false
+    })
+    .await?;
+    if !healthy {
+        anyhow::bail!(
+            "llama decision server did not become healthy at {base_url}; inspect {}",
+            log_path.display()
+        );
+    }
+    Ok(LlamaServerGuard { child: Some(child) })
 }
 
 async fn ensure_llama_server(
@@ -2267,11 +2993,15 @@ async fn ensure_llama_server(
         .append(true)
         .open(log_path)?;
     let stderr = log.try_clone()?;
-    let deixis_profile = model.to_ascii_lowercase().contains("deixis")
-        || model_path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .is_some_and(|name| name.to_ascii_lowercase().contains("deixis"));
+    let model_name_is = |needle: &str| {
+        model.to_ascii_lowercase().contains(needle)
+            || model_path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.to_ascii_lowercase().contains(needle))
+    };
+    let deixis_profile = model_name_is("deixis");
+    let sico_profile = model_name_is("sico");
     let mut command = std::process::Command::new(server_path);
     command
         .arg("--model")
@@ -2288,15 +3018,18 @@ async fn ensure_llama_server(
         .arg("8192")
         .arg("-np")
         .arg("1");
-    if !deixis_profile {
-        command
-            .arg("--no-jinja")
-            .arg("--chat-template")
-            .arg("chatml");
+    if sico_profile {
+        command.arg("--jinja");
+    } else {
+        if !deixis_profile {
+            command
+                .arg("--no-jinja")
+                .arg("--chat-template")
+                .arg("chatml");
+        }
+        command.arg("--reasoning").arg("off");
     }
     command
-        .arg("--reasoning")
-        .arg("off")
         .arg("--image-min-tokens")
         .arg(image_min_tokens.to_string())
         .arg("--image-max-tokens")
@@ -2409,6 +3142,7 @@ enum PlannerTurnOutcome {
 async fn plan_turn(
     planner: &Planner,
     instruction: &str,
+    history: &str,
     target: &rt_core::WindowTarget,
     jpeg_base64: &str,
     basis_generation: u64,
@@ -2420,12 +3154,14 @@ async fn plan_turn(
     let (updates_tx, mut updates_rx) = tokio::sync::mpsc::unbounded_channel();
     let planner = planner.clone();
     let instruction = instruction.to_owned();
+    let history = history.to_owned();
     let target = target.clone();
     let jpeg_base64 = jpeg_base64.to_owned();
     let mut planner_task = tokio::spawn(async move {
         planner
             .plan_stream(
                 &instruction,
+                &history,
                 &target,
                 &jpeg_base64,
                 basis_generation,
@@ -2444,7 +3180,7 @@ async fn plan_turn(
     let visual_change_future = async move {
         loop {
             if let Some(after) = ring.latest() {
-                if after.sequence > basis_frame.sequence && after.digest != basis_frame.digest {
+                if after.sequence > basis_frame.sequence && rt_core::material_frame_change(&basis_frame, &after) {
                     return;
                 }
             }
@@ -2688,6 +3424,7 @@ mod tests {
         assert!(ocr_match_score(instruction, "TARGE").is_some());
         assert!(ocr_match_score(instruction, "fixture generation").is_none());
     }
+
 
     #[test]
     fn cycle_title_parser_reads_short_shown_and_clicked_timestamps() {

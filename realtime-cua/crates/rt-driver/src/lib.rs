@@ -462,6 +462,14 @@ fn parse_accessibility_snapshot(structured: &Value) -> Result<AccessibilitySnaps
                     .get("depth")
                     .and_then(Value::as_u64)
                     .unwrap_or(0) as u32,
+                parent_index: element
+                    .get("parent_index")
+                    .and_then(Value::as_u64)
+                    .map(|index| index as u32),
+                in_web_content: element
+                    .get("in_web_content")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false),
             })
         })
         .collect::<Result<Vec<_>, DriverError>>()?;

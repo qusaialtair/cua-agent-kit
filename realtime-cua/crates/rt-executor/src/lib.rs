@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT
 
-use rt_core::{frame_region_unchanged, FramePacket, ObservationRing, PlannedAction, WindowTarget};
+use rt_core::{
+    frame_region_unchanged, material_frame_change, FramePacket, ObservationRing, PlannedAction,
+    WindowTarget,
+};
 use rt_driver::{CuaDriverClient, DriverError, DriverPixelFrame, REALTIME_CURSOR_SESSION};
 use rt_input::{ActiveInputError, BackgroundClickProfile};
 use rt_safety::{tier1_decision, SafetyDecision};
@@ -24,6 +27,7 @@ pub enum ExecutorError {
 pub enum ExecutionStatus {
     Executed,
     Done,
+    Infeasible,
     Noop,
     Waited,
     ConfirmationRequired,
@@ -75,12 +79,50 @@ impl<'a> ActionExecutor<'a> {
             return Err(ExecutorError::NoObservationBasis);
         }
         let mut local_region_override = false;
-        let frame_generation_required = !matches!(action, PlannedAction::ElementPress { .. });
-        if frame_generation_required && proof.generation != basis_generation {
-            local_region_override = match (action, ring.latest()) {
-                (PlannedAction::Click { x, y }, Some(current)) => {
-                    frame_region_unchanged(basis_frame, &current, *x, *y, 24)
+        let coordinate_element_press = self.click_delivery == ClickDelivery::DirectBackground
+            && matches!(
+                action,
+                PlannedAction::ElementPress {
+                    center_x: Some(_),
+                    center_y: Some(_),
+                    ..
                 }
+            );
+        // Keyboard actions are focus-based rather than pixel-coordinate-based.
+        // The visual generation often advances precisely because the previous
+        // click/type succeeded; treating that expected effect as staleness
+        // causes a needless retry loop. The still-live capture heartbeat and
+        // physical-input monitor remain the outer safety fence until a true
+        // keyboard-focus proof exists.
+        let frame_generation_required = !matches!(
+            action,
+            PlannedAction::ElementPress { .. } | PlannedAction::Type { .. } | PlannedAction::Key { .. }
+        ) || coordinate_element_press;
+        if frame_generation_required && proof.generation != basis_generation {
+            let coordinate_point = match action {
+                PlannedAction::Click { x, y } => Some((*x, *y)),
+                PlannedAction::ElementPress {
+                    center_x: Some(x),
+                    center_y: Some(y),
+                    ..
+                } if coordinate_element_press => Some((*x, *y)),
+                _ => None,
+            };
+            local_region_override = match (coordinate_point, action, ring.latest()) {
+                (Some((x, y)), _, Some(current)) => {
+                    frame_region_unchanged(basis_frame, &current, x, y, 24)
+                }
+                (
+                    None,
+                    PlannedAction::Type { .. }
+                    | PlannedAction::Key { .. }
+                    | PlannedAction::Scroll { .. }
+                    | PlannedAction::Wait { .. }
+                    | PlannedAction::Done { .. }
+                    | PlannedAction::Infeasible { .. }
+                    | PlannedAction::Noop { .. },
+                    Some(current),
+                ) => !material_frame_change(basis_frame, &current),
                 _ => false,
             };
             if !local_region_override {
@@ -101,7 +143,7 @@ impl<'a> ActionExecutor<'a> {
         // on an obsolete scene is not accepted as task completion.
         let terminal_decision = matches!(
             action,
-            PlannedAction::Done { .. } | PlannedAction::Noop { .. }
+            PlannedAction::Done { .. } | PlannedAction::Infeasible { .. } | PlannedAction::Noop { .. }
         );
         if !terminal_decision && !proof.is_fresh(self.freshness_window) {
             let verified_age_ms = proof
@@ -233,7 +275,41 @@ impl<'a> ActionExecutor<'a> {
                 element_token,
                 label,
                 ui_tree_revision,
+                center_x,
+                center_y,
             } => {
+                if self.click_delivery == ClickDelivery::DirectBackground {
+                    if let (Some(x), Some(y)) = (center_x, center_y) {
+                        let screen_x = target.bounds.x + x.clamp(0.0, 1.0) * target.bounds.width;
+                        let screen_y = target.bounds.y + y.clamp(0.0, 1.0) * target.bounds.height;
+                        let pid = target.pid;
+                        let window_id = target.window_id;
+                        let window_x = target.bounds.x;
+                        let window_y = target.bounds.y;
+                        let background_click_profile = self.background_click_profile;
+                        tokio::task::spawn_blocking(move || {
+                            rt_input::post_left_click_background_with_profile(
+                                pid,
+                                screen_x,
+                                screen_y,
+                                window_id,
+                                window_x,
+                                window_y,
+                                background_click_profile,
+                            )
+                        })
+                        .await
+                        .map_err(|_| ExecutorError::Join)??;
+                        return Ok(report(
+                            ExecutionStatus::Executed,
+                            format!(
+                                "pressed accessibility element `{label}` as a DirectBackground coordinate click at normalized ({x:.3},{y:.3})"
+                            ),
+                            Some(elapsed_ms(started)),
+                            proof.generation,
+                        ));
+                    }
+                }
                 let outcome = self
                     .driver
                     .click_element(target, element_token, *ui_tree_revision)
@@ -257,6 +333,17 @@ impl<'a> ActionExecutor<'a> {
                         .await
                         .map_err(|_| ExecutorError::Join)??;
                     format!("typed {count} characters through DirectForeground")
+                } else if self.click_delivery == ClickDelivery::DirectBackground {
+                    let text = text.clone();
+                    let count = text.chars().count();
+                    let pid = target.pid;
+                    let window_id = target.window_id;
+                    tokio::task::spawn_blocking(move || {
+                        rt_input::post_type_text_background(pid, window_id, &text)
+                    })
+                    .await
+                    .map_err(|_| ExecutorError::Join)??;
+                    format!("typed {count} characters through DirectBackground")
                 } else {
                     let outcome = self
                         .driver
@@ -284,6 +371,17 @@ impl<'a> ActionExecutor<'a> {
                         .await
                         .map_err(|_| ExecutorError::Join)??;
                     format!("pressed {key_label} through DirectForeground")
+                } else if self.click_delivery == ClickDelivery::DirectBackground {
+                    let key_value = key.clone();
+                    let key_label = key.clone();
+                    let pid = target.pid;
+                    let window_id = target.window_id;
+                    tokio::task::spawn_blocking(move || {
+                        rt_input::post_key_background(pid, window_id, &key_value)
+                    })
+                    .await
+                    .map_err(|_| ExecutorError::Join)??;
+                    format!("pressed {key_label} through DirectBackground")
                 } else {
                     let outcome = self
                         .driver
@@ -364,6 +462,14 @@ impl<'a> ActionExecutor<'a> {
                 reason
                     .clone()
                     .unwrap_or_else(|| "planner reports done".to_owned()),
+                None,
+                proof.generation,
+            )),
+            PlannedAction::Infeasible { reason } => Ok(report(
+                ExecutionStatus::Infeasible,
+                reason
+                    .clone()
+                    .unwrap_or_else(|| "planner reports the task is infeasible".to_owned()),
                 None,
                 proof.generation,
             )),
