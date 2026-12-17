@@ -1,0 +1,218 @@
+// SPDX-License-Identifier: MIT
+
+#[cfg(target_os = "macos")]
+fn main() {
+    if let Err(error) = macos::run() {
+        eprintln!("rt-hud: {error}");
+        std::process::exit(1);
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn main() {
+    eprintln!("rt-hud is currently implemented for macOS only");
+    std::process::exit(64);
+}
+
+#[cfg(target_os = "macos")]
+mod macos {
+    // Link AppKit even though window construction intentionally uses raw
+    // runtime messages rather than typed binding calls.
+    use anyhow::Context;
+    use objc2::runtime::AnyObject;
+    use objc2::{class, msg_send};
+    use objc2_app_kit as _;
+    use objc2_foundation::{NSPoint, NSRect, NSSize};
+    use std::io::BufRead;
+    use std::sync::{Arc, Mutex};
+
+    const WIDTH: f64 = 520.0;
+    const HEIGHT: f64 = 50.0;
+    // NSWindowStyleMaskNonactivatingPanel.
+    const NONACTIVATING_PANEL: u64 = 1 << 7;
+    // NSBackingStoreBuffered.
+    const BUFFERED: u64 = 2;
+    // NSStatusWindowLevel.
+    const STATUS_WINDOW_LEVEL: i64 = 25;
+    // CanJoinAllSpaces | Stationary | FullScreenAuxiliary.
+    const COLLECTION_BEHAVIOR: u64 = 1 | (1 << 4) | (1 << 8);
+
+    #[derive(Debug)]
+    struct HudState {
+        status: String,
+        visible: bool,
+        quit: bool,
+    }
+
+    pub fn run() -> anyhow::Result<()> {
+        let state = Arc::new(Mutex::new(HudState {
+            status: "Realtime CUA starting…".to_owned(),
+            visible: true,
+            quit: false,
+        }));
+        let reader_state = Arc::clone(&state);
+        std::thread::Builder::new()
+            .name("rt-hud-stdin".to_owned())
+            .spawn(move || read_stdin(reader_state))
+            .context("failed to start rt-hud stdin reader")?;
+        unsafe { run_appkit(state) }
+    }
+
+    fn read_stdin(state: Arc<Mutex<HudState>>) {
+        let stdin = std::io::stdin();
+        for line in stdin.lock().lines() {
+            let Ok(line) = line else { break };
+            let mut state = state.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(text) = line.strip_prefix("status ") {
+                state.status = text.chars().take(180).collect();
+                state.visible = true;
+            } else if line == "hide" {
+                state.visible = false;
+            } else if line == "show" {
+                state.visible = true;
+            } else if line == "quit" {
+                state.quit = true;
+                break;
+            }
+        }
+        state.lock().unwrap_or_else(|e| e.into_inner()).quit = true;
+    }
+
+    unsafe fn run_appkit(state: Arc<Mutex<HudState>>) -> anyhow::Result<()> {
+        let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+        if app.is_null() {
+            anyhow::bail!("NSApplication sharedApplication was null");
+        }
+        // NSApplicationActivationPolicyProhibited = 2: no Dock icon or menu bar.
+        let _: bool = msg_send![app, setActivationPolicy: 2i64];
+        let _: () = msg_send![app, finishLaunching];
+
+        let screen: *mut AnyObject = msg_send![class!(NSScreen), mainScreen];
+        if screen.is_null() {
+            anyhow::bail!("no main screen");
+        }
+        let visible: NSRect = msg_send![screen, visibleFrame];
+        let origin = NSPoint {
+            x: visible.origin.x + (visible.size.width - WIDTH) / 2.0,
+            y: visible.origin.y + visible.size.height - HEIGHT - 34.0,
+        };
+        let frame = NSRect {
+            origin,
+            size: NSSize {
+                width: WIDTH,
+                height: HEIGHT,
+            },
+        };
+        let allocated: *mut AnyObject = msg_send![class!(NSPanel), alloc];
+        let window: *mut AnyObject = msg_send![allocated,
+            initWithContentRect: frame
+            styleMask: NONACTIVATING_PANEL
+            backing: BUFFERED
+            defer: false
+        ];
+        if window.is_null() {
+            anyhow::bail!("failed to create HUD panel");
+        }
+
+        let background: *mut AnyObject = msg_send![class!(NSColor),
+            colorWithCalibratedRed: 0.025f64
+            green: 0.035f64
+            blue: 0.055f64
+            alpha: 0.84f64
+        ];
+        let _: () = msg_send![window, setOpaque: false];
+        let _: () = msg_send![window, setBackgroundColor: background];
+        let _: () = msg_send![window, setHasShadow: true];
+        let _: () = msg_send![window, setIgnoresMouseEvents: true];
+        // NSWindowSharingNone: the HUD is user-facing chrome, not observation input.
+        let _: () = msg_send![window, setSharingType: 0u64];
+        let _: () = msg_send![window, setLevel: STATUS_WINDOW_LEVEL];
+        let _: () = msg_send![window, setCollectionBehavior: COLLECTION_BEHAVIOR];
+        let _: () = msg_send![window, setReleasedWhenClosed: false];
+        let _: () = msg_send![window, setHidesOnDeactivate: false];
+
+        let content: *mut AnyObject = msg_send![window, contentView];
+        let _: () = msg_send![content, setWantsLayer: true];
+        let layer: *mut AnyObject = msg_send![content, layer];
+        if !layer.is_null() {
+            let _: () = msg_send![layer, setCornerRadius: 16.0f64];
+            let _: () = msg_send![layer, setMasksToBounds: true];
+        }
+
+        let label_frame = NSRect {
+            origin: NSPoint { x: 18.0, y: 13.0 },
+            size: NSSize {
+                width: WIDTH - 36.0,
+                height: 24.0,
+            },
+        };
+        let label = label("Realtime CUA starting…", label_frame);
+        let _: () = msg_send![content, addSubview: label];
+        let _: () = msg_send![window, orderFrontRegardless];
+
+        let mut last_status = String::new();
+        let mut was_visible = true;
+        loop {
+            let (status, visible, quit) = {
+                let state = state.lock().unwrap_or_else(|e| e.into_inner());
+                (state.status.clone(), state.visible, state.quit)
+            };
+            if quit {
+                break;
+            }
+            if status != last_status {
+                let _: () = msg_send![label, setStringValue: ns_string(&status)];
+                last_status = status;
+            }
+            if visible != was_visible {
+                if visible {
+                    let _: () = msg_send![window, orderFrontRegardless];
+                } else {
+                    let _: () = msg_send![window, orderOut: std::ptr::null::<AnyObject>()];
+                }
+                was_visible = visible;
+            }
+            pump_run_loop(0.10);
+        }
+        let _: () = msg_send![window, orderOut: std::ptr::null::<AnyObject>()];
+        let _: () = msg_send![window, close];
+        Ok(())
+    }
+
+    unsafe fn pump_run_loop(seconds: f64) {
+        let run_loop: *mut AnyObject = msg_send![class!(NSRunLoop), currentRunLoop];
+        let date: *mut AnyObject = msg_send![class!(NSDate), dateWithTimeIntervalSinceNow: seconds];
+        let _: bool = msg_send![run_loop,
+            runMode: ns_string("NSDefaultRunLoopMode")
+            beforeDate: date
+        ];
+    }
+
+    unsafe fn label(text: &str, frame: NSRect) -> *mut AnyObject {
+        let allocated: *mut AnyObject = msg_send![class!(NSTextField), alloc];
+        let label: *mut AnyObject = msg_send![allocated, initWithFrame: frame];
+        let _: () = msg_send![label, setStringValue: ns_string(text)];
+        let _: () = msg_send![label, setEditable: false];
+        let _: () = msg_send![label, setBordered: false];
+        let _: () = msg_send![label, setDrawsBackground: false];
+        let _: () = msg_send![label, setSelectable: false];
+        let _: () = msg_send![label, setUsesSingleLineMode: true];
+        let _: () = msg_send![label, setAlignment: 1i64]; // centre
+        let font: *mut AnyObject =
+            msg_send![class!(NSFont), systemFontOfSize: 14.0f64 weight: 0.5f64];
+        if font.is_null() {
+            let fallback: *mut AnyObject = msg_send![class!(NSFont), systemFontOfSize: 14.0f64];
+            let _: () = msg_send![label, setFont: fallback];
+        } else {
+            let _: () = msg_send![label, setFont: font];
+        }
+        let color: *mut AnyObject = msg_send![class!(NSColor), whiteColor];
+        let _: () = msg_send![label, setTextColor: color];
+        label
+    }
+
+    unsafe fn ns_string(text: &str) -> *mut AnyObject {
+        let text = std::ffi::CString::new(text).unwrap_or_default();
+        msg_send![class!(NSString), stringWithUTF8String: text.as_ptr()]
+    }
+}

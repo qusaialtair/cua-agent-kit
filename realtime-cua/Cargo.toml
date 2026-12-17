@@ -9,6 +9,7 @@ members = [
     "crates/rt-executor",
     "crates/rt-input",
     "crates/rt-bench",
+    "crates/rt-hud",
     "crates/rtd",
 ]
 

@@ -2,17 +2,19 @@
 
 use anyhow::Context;
 use base64::Engine;
-use clap::{Parser, Subcommand};
+use clap::{Parser, Subcommand, ValueEnum};
 use rt_bench::latency_stats;
-use rt_capture::{encode_frame_jpeg, start_window_stream, CaptureConfig};
-use rt_core::ObservationRing;
+use rt_capture::{encode_frame_jpeg, prepare_window_server, start_window_stream, CaptureConfig};
+use rt_core::{parse_planned_action, ActionUpdateOp, ObservationRing, PlannedAction};
 use rt_driver::{frontmost_window, CuaDriverClient};
-use rt_executor::{ActionExecutor, ExecutionStatus};
+use rt_executor::{ActionExecutor, ClickDelivery, ExecutionStatus};
 use rt_input::{start_input_monitor, InputMonitorState};
-use rt_model::OllamaPlanner;
+use rt_model::{LlamaCppPlanner, OllamaPlanner, Planner, PlannerError, PlannerOutput};
+use std::io::Write;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
+use tokio::task::JoinHandle;
 
 #[derive(Parser)]
 #[command(name = "rtd", about = "Realtime CUA shell prototype")]
@@ -26,6 +28,43 @@ struct Cli {
 
     #[command(subcommand)]
     command: Command,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+enum PlannerBackend {
+    /// Ollama's /api/chat endpoint. Easy, but qwen3-vl currently pays a 1024-image-token minimum.
+    Ollama,
+    /// Local OpenAI-compatible llama.cpp server with an explicit image-token budget.
+    Llama,
+}
+
+impl Default for PlannerBackend {
+    fn default() -> Self {
+        Self::Llama
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+enum ClickDeliveryArg {
+    DriverBackground,
+    DirectForeground,
+    DirectBackground,
+}
+
+impl From<ClickDeliveryArg> for ClickDelivery {
+    fn from(value: ClickDeliveryArg) -> Self {
+        match value {
+            ClickDeliveryArg::DriverBackground => Self::DriverBackground,
+            ClickDeliveryArg::DirectForeground => Self::DirectForeground,
+            ClickDeliveryArg::DirectBackground => Self::DirectBackground,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+enum InputProbeMode {
+    Background,
+    Foreground,
 }
 
 #[derive(Subcommand)]
@@ -43,9 +82,30 @@ enum Command {
         /// Filter by application name
         #[arg(long)]
         app: Option<String>,
+        /// Exact window ID from `rtd windows`
+        #[arg(long)]
+        window_id: Option<u32>,
         /// Probe duration in seconds
         #[arg(long, default_value_t = 3)]
         seconds: u64,
+    },
+    /// Probe direct low-latency input injection against a controlled target.
+    InputProbe {
+        /// Application exact name
+        #[arg(long)]
+        app: String,
+        /// Exact window id
+        #[arg(long)]
+        window_id: u32,
+        /// Normalized x coordinate in the captured window, 0..1
+        #[arg(long)]
+        x: f64,
+        /// Normalized y coordinate in the captured window, 0..1
+        #[arg(long)]
+        y: f64,
+        /// Input delivery mode
+        #[arg(long, value_enum, default_value_t = InputProbeMode::Background)]
+        mode: InputProbeMode,
     },
     /// Run a bounded local-model Act-mode loop against one window.
     Run {
@@ -54,12 +114,39 @@ enum Command {
         /// Filter by application name; strongly recommended when the terminal is frontmost
         #[arg(long)]
         app: Option<String>,
-        /// Ollama model name
-        #[arg(long, default_value = "qwen3-vl:2b")]
+        /// Exact window ID from `rtd windows`
+        #[arg(long)]
+        window_id: Option<u32>,
+        /// Ollama model name / local model label
+        #[arg(long, default_value = "qwen3-vl:2b-instruct")]
         model: String,
+        /// Planner backend implementation
+        #[arg(long, value_enum, default_value_t = PlannerBackend::Llama)]
+        planner_backend: PlannerBackend,
         /// Ollama base URL
         #[arg(long, default_value = "http://127.0.0.1:11434")]
         ollama: String,
+        /// Local llama.cpp server base URL
+        #[arg(long, default_value = "http://127.0.0.1:11500")]
+        llama_url: String,
+        /// llama-server executable used when the llama backend is not already healthy
+        #[arg(
+            long,
+            default_value = "/opt/homebrew/opt/ollama/libexec/lib/ollama/llama-server"
+        )]
+        llama_server: PathBuf,
+        /// Minimum vision tokens per image for the supervised llama backend
+        #[arg(long, default_value_t = 128)]
+        llama_image_min_tokens: u32,
+        /// Maximum vision tokens per image for the supervised llama backend
+        #[arg(long, default_value_t = 256)]
+        llama_image_max_tokens: u32,
+        /// Click delivery lane for Act mode
+        #[arg(long, value_enum, default_value_t = ClickDeliveryArg::DirectForeground)]
+        click_delivery: ClickDeliveryArg,
+        /// Maximum capture output width in pixels; height follows the window aspect ratio
+        #[arg(long, default_value_t = 1024)]
+        capture_width: u32,
         /// Maximum planner/action iterations
         #[arg(long, default_value_t = 4)]
         max_steps: usize,
@@ -77,6 +164,7 @@ async fn main() -> anyhow::Result<()> {
                 .unwrap_or_else(|_| "info".parse().unwrap()),
         )
         .init();
+    prepare_window_server()?;
     let cli = Cli::parse();
     let socket = expand_home(&cli.socket);
     let driver = CuaDriverClient::connect(&socket).await?;
@@ -84,14 +172,62 @@ async fn main() -> anyhow::Result<()> {
     match cli.command {
         Command::Doctor => doctor(&driver).await,
         Command::Windows { app } => windows(&driver, app.as_deref()).await,
-        Command::CaptureProbe { app, seconds } => {
-            capture_probe(&driver, app.as_deref(), seconds).await
+        Command::CaptureProbe {
+            app,
+            window_id,
+            seconds,
+        } => capture_probe(&driver, app.as_deref(), window_id, seconds).await,
+        Command::InputProbe {
+            app,
+            window_id,
+            x,
+            y,
+            mode,
+        } => {
+            let target = choose_target(&driver, Some(&app), Some(window_id)).await?;
+            let screen_x = target.bounds.x + x.clamp(0.0, 1.0) * target.bounds.width;
+            let screen_y = target.bounds.y + y.clamp(0.0, 1.0) * target.bounds.height;
+            let started = std::time::Instant::now();
+            tokio::task::spawn_blocking(move || {
+                if mode == InputProbeMode::Background {
+                    rt_input::post_left_click_background(
+                        target.pid,
+                        screen_x,
+                        screen_y,
+                        target.window_id,
+                    )
+                } else {
+                    rt_input::post_left_click_foreground(screen_x, screen_y)
+                }
+            })
+            .await??;
+            println!(
+                "skylight_post_available={}",
+                rt_input::skylight_post_available()
+            );
+            println!(
+                "posted {:?} click at screen logical ({:.1},{:.1}) in {:.1} ms",
+                mode,
+                screen_x,
+                screen_y,
+                started.elapsed().as_secs_f64() * 1000.0
+            );
+            tokio::time::sleep(Duration::from_millis(250)).await;
+            Ok(())
         }
         Command::Run {
             instruction,
             app,
+            window_id,
             model,
+            planner_backend,
             ollama,
+            llama_url,
+            llama_server,
+            llama_image_min_tokens,
+            llama_image_max_tokens,
+            click_delivery,
+            capture_width,
             max_steps,
             allow_no_input_monitor,
         } => {
@@ -99,8 +235,16 @@ async fn main() -> anyhow::Result<()> {
                 &driver,
                 &instruction,
                 app.as_deref(),
+                window_id,
                 &model,
+                planner_backend,
                 &ollama,
+                &llama_url,
+                &llama_server,
+                llama_image_min_tokens,
+                llama_image_max_tokens,
+                click_delivery,
+                capture_width,
                 max_steps,
                 allow_no_input_monitor,
             )
@@ -148,9 +292,10 @@ async fn windows(driver: &CuaDriverClient, app: Option<&str>) -> anyhow::Result<
 async fn capture_probe(
     driver: &CuaDriverClient,
     app: Option<&str>,
+    window_id: Option<u32>,
     seconds: u64,
 ) -> anyhow::Result<()> {
-    let target = choose_target(driver, app).await?;
+    let target = choose_target(driver, app, window_id).await?;
     println!(
         "capturing {} — {} (pid {}, window {})",
         target.app_name, target.title, target.pid, target.window_id
@@ -192,7 +337,6 @@ async fn capture_probe(
                 last_sequence = frame.sequence;
             }
         }
-        ring.note_verified_unchanged();
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
     println!("ring frames retained: {}", ring.recent_len());
@@ -210,17 +354,49 @@ async fn run(
     driver: &CuaDriverClient,
     instruction: &str,
     app: Option<&str>,
+    window_id: Option<u32>,
     model: &str,
+    planner_backend: PlannerBackend,
     ollama: &str,
+    llama_url: &str,
+    llama_server: &std::path::Path,
+    llama_image_min_tokens: u32,
+    llama_image_max_tokens: u32,
+    click_delivery: ClickDeliveryArg,
+    capture_width: u32,
     max_steps: usize,
     allow_no_input_monitor: bool,
 ) -> anyhow::Result<()> {
-    let target = choose_target(driver, app).await?;
+    let mut hud = match HudClient::spawn() {
+        Ok(hud) => Some(hud),
+        Err(error) => {
+            println!("warning: HUD unavailable ({error}); continuing with terminal status only");
+            None
+        }
+    };
+    hud_status(&mut hud, "selecting target window");
+    let target = choose_target(driver, app, window_id).await?;
+    hud_status(&mut hud, "starting continuous capture");
     println!(
         "target: {} — {} (pid {}, window {})",
         target.app_name, target.title, target.pid, target.window_id
     );
     println!("instruction: {instruction}");
+    if click_delivery == ClickDeliveryArg::DirectForeground {
+        let raise_started = std::time::Instant::now();
+        match driver.bring_to_front(&target).await {
+            Ok(outcome) if outcome.is_error => println!(
+                "target foreground request partial in {:.1} ms: {}",
+                raise_started.elapsed().as_secs_f64() * 1000.0,
+                outcome.text
+            ),
+            Ok(_) => println!(
+                "target foregrounded in {:.1} ms",
+                raise_started.elapsed().as_secs_f64() * 1000.0
+            ),
+            Err(error) => println!("warning: target foreground request failed: {error}"),
+        }
+    }
 
     let input_monitor = match start_input_monitor() {
         Ok(monitor) => Some(monitor),
@@ -240,19 +416,36 @@ async fn run(
     let capture_ring = Arc::clone(&ring);
     let window_id = target.window_id;
     let session = tokio::task::spawn_blocking(move || {
-        start_window_stream(window_id, CaptureConfig::default(), capture_ring)
+        start_window_stream(
+            window_id,
+            CaptureConfig {
+                max_width: capture_width,
+                ..CaptureConfig::default()
+            },
+            capture_ring,
+        )
     })
     .await??;
+    // ScreenCaptureKit's window stream is change-driven: no frame means no
+    // observed damage, not necessarily a dead stream. Treat the live stream
+    // handle as a verified-unchanged heartbeat while separately letting its
+    // error handler mark the ring dead. If the stream errors, this heartbeat
+    // stops immediately and the freshness gate closes.
     let heartbeat_ring = Arc::clone(&ring);
+    let heartbeat_alive = session.alive_state();
     let heartbeat = tokio::spawn(async move {
         loop {
-            heartbeat_ring.note_verified_unchanged();
+            if heartbeat_alive.load(std::sync::atomic::Ordering::Relaxed) {
+                heartbeat_ring.note_verified_unchanged();
+            } else {
+                heartbeat_ring.mark_stream_dead();
+            }
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
     });
-
     wait_for_first_frame(&ring).await?;
     let first = ring.latest().context("capture produced no frame")?;
+    hud_status(&mut hud, "capture live; warming local planner");
     println!(
         "first frame: seq={} {}x{}, native {:.0}x{:.0}",
         first.sequence,
@@ -262,15 +455,61 @@ async fn run(
         first.geometry.native_height
     );
 
-    let planner = OllamaPlanner::new(ollama, model);
-    println!("warming local planner {} ...", planner.model());
-    planner.warm().await?;
+    let pixel_frame = if click_delivery == ClickDeliveryArg::DriverBackground {
+        let pixel_frame = driver
+            .prime_window_pixels(&target, first.width.max(first.height))
+            .await?;
+        println!(
+            "driver pixel frame: {}x{} (capture output {}x{})",
+            pixel_frame.width, pixel_frame.height, first.width, first.height
+        );
+        pixel_frame
+    } else {
+        println!("driver pixel-frame prime skipped for direct input hot path");
+        rt_driver::DriverPixelFrame {
+            width: first.width,
+            height: first.height,
+        }
+    };
 
+    let _llama_guard = if planner_backend == PlannerBackend::Llama {
+        Some(
+            ensure_llama_server(
+                llama_url,
+                llama_server,
+                model,
+                llama_image_min_tokens,
+                llama_image_max_tokens,
+            )
+            .await?,
+        )
+    } else {
+        None
+    };
+    let planner = match planner_backend {
+        PlannerBackend::Ollama => Planner::Ollama(OllamaPlanner::new(ollama, model)),
+        PlannerBackend::Llama => Planner::LlamaCpp(LlamaCppPlanner::new(llama_url, model)),
+    };
+    println!(
+        "warming local planner {} via {:?} ...",
+        planner.model(),
+        planner_backend
+    );
+    let warm_started = std::time::Instant::now();
+    planner.warm().await?;
+    println!(
+        "planner warm in {:.1} ms",
+        warm_started.elapsed().as_secs_f64() * 1000.0
+    );
+    hud_status(&mut hud, "planner ready");
     let executor = ActionExecutor {
         driver,
         freshness_window: Duration::from_millis(500),
+        click_delivery: click_delivery.into(),
     };
     let input_baseline = input_state.as_ref().map(|state| state.snapshot());
+    let mut action_history = Vec::new();
+    let mut last_executed_action: Option<PlannedAction> = None;
     let mut terminal = false;
     for step in 1..=max_steps {
         let frame = ring.latest().context("capture produced no frame")?;
@@ -282,45 +521,129 @@ async fn run(
         let encode_ms = encode_started.elapsed().as_secs_f64() * 1000.0;
         let jpeg_base64 = base64::engine::general_purpose::STANDARD.encode(&jpeg);
 
+        hud_status(&mut hud, &format!("planning step {step}"));
         let planner_started = std::time::Instant::now();
-        let output = if let (Some(state), Some(baseline)) = (&input_state, input_baseline) {
-            tokio::select! {
-                output = planner.plan_once(instruction, &target, &jpeg_base64) => output?,
-                interrupt = wait_for_control_interrupt(Arc::clone(state), baseline) => {
-                    println!("stopped before dispatch: {interrupt}");
-                    terminal = true;
-                    break;
-                }
-            }
+        let contextual_instruction = if action_history.is_empty() {
+            instruction.to_owned()
         } else {
-            planner
-                .plan_once(instruction, &target, &jpeg_base64)
-                .await?
+            format!(
+                "{instruction}
+Actions already performed toward this instruction:\n{}\nDo not repeat a completed action unless the current screen proves it failed.",
+                action_history
+                    .iter()
+                    .enumerate()
+                    .map(|(index, detail)| format!("{}. {}", index + 1, detail))
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            )
         };
-        let wall_planner_ms = planner_started.elapsed().as_secs_f64() * 1000.0;
+        let turn = match plan_turn(
+            &planner,
+            &contextual_instruction,
+            &target,
+            &jpeg_base64,
+            basis_generation,
+            input_state.clone(),
+            input_baseline,
+        )
+        .await?
+        {
+            PlannerTurnOutcome::Interrupted(interrupt) => {
+                hud_status(&mut hud, &format!("stopped: {interrupt}"));
+                println!("stopped before dispatch: {interrupt}");
+                terminal = true;
+                break;
+            }
+            PlannerTurnOutcome::Turn(turn) => turn,
+        };
+        let time_to_action_ms = planner_started.elapsed().as_secs_f64() * 1000.0;
         println!(
-            "step {step}: encode {encode_ms:.1} ms, planner wall {wall_planner_ms:.1} ms (server total {:?} ms), jpeg {} KiB",
-            output.total_duration_ms,
+            "step {step}: encode {encode_ms:.1} ms, planner time-to-action {time_to_action_ms:.1} ms, jpeg {} KiB",
             jpeg.len() / 1024
         );
-        println!("planner raw: {}", output.raw_content);
-        println!("planner action: {:?}", output.action);
+        println!("planner raw: {}", turn.raw_content);
+        println!("planner action: {:?}", turn.action);
+
+        if last_executed_action
+            .as_ref()
+            .is_some_and(|previous| actions_effectively_identical(previous, &turn.action))
+            && matches!(
+                turn.action,
+                PlannedAction::Click { .. }
+                    | PlannedAction::Type { .. }
+                    | PlannedAction::Key { .. }
+                    | PlannedAction::Scroll { .. }
+            )
+        {
+            hud_status(
+                &mut hud,
+                "stopped: repeated identical physical action blocked",
+            );
+            println!(
+                "stopped before dispatch: planner repeated the identical physical action; treating this as a verification/state-memory failure rather than risking a double-fire"
+            );
+            terminal = true;
+            break;
+        }
 
         if let (Some(state), Some(baseline)) = (&input_state, input_baseline) {
             if let Some(interrupt) = control_interrupt(state, baseline) {
+                hud_status(&mut hud, &format!("stopped: {interrupt}"));
                 println!("stopped before dispatch: {interrupt}");
                 terminal = true;
                 break;
             }
         }
 
+        hud_status(&mut hud, &format!("dispatching step {step}"));
         let report = executor
-            .execute(&output.action, &target, &ring, basis_generation)
+            .execute(
+                &turn.action,
+                &target,
+                &ring,
+                basis_generation,
+                &frame,
+                pixel_frame,
+            )
             .await?;
         println!(
             "execution: {:?} — {} (dispatch {:?} ms)",
             report.status, report.detail, report.dispatch_latency_ms
         );
+        if report.status == ExecutionStatus::Executed {
+            last_executed_action = Some(turn.action.clone());
+            action_history.push(match turn.action {
+                PlannedAction::Click { x, y } => format!(
+                    "step {step}: click at normalized integer coordinates ({},{}) executed",
+                    (x * 1000.0).round() as u32,
+                    (y * 1000.0).round() as u32
+                ),
+                _ => format!("step {step}: {:?} executed", turn.action),
+            });
+        }
+        if let Some(task) = turn.planner_task {
+            match tokio::time::timeout(Duration::from_secs(2), task).await {
+                Ok(Ok(Ok(output))) => {
+                    println!(
+                        "planner final: server total {:?} ms, eval tokens {:?}",
+                        output.total_duration_ms, output.eval_count
+                    );
+                    if output.action != turn.action {
+                        println!(
+                            "warning: final planner action differed from streamed ready action"
+                        );
+                    }
+                }
+                Ok(Ok(Err(error))) => println!("planner final failed after dispatch: {error}"),
+                Ok(Err(error)) => println!("planner final task failed after dispatch: {error}"),
+                Err(_) => println!("planner final was still streaming 2 s after dispatch"),
+            }
+        } else if let Some(output) = turn.final_output {
+            println!(
+                "planner final: server total {:?} ms, eval tokens {:?}",
+                output.total_duration_ms, output.eval_count
+            );
+        }
         match report.status {
             ExecutionStatus::Done
             | ExecutionStatus::ConfirmationRequired
@@ -337,12 +660,327 @@ async fn run(
     }
 
     if !terminal {
+        hud_status(&mut hud, "stopped at step limit");
         println!("stopped after the bounded step limit; no further actions dispatched");
+    } else {
+        hud_status(&mut hud, "session finished");
     }
     heartbeat.abort();
     session.stop();
     println!("capture stopped; frames remained memory-only");
     Ok(())
+}
+
+fn planner_backend_is_healthy(base_url: &str) -> bool {
+    let url = format!("{}/health", base_url.trim_end_matches('/'));
+    ureq::get(&url)
+        .call()
+        .is_ok_and(|response| response.status() == 200)
+}
+
+struct LlamaServerGuard {
+    child: Option<std::process::Child>,
+}
+
+impl Drop for LlamaServerGuard {
+    fn drop(&mut self) {
+        if let Some(mut child) = self.child.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
+async fn ensure_llama_server(
+    base_url: &str,
+    server_path: &std::path::Path,
+    model: &str,
+    image_min_tokens: u32,
+    image_max_tokens: u32,
+) -> anyhow::Result<LlamaServerGuard> {
+    if planner_backend_is_healthy(base_url) {
+        println!("llama planner backend already healthy at {base_url}");
+        return Ok(LlamaServerGuard { child: None });
+    }
+    let (model_path, projector_path) = resolve_ollama_gguf_paths(model)?;
+    let port = planner_port(base_url)?;
+    if !server_path.exists() {
+        anyhow::bail!(
+            "llama-server does not exist at {}; pass --llama-server or use --planner-backend ollama",
+            server_path.display()
+        );
+    }
+    println!(
+        "starting local llama planner server on 127.0.0.1:{port} (image tokens {image_min_tokens}-{image_max_tokens})"
+    );
+    let log_path = std::path::Path::new("/tmp/rt-cua-llama-server.log");
+    let log = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(log_path)?;
+    let stderr = log.try_clone()?;
+    let child = std::process::Command::new(server_path)
+        .arg("--model")
+        .arg(model_path)
+        .arg("--mmproj")
+        .arg(projector_path)
+        .arg("--port")
+        .arg(port.to_string())
+        .arg("--host")
+        .arg("127.0.0.1")
+        .arg("--no-webui")
+        .arg("--offline")
+        .arg("-c")
+        .arg("8192")
+        .arg("-np")
+        .arg("1")
+        .arg("--no-jinja")
+        .arg("--chat-template")
+        .arg("chatml")
+        .arg("--image-min-tokens")
+        .arg(image_min_tokens.to_string())
+        .arg("--image-max-tokens")
+        .arg(image_max_tokens.to_string())
+        .arg("--cache-type-k")
+        .arg("q8_0")
+        .arg("--cache-type-v")
+        .arg("q8_0")
+        .arg("--flash-attn")
+        .arg("on")
+        .arg("-b")
+        .arg("1024")
+        .arg("-ub")
+        .arg("1024")
+        .stdin(std::process::Stdio::null())
+        .stdout(log)
+        .stderr(stderr)
+        .spawn()?;
+    let url = base_url.trim_end_matches('/').to_owned();
+    let healthy = tokio::task::spawn_blocking(move || {
+        let deadline = std::time::Instant::now() + Duration::from_secs(25);
+        while std::time::Instant::now() < deadline {
+            if planner_backend_is_healthy(&url) {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        false
+    })
+    .await?;
+    if !healthy {
+        anyhow::bail!(
+            "llama-server did not become healthy at {base_url}; inspect {}",
+            log_path.display()
+        );
+    }
+    Ok(LlamaServerGuard { child: Some(child) })
+}
+
+fn planner_port(base_url: &str) -> anyhow::Result<u16> {
+    base_url
+        .trim_end_matches('/')
+        .rsplit(':')
+        .next()
+        .and_then(|part| part.parse::<u16>().ok())
+        .context("llama planner URL must be a local host:port URL")
+}
+
+fn resolve_ollama_gguf_paths(model: &str) -> anyhow::Result<(PathBuf, PathBuf)> {
+    let home = std::env::var("HOME").context("HOME is not set")?;
+    let root = PathBuf::from(home).join(".ollama/models");
+    let (repository, tag) = model
+        .split_once(':')
+        .map(|(repository, tag)| (repository, tag))
+        .unwrap_or((model, "latest"));
+    let manifest = if repository.contains('/') {
+        root.join("manifests/registry.ollama.ai")
+            .join(repository)
+            .join(tag)
+    } else {
+        root.join("manifests/registry.ollama.ai/library")
+            .join(repository)
+            .join(tag)
+    };
+    let manifest_text = std::fs::read_to_string(&manifest).with_context(|| {
+        format!(
+            "failed to read Ollama manifest {}; pull the model with `ollama pull {model}`",
+            manifest.display()
+        )
+    })?;
+    let manifest_json: serde_json::Value = serde_json::from_str(&manifest_text)?;
+    let layers = manifest_json
+        .get("layers")
+        .and_then(serde_json::Value::as_array)
+        .context("Ollama manifest omitted layers")?;
+    let blob = |media_type: &str| -> anyhow::Result<PathBuf> {
+        let digest = layers
+            .iter()
+            .find(|layer| {
+                layer.get("mediaType").and_then(serde_json::Value::as_str) == Some(media_type)
+            })
+            .and_then(|layer| layer.get("digest"))
+            .and_then(serde_json::Value::as_str)
+            .with_context(|| format!("Ollama manifest omitted {media_type}"))?;
+        let path = root.join("blobs").join(digest.replace(':', "-"));
+        if !path.exists() {
+            anyhow::bail!("Ollama blob {} does not exist", path.display());
+        }
+        Ok(path)
+    };
+    Ok((
+        blob("application/vnd.ollama.image.model")?,
+        blob("application/vnd.ollama.image.projector")?,
+    ))
+}
+
+struct PlannerTurn {
+    action: PlannedAction,
+    raw_content: String,
+    final_output: Option<PlannerOutput>,
+    planner_task: Option<JoinHandle<Result<PlannerOutput, PlannerError>>>,
+}
+
+enum PlannerTurnOutcome {
+    Turn(PlannerTurn),
+    Interrupted(ControlInterrupt),
+}
+
+async fn plan_turn(
+    planner: &Planner,
+    instruction: &str,
+    target: &rt_core::WindowTarget,
+    jpeg_base64: &str,
+    basis_generation: u64,
+    input_state: Option<Arc<InputMonitorState>>,
+    input_baseline: Option<rt_input::InputSnapshot>,
+) -> anyhow::Result<PlannerTurnOutcome> {
+    let (updates_tx, mut updates_rx) = tokio::sync::mpsc::unbounded_channel();
+    let planner = planner.clone();
+    let instruction = instruction.to_owned();
+    let target = target.clone();
+    let jpeg_base64 = jpeg_base64.to_owned();
+    let mut planner_task = tokio::spawn(async move {
+        planner
+            .plan_stream(
+                &instruction,
+                &target,
+                &jpeg_base64,
+                basis_generation,
+                updates_tx,
+            )
+            .await
+    });
+    let interrupt_future = async move {
+        if let (Some(state), Some(baseline)) = (input_state, input_baseline) {
+            wait_for_control_interrupt(state, baseline).await
+        } else {
+            std::future::pending().await
+        }
+    };
+    tokio::pin!(interrupt_future);
+    let mut updates_closed = false;
+    loop {
+        tokio::select! {
+            result = &mut planner_task => {
+                let output = result.map_err(|error| anyhow::anyhow!("planner task join failed: {error}"))??;
+                return Ok(PlannerTurnOutcome::Turn(PlannerTurn {
+                    raw_content: output.raw_content.clone(),
+                    action: output.action.clone(),
+                    final_output: Some(output),
+                    planner_task: None,
+                }));
+            }
+            update = updates_rx.recv(), if !updates_closed => {
+                match update {
+                    Some(update) if update.op == ActionUpdateOp::Ready => {
+                        match parse_planned_action(&update.fields.to_string()) {
+                            Ok(action) => {
+                                return Ok(PlannerTurnOutcome::Turn(PlannerTurn {
+                                    action,
+                                    raw_content: update.fields.to_string(),
+                                    final_output: None,
+                                    planner_task: Some(planner_task),
+                                }));
+                            }
+                            Err(error) => {
+                                println!("ignoring unparseable streamed action update: {error}");
+                            }
+                        }
+                    }
+                    Some(_) => {}
+                    None => updates_closed = true,
+                }
+            }
+            interrupt = &mut interrupt_future => {
+                planner_task.abort();
+                return Ok(PlannerTurnOutcome::Interrupted(interrupt));
+            }
+        }
+    }
+}
+
+struct HudClient {
+    child: std::process::Child,
+    stdin: std::process::ChildStdin,
+}
+
+impl HudClient {
+    fn spawn() -> anyhow::Result<Self> {
+        let executable = std::env::current_exe()?
+            .parent()
+            .ok_or_else(|| anyhow::anyhow!("current executable has no parent directory"))?
+            .join("rt-hud");
+        if !executable.exists() {
+            anyhow::bail!(
+                "{} does not exist; build the workspace with `cargo build --workspace`",
+                executable.display()
+            );
+        }
+        let mut child = std::process::Command::new(executable)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()?;
+        let stdin = child
+            .stdin
+            .take()
+            .ok_or_else(|| anyhow::anyhow!("failed to open rt-hud stdin"))?;
+        Ok(Self { child, stdin })
+    }
+
+    fn status(&mut self, text: &str) {
+        let sanitized = text.replace('\n', " ");
+        let _ = writeln!(self.stdin, "status {sanitized}");
+        let _ = self.stdin.flush();
+    }
+}
+
+impl Drop for HudClient {
+    fn drop(&mut self) {
+        let _ = writeln!(self.stdin, "quit");
+        let _ = self.stdin.flush();
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+fn hud_status(hud: &mut Option<HudClient>, text: &str) {
+    if let Some(hud) = hud {
+        hud.status(text);
+    }
+}
+
+fn actions_effectively_identical(previous: &PlannedAction, candidate: &PlannedAction) -> bool {
+    match (previous, candidate) {
+        (PlannedAction::Click { x: px, y: py }, PlannedAction::Click { x: cx, y: cy }) => {
+            // The same VLM target often jitters by a few normalized units
+            // between frames. Treat close repeats as one action for double-fire
+            // prevention; deliberate repeated clicks need visible evidence or a
+            // changed target rather than planner jitter.
+            (px - cx).abs() < 0.015 && (py - cy).abs() < 0.015
+        }
+        _ => previous == candidate,
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -400,8 +1038,15 @@ async fn wait_for_first_frame(ring: &ObservationRing) -> anyhow::Result<()> {
 async fn choose_target(
     driver: &CuaDriverClient,
     app: Option<&str>,
+    window_id: Option<u32>,
 ) -> anyhow::Result<rt_core::WindowTarget> {
     let windows = driver.list_windows(app).await?;
+    if let Some(window_id) = window_id {
+        return windows
+            .into_iter()
+            .find(|window| window.window_id == window_id)
+            .with_context(|| format!("window id {window_id} was not visible in list_windows"));
+    }
     frontmost_window(windows).ok_or_else(|| match app {
         Some(app) => anyhow::anyhow!("no visible on-screen window matched app `{app}`"),
         None => anyhow::anyhow!("no visible on-screen window found"),

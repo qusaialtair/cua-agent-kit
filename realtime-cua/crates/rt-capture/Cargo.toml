@@ -3,6 +3,7 @@ name = "rt-capture"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+build = "build.rs"
 
 [dependencies]
 rt-core.workspace = true
@@ -12,3 +13,5 @@ tracing.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 screencapturekit = { version = "8.0.1", features = ["macos_15_0"] }
+objc2 = "0.5"
+objc2-app-kit = { version = "0.2", features = ["NSApplication"] }

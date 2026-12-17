@@ -192,6 +192,52 @@ impl ObservationRing {
     }
 }
 
+/// Exact equality of a normalized-coordinate patch in two equally sized BGRA
+/// frames. This is the pixel-level fallback that lets an executor distinguish
+/// "the whole window repainted" from "the click target itself moved or
+/// changed." It is deliberately strict: a carets, hover state, or animation
+/// inside the target patch counts as stale.
+pub fn frame_region_unchanged(
+    basis: &FramePacket,
+    current: &FramePacket,
+    normalized_x: f64,
+    normalized_y: f64,
+    radius_px: u32,
+) -> bool {
+    if basis.width != current.width
+        || basis.height != current.height
+        || basis.width == 0
+        || basis.height == 0
+        || !normalized_x.is_finite()
+        || !normalized_y.is_finite()
+    {
+        return false;
+    }
+    let width = basis.width as i64;
+    let height = basis.height as i64;
+    let centre_x = (normalized_x.clamp(0.0, 1.0) * (width - 1) as f64).round() as i64;
+    let centre_y = (normalized_y.clamp(0.0, 1.0) * (height - 1) as f64).round() as i64;
+    let radius = i64::from(radius_px.max(1));
+    let x0 = (centre_x - radius).clamp(0, width - 1);
+    let x1 = (centre_x + radius).clamp(0, width - 1);
+    let y0 = (centre_y - radius).clamp(0, height - 1);
+    let y1 = (centre_y + radius).clamp(0, height - 1);
+    if x1 < x0 || y1 < y0 {
+        return false;
+    }
+    let row_len = basis.width as usize * 4;
+    let start_byte = x0 as usize * 4;
+    let end_byte = (x1 as usize + 1) * 4;
+    for y in y0..=y1 {
+        let row = y as usize * row_len;
+        let range = row + start_byte..row + end_byte;
+        if basis.bgra.get(range.clone()) != current.bgra.get(range) {
+            return false;
+        }
+    }
+    true
+}
+
 impl Default for ObservationRing {
     fn default() -> Self {
         Self::new(8)
@@ -199,15 +245,23 @@ impl Default for ObservationRing {
 }
 
 pub fn frame_digest(bytes: &[u8]) -> u64 {
-    // FNV-1a over a deterministic byte stride. This is a change detector, not
-    // a cryptographic hash; exact identity is not required and speed matters.
+    frame_digest_chunks([bytes])
+}
+
+pub fn frame_digest_chunks<'a>(chunks: impl IntoIterator<Item = &'a [u8]>) -> u64 {
+    // FNV-1a over the complete tightly packed frame. This is not
+    // cryptographic, but every pixel participates because a sparse sampled
+    // digest could miss a small UI change and make a stale action look fresh.
     let mut hash = 0xcbf29ce484222325u64;
-    let stride = (bytes.len() / 4096).max(1);
-    for index in (0..bytes.len()).step_by(stride) {
-        hash ^= bytes[index] as u64;
-        hash = hash.wrapping_mul(0x100000001b3);
+    let mut len = 0u64;
+    for chunk in chunks {
+        len = len.wrapping_add(chunk.len() as u64);
+        for byte in chunk {
+            hash ^= *byte as u64;
+            hash = hash.wrapping_mul(0x100000001b3);
+        }
     }
-    hash ^ bytes.len() as u64
+    hash ^ len
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -308,6 +362,51 @@ pub fn parse_planned_action(text: &str) -> Result<PlannedAction, PlannerParseErr
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ActionUpdateOp {
+    Begin,
+    Delta,
+    Ready,
+    Cancelled,
+}
+
+/// Streaming action assembly contract used between a planner adapter and the
+/// executor. `fields` is deliberately JSON so model backends can evolve
+/// independently, while `command_kind` and `observation_basis` stay explicit
+/// for safety and freshness checks.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ActionUpdate {
+    pub batch_seq: u64,
+    pub command_id: String,
+    pub op: ActionUpdateOp,
+    pub command_kind: Option<String>,
+    pub fields: serde_json::Value,
+    pub observation_basis: Option<u64>,
+    pub risk_hint: Option<String>,
+}
+
+impl ActionUpdate {
+    pub fn new(
+        batch_seq: u64,
+        command_id: impl Into<String>,
+        op: ActionUpdateOp,
+        command_kind: Option<String>,
+        fields: serde_json::Value,
+        observation_basis: Option<u64>,
+    ) -> Self {
+        Self {
+            batch_seq,
+            command_id: command_id.into(),
+            op,
+            command_kind,
+            fields,
+            observation_basis,
+            risk_hint: None,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -333,5 +432,43 @@ mod tests {
     #[test]
     fn digest_changes_with_bytes() {
         assert_ne!(frame_digest(b"abc"), frame_digest(b"abd"));
+    }
+
+    #[test]
+    fn chunked_digest_matches_contiguous_digest() {
+        let bytes = b"abcdefgh";
+        assert_eq!(
+            frame_digest(bytes),
+            frame_digest_chunks([&bytes[0..3], &bytes[3..8]])
+        );
+    }
+
+    #[test]
+    fn frame_region_detects_local_and_distant_changes() {
+        use std::time::Instant;
+        let geometry = CaptureGeometry {
+            output_width: 4,
+            output_height: 4,
+            native_width: 4.0,
+            native_height: 4.0,
+        };
+        let make = |bytes: Vec<u8>| FramePacket {
+            sequence: 1,
+            captured_at: Instant::now(),
+            received_at: Instant::now(),
+            width: 4,
+            height: 4,
+            geometry,
+            digest: 0,
+            bgra: std::sync::Arc::new(bytes),
+        };
+        let basis = make(vec![7; 4 * 4 * 4]);
+        let mut distant = vec![7; 4 * 4 * 4];
+        distant[0] = 9;
+        assert!(frame_region_unchanged(&basis, &make(distant), 1.0, 1.0, 1));
+        let mut local = vec![7; 4 * 4 * 4];
+        let last_pixel = local.len() - 4;
+        local[last_pixel] = 9;
+        assert!(!frame_region_unchanged(&basis, &make(local), 1.0, 1.0, 1));
     }
 }

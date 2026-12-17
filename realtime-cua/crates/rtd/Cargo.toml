@@ -19,3 +19,4 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 base64.workspace = true
 clap.workspace = true
+ureq.workspace = true

@@ -75,6 +75,12 @@ impl ToolOutcome {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DriverPixelFrame {
+    pub width: u32,
+    pub height: u32,
+}
+
 struct Connection {
     reader: BufReader<OwnedReadHalf>,
     writer: OwnedWriteHalf,
@@ -87,12 +93,13 @@ pub struct CuaDriverClient {
 impl CuaDriverClient {
     pub async fn connect(path: impl AsRef<Path>) -> Result<Self, DriverError> {
         let path_string = path.as_ref().display().to_string();
-        let stream = UnixStream::connect(path.as_ref())
-            .await
-            .map_err(|source| DriverError::Connect {
-                path: path_string,
-                source,
-            })?;
+        let stream =
+            UnixStream::connect(path.as_ref())
+                .await
+                .map_err(|source| DriverError::Connect {
+                    path: path_string,
+                    source,
+                })?;
         let (read, write) = stream.into_split();
         Ok(Self {
             connection: Mutex::new(Connection {
@@ -125,8 +132,12 @@ impl CuaDriverClient {
             .and_then(Value::as_array)
             .and_then(|items| {
                 items.iter().find_map(|item| {
-                    (item.get("type").and_then(Value::as_str) == Some("text"))
-                        .then(|| item.get("text").and_then(Value::as_str).unwrap_or("").to_owned())
+                    (item.get("type").and_then(Value::as_str) == Some("text")).then(|| {
+                        item.get("text")
+                            .and_then(Value::as_str)
+                            .unwrap_or("")
+                            .to_owned()
+                    })
                 })
             })
             .unwrap_or_default();
@@ -190,6 +201,17 @@ impl CuaDriverClient {
         parse_windows(&outcome.structured)
     }
 
+    pub async fn bring_to_front(&self, target: &WindowTarget) -> Result<ToolOutcome, DriverError> {
+        self.call_tool(
+            "bring_to_front",
+            json!({
+                "pid": target.pid,
+                "window_id": target.window_id
+            }),
+        )
+        .await
+    }
+
     pub async fn click_window_pixel(
         &self,
         target: &WindowTarget,
@@ -208,6 +230,53 @@ impl CuaDriverClient {
             }),
         )
         .await
+    }
+
+    /// Establish the driver's screenshot pixel frame for coordinate actions.
+    /// The daemon intentionally refuses to treat socket-supplied coordinates as
+    /// native pixels unless a real get_window_state read established the scale,
+    /// so the realtime shell primes that frame once and then uses its own
+    /// continuous capture for freshness.
+    pub async fn prime_window_pixels(
+        &self,
+        target: &WindowTarget,
+        max_image_dimension: u32,
+    ) -> Result<DriverPixelFrame, DriverError> {
+        let outcome = self
+            .call_tool(
+                "get_window_state",
+                json!({
+                    "pid": target.pid,
+                    "window_id": target.window_id,
+                    "include_accessibility_tree": false,
+                    "include_screenshot": true,
+                    "screenshot_format": "jpeg",
+                    "screenshot_quality": 60,
+                    "max_image_dimension": max_image_dimension
+                }),
+            )
+            .await?
+            .ensure_success("get_window_state")?;
+        let width = outcome
+            .structured
+            .get("screenshot_width")
+            .and_then(Value::as_u64)
+            .ok_or(DriverError::Shape(
+                "get_window_state omitted screenshot_width",
+            ))? as u32;
+        let height = outcome
+            .structured
+            .get("screenshot_height")
+            .and_then(Value::as_u64)
+            .ok_or(DriverError::Shape(
+                "get_window_state omitted screenshot_height",
+            ))? as u32;
+        if width == 0 || height == 0 {
+            return Err(DriverError::Shape(
+                "get_window_state returned an empty pixel frame",
+            ));
+        }
+        Ok(DriverPixelFrame { width, height })
     }
 
     pub async fn type_text(
@@ -265,7 +334,8 @@ fn parse_windows(structured: &Value) -> Result<Vec<WindowTarget>, DriverError> {
                 window_id: window
                     .get("window_id")
                     .and_then(Value::as_u64)
-                    .ok_or(DriverError::Shape("window omitted window_id"))? as u32,
+                    .ok_or(DriverError::Shape("window omitted window_id"))?
+                    as u32,
                 app_name: window
                     .get("app_name")
                     .and_then(Value::as_str)
@@ -296,7 +366,13 @@ fn parse_windows(structured: &Value) -> Result<Vec<WindowTarget>, DriverError> {
 pub fn frontmost_window(mut windows: Vec<WindowTarget>) -> Option<WindowTarget> {
     windows.sort_by_key(|window| window.z_index.unwrap_or(i64::MIN));
     windows.into_iter().rev().find(|window| {
-        window.is_on_screen && window.on_current_space != Some(false) && window.bounds.width > 1.0 && window.bounds.height > 1.0
+        window.is_on_screen
+            && window.on_current_space != Some(false)
+            // Menu-bar strips, overlays and one-pixel utility windows are
+            // valid WindowServer records but unsafe default automation targets.
+            // An explicit window_id can still select them in the caller.
+            && window.bounds.width >= 100.0
+            && window.bounds.height >= 100.0
     })
 }
 
@@ -311,7 +387,12 @@ mod tests {
             window_id: 1,
             app_name: "A".into(),
             title: "low".into(),
-            bounds: WindowBounds { x: 0.0, y: 0.0, width: 100.0, height: 100.0 },
+            bounds: WindowBounds {
+                x: 0.0,
+                y: 0.0,
+                width: 100.0,
+                height: 100.0,
+            },
             z_index: Some(0),
             is_on_screen: true,
             on_current_space: Some(true),

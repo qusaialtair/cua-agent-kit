@@ -16,24 +16,47 @@ impl Default for CaptureConfig {
     fn default() -> Self {
         Self {
             max_width: 1024,
-            fps: 15,
+            fps: 30,
             queue_depth: 4,
         }
     }
 }
 
+/// Initialize the process's Window Server connection before using
+/// ScreenCaptureKit directly. Command-line processes do not get AppKit's
+/// automatic registration; without this, macOS can abort inside CGS with
+/// `CGS_REQUIRE_INIT`. This is process initialization only — no windows or
+/// event-loop ownership are created here.
+pub fn prepare_window_server() -> anyhow::Result<()> {
+    platform_prepare_window_server()
+}
+
+#[cfg(target_os = "macos")]
+fn platform_prepare_window_server() -> anyhow::Result<()> {
+    macos::prepare_window_server()
+}
+
+#[cfg(not(target_os = "macos"))]
+fn platform_prepare_window_server() -> anyhow::Result<()> {
+    Ok(())
+}
+
 /// Encode the tightly packed BGRA frame held in memory. The result is also
 /// memory-only; this crate deliberately exposes no screenshot-to-disk path.
 pub fn encode_frame_jpeg(frame: &FramePacket, quality: u8) -> anyhow::Result<Vec<u8>> {
+    // JPEG has no alpha channel and the image crate's encoder does not accept
+    // BGRA directly. Convert once here rather than storing a second copy in
+    // the observation ring; encoding already happens off the async hot path.
+    let mut rgb = Vec::with_capacity(frame.width as usize * frame.height as usize * 3);
+    for pixel in frame.bgra.chunks_exact(4) {
+        rgb.push(pixel[2]); // R
+        rgb.push(pixel[1]); // G
+        rgb.push(pixel[0]); // B
+    }
     let mut encoded = Vec::new();
     let encoder = JpegEncoder::new_with_quality(&mut encoded, quality);
     encoder
-        .write_image(
-            frame.bgra.as_slice(),
-            frame.width,
-            frame.height,
-            ExtendedColorType::Bgra8,
-        )
+        .write_image(&rgb, frame.width, frame.height, ExtendedColorType::Rgb8)
         .context("JPEG encode failed")?;
     Ok(encoded)
 }
@@ -41,15 +64,53 @@ pub fn encode_frame_jpeg(frame: &FramePacket, quality: u8) -> anyhow::Result<Vec
 #[cfg(target_os = "macos")]
 mod macos {
     use super::CaptureConfig;
-    use rt_core::{frame_digest, CaptureGeometry, ObservationRing};
-    use screencapturekit::cm::SCFrameStatus;
+    use rt_core::{frame_digest_chunks, CaptureGeometry, ObservationRing};
     use screencapturekit::prelude::{
         CMSampleBuffer, CMSampleBufferExt, CMSampleBufferSCExt, CMTime, ErrorHandler,
         SCContentFilter, SCShareableContent, SCStream, SCStreamConfiguration, SCStreamOutputType,
     };
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::sync::Arc;
     use std::time::Instant;
+
+    type SecuritySessionId = i32;
+    type SessionAttributeBits = u32;
+    const CALLER_SECURITY_SESSION: SecuritySessionId = -1;
+    const SESSION_HAS_GRAPHIC_ACCESS: SessionAttributeBits = 0x0010;
+
+    #[link(name = "Security", kind = "framework")]
+    extern "C" {
+        fn SessionGetInfo(
+            session: SecuritySessionId,
+            session_id: *mut SecuritySessionId,
+            attributes: *mut SessionAttributeBits,
+        ) -> i32;
+    }
+
+    pub fn prepare_window_server() -> anyhow::Result<()> {
+        let mut session_id = 0;
+        let mut attributes = 0;
+        let status =
+            unsafe { SessionGetInfo(CALLER_SECURITY_SESSION, &mut session_id, &mut attributes) };
+        if status != 0 || (attributes & SESSION_HAS_GRAPHIC_ACCESS) == 0 {
+            anyhow::bail!("this security session has no Window Server graphic access");
+        }
+        // Force AppKit linkage and process registration. Raw runtime messages
+        // avoid making rt-capture an application UI owner.
+        use objc2::runtime::AnyObject;
+        use objc2::{class, msg_send};
+        use objc2_app_kit as _;
+        unsafe {
+            let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+            if app.is_null() {
+                anyhow::bail!("NSApplication sharedApplication was null");
+            }
+            // NSApplicationActivationPolicyProhibited = 2.
+            let _: bool = msg_send![app, setActivationPolicy: 2i64];
+            let _: () = msg_send![app, finishLaunching];
+        }
+        Ok(())
+    }
 
     pub struct CaptureSession {
         stream: SCStream,
@@ -61,6 +122,10 @@ mod macos {
     impl CaptureSession {
         pub fn is_alive(&self) -> bool {
             self.alive.load(Ordering::Relaxed)
+        }
+
+        pub fn alive_state(&self) -> Arc<AtomicBool> {
+            Arc::clone(&self.alive)
         }
 
         pub fn stop(self) {
@@ -155,14 +220,32 @@ mod macos {
         })
     }
 
+    static SAMPLE_COUNT: AtomicUsize = AtomicUsize::new(0);
+
     fn record_frame(ring: &ObservationRing, geometry: CaptureGeometry, sample: &CMSampleBuffer) {
-        if sample.frame_status() != Some(SCFrameStatus::Complete) {
-            return;
+        let sample_index = SAMPLE_COUNT.fetch_add(1, Ordering::Relaxed);
+        if sample_index < 3 {
+            tracing::debug!(sample_index, status = ?sample.frame_status(), has_image = sample.image_buffer().is_some(), "capture sample arrived");
         }
+        if let Some(status) = sample.frame_status() {
+            if !status.has_content() {
+                return;
+            }
+        }
+        // macOS 26 can deliver image-bearing samples whose SCStreamFrameInfo
+        // status attachment does not bridge through screencapturekit 8.0.1's
+        // Swift enum cast. Treat an unknown status as unknown metadata, not as
+        // a failed frame; samples with no image are still dropped below.
         let Some(buffer) = sample.image_buffer() else {
+            if sample_index < 3 {
+                tracing::debug!(sample_index, "capture sample had no image buffer");
+            }
             return;
         };
         let Ok(pixels) = buffer.lock_read_only() else {
+            if sample_index < 3 {
+                tracing::debug!(sample_index, "capture pixel buffer lock failed");
+            }
             return;
         };
         let width = pixels.width();
@@ -178,6 +261,23 @@ mod macos {
             return;
         }
 
+        // Hash every visible pixel before copying. Identical frames update the
+        // freshness proof and are dropped immediately; changed frames are the
+        // only ones that allocate and enter the bounded ring.
+        let digest = frame_digest_chunks((0..height).map(|row| {
+            let start = row * bytes_per_row;
+            &source[start..start + row_len]
+        }));
+        let unchanged = ring.latest().is_some_and(|latest| {
+            latest.digest == digest
+                && latest.width == width as u32
+                && latest.height == height as u32
+        });
+        if unchanged {
+            ring.note_verified_unchanged();
+            return;
+        }
+
         // Copy out rows without padding before dropping the CoreVideo lock.
         // This is the one raw-frame copy in the hot path. Keeping the newest
         // frame in memory lets the planner encode on demand without another
@@ -187,7 +287,14 @@ mod macos {
             let start = row * bytes_per_row;
             packed.extend_from_slice(&source[start..start + row_len]);
         }
-        let digest = frame_digest(&packed);
+        if sample_index < 3 {
+            tracing::debug!(
+                sample_index,
+                width,
+                height,
+                "publishing changed capture frame"
+            );
+        }
         ring.publish_frame(
             width as u32,
             height as u32,
@@ -212,4 +319,39 @@ pub fn start_window_stream(
     _ring: std::sync::Arc<rt_core::ObservationRing>,
 ) -> anyhow::Result<CaptureSession> {
     anyhow::bail!("continuous capture is currently implemented for macOS only")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rt_core::{CaptureGeometry, FramePacket};
+    use std::sync::Arc;
+    use std::time::Instant;
+
+    #[test]
+    fn jpeg_encoding_accepts_bgra_frames() {
+        let frame = FramePacket {
+            sequence: 1,
+            captured_at: Instant::now(),
+            received_at: Instant::now(),
+            width: 2,
+            height: 2,
+            geometry: CaptureGeometry {
+                output_width: 2,
+                output_height: 2,
+                native_width: 2.0,
+                native_height: 2.0,
+            },
+            digest: 0,
+            bgra: Arc::new(vec![
+                0, 0, 255, 255, // red in BGRA
+                0, 255, 0, 255, // green
+                255, 0, 0, 255, // blue
+                255, 255, 255, 255, // white
+            ]),
+        };
+        let jpeg = encode_frame_jpeg(&frame, 80).unwrap();
+        assert!(jpeg.starts_with(&[0xff, 0xd8]));
+        assert!(jpeg.len() > 100);
+    }
 }

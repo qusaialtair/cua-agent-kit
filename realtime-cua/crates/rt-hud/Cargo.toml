@@ -1,0 +1,15 @@
+[package]
+name = "rt-hud"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.5"
+objc2-foundation = { version = "0.2", features = ["NSRunLoop", "NSDate"] }
+objc2-app-kit = { version = "0.2", features = [
+    "NSApplication", "NSWindow", "NSScreen", "NSColor", "NSView", "NSTextField"
+] }
