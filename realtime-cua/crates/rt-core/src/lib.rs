@@ -27,6 +27,52 @@ pub struct WindowTarget {
     pub on_current_space: Option<bool>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ElementFrame {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct AccessibilityElement {
+    pub element_index: u32,
+    pub element_token: String,
+    pub role: String,
+    pub label: Option<String>,
+    pub title: Option<String>,
+    pub value: Option<String>,
+    pub help: Option<String>,
+    pub enabled: bool,
+    pub frame: Option<ElementFrame>,
+    pub actions: Vec<String>,
+    pub depth: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct AccessibilitySnapshot {
+    pub snapshot_id: String,
+    pub ui_tree_revision: u64,
+    pub elements: Vec<AccessibilityElement>,
+    pub truncated: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct SemanticClickMatch {
+    pub element_index: u32,
+    pub element_token: String,
+    pub label: String,
+    pub score: i32,
+    pub candidate: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SemanticCandidate {
+    pub text: String,
+    pub priority: i32,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CaptureGeometry {
     pub output_width: u32,
@@ -264,10 +310,342 @@ pub fn frame_digest_chunks<'a>(chunks: impl IntoIterator<Item = &'a [u8]>) -> u6
     hash ^ len
 }
 
+pub fn semantic_click_candidates(instruction: &str) -> Vec<SemanticCandidate> {
+    let mut candidates = Vec::new();
+    for (open, close) in [('"', '"'), ('\'', '\''), ('“', '”')] {
+        let mut rest = instruction;
+        while let Some(start) = rest.find(open) {
+            let after_open = &rest[start + open.len_utf8()..];
+            if let Some(end) = after_open.find(close) {
+                push_semantic_candidate(&mut candidates, &after_open[..end], 140);
+                rest = &after_open[end + close.len_utf8()..];
+            } else {
+                break;
+            }
+        }
+    }
+
+    let tokens = instruction_tokens(instruction);
+    for (index, token) in tokens.iter().enumerate() {
+        if !is_role_word(token) || index == 0 {
+            continue;
+        }
+        let mut parts = Vec::new();
+        for previous in tokens[..index].iter().rev() {
+            if is_target_stopword(previous) || is_click_verb(previous) {
+                break;
+            }
+            parts.push(previous.as_str());
+            if parts.len() == 3 {
+                break;
+            }
+        }
+        if !parts.is_empty() {
+            parts.reverse();
+            push_semantic_candidate(&mut candidates, &parts.join(" "), 110);
+            if parts.len() > 1 {
+                push_semantic_candidate(&mut candidates, parts[parts.len() - 1], 100);
+            }
+        }
+    }
+    for token in &tokens {
+        let letters: Vec<char> = token.chars().filter(|ch| ch.is_alphabetic()).collect();
+        if letters.len() >= 2
+            && letters.iter().all(|ch| ch.is_uppercase())
+            && !is_target_stopword(token)
+        {
+            push_semantic_candidate(&mut candidates, token, 90);
+        }
+    }
+    candidates
+}
+
+pub fn find_semantic_click_match(
+    instruction: &str,
+    elements: &[AccessibilityElement],
+) -> Option<SemanticClickMatch> {
+    let instruction_lower = instruction.to_ascii_lowercase();
+    if !["click", "press", "tap", "choose", "select", "activate"]
+        .iter()
+        .any(|verb| instruction_lower.contains(verb))
+    {
+        return None;
+    }
+    let candidates = semantic_click_candidates(instruction);
+    if candidates.is_empty() {
+        return None;
+    }
+    let instruction_tokens = instruction_tokens(instruction);
+    let mut best: Option<SemanticClickMatch> = None;
+    let mut ambiguous = false;
+    for element in elements {
+        if !element.enabled || !is_actionable_role(&element.role) {
+            continue;
+        }
+        let mut element_best = 0;
+        let mut best_candidate = String::new();
+        for candidate in &candidates {
+            for (text, label_bonus) in element_texts(element) {
+                let normalized_text = normalize_words(&text);
+                let normalized_candidate = normalize_words(&candidate.text);
+                if normalized_candidate.is_empty() || normalized_text.is_empty() {
+                    continue;
+                }
+                let mut score = if normalized_text == normalized_candidate {
+                    150 + candidate.priority
+                } else if contains_word_sequence(&normalized_text, &normalized_candidate) {
+                    85 + candidate.priority
+                } else if normalized_candidate
+                    .split_whitespace()
+                    .all(|word| contains_word_sequence(&normalized_text, word))
+                {
+                    65 + candidate.priority
+                } else {
+                    continue;
+                };
+                score += label_bonus;
+                if has_press_action(element) {
+                    score += 10;
+                }
+                if element
+                    .frame
+                    .is_some_and(|frame| frame.width > 1.0 && frame.height > 1.0)
+                {
+                    score += 5;
+                }
+                if instruction_tokens
+                    .iter()
+                    .any(|token| is_role_word(token) && role_matches(&element.role, token))
+                {
+                    score += 15;
+                }
+                if score > element_best {
+                    element_best = score;
+                    best_candidate = candidate.text.clone();
+                }
+            }
+        }
+        if element_best == 0 {
+            continue;
+        }
+        let label = element
+            .label
+            .clone()
+            .or_else(|| element.title.clone())
+            .or_else(|| element.value.clone())
+            .or_else(|| element.help.clone())
+            .unwrap_or_else(|| element.role.clone());
+        let candidate = SemanticClickMatch {
+            element_index: element.element_index,
+            element_token: element.element_token.clone(),
+            label,
+            score: element_best,
+            candidate: best_candidate,
+        };
+        match &best {
+            None => {
+                best = Some(candidate);
+                ambiguous = false;
+            }
+            Some(current) if candidate.score > current.score => {
+                best = Some(candidate);
+                ambiguous = false;
+            }
+            Some(current) if candidate.score >= current.score.saturating_sub(8) => {
+                ambiguous = true;
+            }
+            Some(_) => {}
+        }
+    }
+    let best = best?;
+    (best.score >= 180 && !ambiguous).then_some(best)
+}
+
+fn push_semantic_candidate(
+    candidates: &mut Vec<SemanticCandidate>,
+    text: &str,
+    priority: i32,
+) {
+    let cleaned = text
+        .trim_matches(|ch: char| !ch.is_alphanumeric() && !ch.is_whitespace() && ch != '-' && ch != '_')
+        .trim();
+    if cleaned.chars().count() < 2 {
+        return;
+    }
+    let normalized = normalize_words(cleaned);
+    if normalized.len() < 2
+        || candidates
+            .iter()
+            .any(|candidate| normalize_words(&candidate.text) == normalized)
+    {
+        return;
+    }
+    candidates.push(SemanticCandidate {
+        text: cleaned.to_owned(),
+        priority,
+    });
+}
+
+fn instruction_tokens(text: &str) -> Vec<String> {
+    let mut tokens = Vec::new();
+    let mut current = String::new();
+    for ch in text.chars() {
+        if ch.is_alphanumeric() || ch == '-' || ch == '_' {
+            current.push(ch);
+        } else if !current.is_empty() {
+            tokens.push(std::mem::take(&mut current));
+        }
+    }
+    if !current.is_empty() {
+        tokens.push(current);
+    }
+    tokens
+}
+
+fn normalize_words(text: &str) -> String {
+    let mut out = String::new();
+    let mut spacing = false;
+    for ch in text.chars().flat_map(char::to_lowercase) {
+        if ch.is_alphanumeric() {
+            if spacing && !out.is_empty() {
+                out.push(' ');
+            }
+            spacing = false;
+            out.push(ch);
+        } else {
+            spacing = true;
+        }
+    }
+    out
+}
+
+fn contains_word_sequence(text: &str, needle: &str) -> bool {
+    format!(" {text} ").contains(&format!(" {needle} "))
+}
+
+fn is_click_verb(token: &str) -> bool {
+    matches!(
+        token.to_ascii_lowercase().as_str(),
+        "click" | "press" | "tap" | "choose" | "select" | "activate" | "open"
+    )
+}
+
+fn is_role_word(token: &str) -> bool {
+    matches!(
+        token.to_ascii_lowercase().as_str(),
+        "button" | "menu" | "link" | "tab" | "field" | "icon" | "item" | "checkbox" | "switch"
+    )
+}
+
+fn is_target_stopword(token: &str) -> bool {
+    matches!(
+        token.to_ascii_lowercase().as_str(),
+        "the"
+            | "a"
+            | "an"
+            | "red"
+            | "blue"
+            | "green"
+            | "black"
+            | "white"
+            | "gray"
+            | "grey"
+            | "primary"
+            | "secondary"
+            | "main"
+            | "large"
+            | "small"
+            | "big"
+            | "little"
+            | "once"
+            | "twice"
+            | "please"
+            | "now"
+            | "then"
+            | "on"
+            | "in"
+            | "with"
+            | "named"
+            | "labeled"
+            | "labelled"
+    )
+}
+
+fn is_actionable_role(role: &str) -> bool {
+    matches!(
+        role.to_ascii_lowercase().as_str(),
+        "axbutton"
+            | "button"
+            | "axmenuitem"
+            | "menuitem"
+            | "axmenubaritem"
+            | "menubaritem"
+            | "axradiobutton"
+            | "radiobutton"
+            | "axtab"
+            | "tab"
+            | "axlink"
+            | "link"
+            | "axtextfield"
+            | "textfield"
+            | "axtextarea"
+            | "textarea"
+            | "axcombobox"
+            | "combobox"
+            | "axpopupbutton"
+            | "popupbutton"
+            | "axcheckbox"
+            | "checkbox"
+            | "axswitch"
+            | "switch"
+            | "axcell"
+            | "cell"
+            | "axrow"
+            | "row"
+    )
+}
+
+fn role_matches(element_role: &str, role_word: &str) -> bool {
+    let role = element_role
+        .to_ascii_lowercase()
+        .strip_prefix("ax")
+        .unwrap_or(&element_role.to_ascii_lowercase())
+        .to_owned();
+    let word = role_word.to_ascii_lowercase();
+    role == word
+        || (word == "button" && matches!(role.as_str(), "button" | "radiobutton" | "popupbutton" | "menubaritem"))
+        || (word == "field" && matches!(role.as_str(), "textfield" | "textarea" | "combobox"))
+        || (word == "item" && matches!(role.as_str(), "menuitem" | "menubaritem" | "row" | "cell"))
+}
+
+fn has_press_action(element: &AccessibilityElement) -> bool {
+    element.actions.iter().any(|action| {
+        let action = action.to_ascii_lowercase();
+        action == "axpress" || action == "press" || action.ends_with("press")
+    })
+}
+
+fn element_texts(element: &AccessibilityElement) -> Vec<(String, i32)> {
+    [
+        (&element.label, 10),
+        (&element.title, 10),
+        (&element.value, 2),
+        (&element.help, 0),
+    ]
+    .into_iter()
+    .filter_map(|(value, bonus)| value.as_ref().map(|text| (text.clone(), bonus)))
+    .collect()
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
 pub enum PlannedAction {
     Click { x: f64, y: f64 },
+    ElementPress {
+        element_token: String,
+        label: String,
+        ui_tree_revision: u64,
+    },
     Type { text: String },
     Key { key: String },
     Scroll { delta_x: f64, delta_y: f64 },
@@ -327,7 +705,15 @@ pub fn extract_json_object(text: &str) -> Option<&str> {
 pub fn parse_planned_action(text: &str) -> Result<PlannedAction, PlannerParseError> {
     let json = extract_json_object(text).ok_or(PlannerParseError::MissingJson)?;
     let value: Value = serde_json::from_str(json)?;
-    let action = value_string(&value, "action")?.to_ascii_lowercase();
+    let action = match value_string(&value, "action") {
+        Ok(action) => action.to_ascii_lowercase(),
+        Err(PlannerParseError::MissingField("action"))
+            if value.get("x").is_some() && value.get("y").is_some() =>
+        {
+            "click".to_owned()
+        }
+        Err(error) => return Err(error),
+    };
     match action.as_str() {
         "click" | "left_click" => Ok(PlannedAction::Click {
             x: normalized(value_f64(&value, "x")?)?,
@@ -411,6 +797,62 @@ impl ActionUpdate {
 mod tests {
     use super::*;
 
+    fn ax_element(index: u32, role: &str, label: &str) -> AccessibilityElement {
+        AccessibilityElement {
+            element_index: index,
+            element_token: format!("s00000001:{index}"),
+            role: role.to_owned(),
+            label: Some(label.to_owned()),
+            title: None,
+            value: None,
+            help: None,
+            enabled: true,
+            frame: Some(ElementFrame {
+                x: 10.0,
+                y: 10.0,
+                width: 80.0,
+                height: 24.0,
+            }),
+            actions: vec!["AXPress".to_owned()],
+            depth: 3,
+        }
+    }
+
+    #[test]
+    fn semantic_candidates_extract_role_phrase() {
+        let candidates = semantic_click_candidates("Click the red TARGET button once.");
+        assert!(candidates
+            .iter()
+            .any(|candidate| candidate.text == "TARGET"));
+    }
+
+    #[test]
+    fn semantic_match_requires_unique_actionable_element() {
+        let elements = vec![
+            ax_element(1, "AXStaticText", "TARGET"),
+            ax_element(2, "AXButton", "TARGET"),
+        ];
+        let found = find_semantic_click_match("Click the red TARGET button once.", &elements)
+            .expect("unique button should match");
+        assert_eq!(found.element_index, 2);
+    }
+
+    #[test]
+    fn semantic_match_rejects_ambiguous_duplicates() {
+        let elements = vec![
+            ax_element(1, "AXButton", "Save"),
+            ax_element(2, "AXButton", "Save"),
+        ];
+        assert!(find_semantic_click_match("Click the Save button.", &elements).is_none());
+    }
+
+    #[test]
+    fn semantic_match_ignores_disabled_elements() {
+        let mut disabled = ax_element(1, "AXButton", "Save");
+        disabled.enabled = false;
+        assert!(find_semantic_click_match("Click the Save button.", &[disabled]).is_none());
+    }
+
     #[test]
     fn parses_zero_to_one_coordinates() {
         let action = parse_planned_action(r#"{"action":"click","x":0.5,"y":0.25}"#).unwrap();
@@ -422,6 +864,12 @@ mod tests {
         let action =
             parse_planned_action(r#"prefix {"action":"click","x":500,"y":250} suffix"#).unwrap();
         assert_eq!(action, PlannedAction::Click { x: 0.5, y: 0.25 });
+    }
+
+    #[test]
+    fn parses_bare_grounding_point_as_click() {
+        let action = parse_planned_action(r#"{"x":716,"y":584}"#).unwrap();
+        assert_eq!(action, PlannedAction::Click { x: 0.716, y: 0.584 });
     }
 
     #[test]

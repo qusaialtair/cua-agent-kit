@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 
 use rt_core::{
-    parse_planned_action, ActionUpdate, ActionUpdateOp, PlannedAction, PlannerParseError,
-    WindowTarget,
+    parse_planned_action, semantic_click_candidates, ActionUpdate, ActionUpdateOp, PlannedAction,
+    PlannerParseError, WindowTarget,
 };
 use serde_json::{json, Map, Value};
 use std::io::{BufRead, BufReader};
@@ -358,6 +358,30 @@ impl LlamaCppPlanner {
         jpeg_base64: &str,
         stream: bool,
     ) -> Value {
+        let image_url = format!("data:image/jpeg;base64,{jpeg_base64}");
+        if self.is_deixis_profile() {
+            let candidates = semantic_click_candidates(instruction);
+            let target_description = candidates
+                .first()
+                .map(|candidate| candidate.text.as_str())
+                .unwrap_or(instruction);
+            let prompt = format!(
+                "Localize an element on the GUI image according to the provided target and output a click position.\n * You must output a valid JSON following the format: {{'anyOf': [{{'properties': {{'x': {{'type': 'integer'}}, 'y': {{'type': 'integer'}}}}, 'required': ['x', 'y'], 'type': 'object'}}, {{'properties': {{'not_found': {{'const': True, 'type': 'boolean'}}}}, 'required': ['not_found'], 'type': 'object'}}]}}\n * If the target is not visible on the screen, output {{\"not_found\": true}} instead.\n Your target is:\n{target_description}"
+            );
+            return json!({
+                "model": self.model,
+                "stream": stream,
+                "stream_options": {"include_usage": true},
+                "temperature": 0,
+                "max_tokens": 64,
+                "messages": [
+                    {"role": "user", "content": [
+                        {"type": "image_url", "image_url": {"url": image_url}},
+                        {"type": "text", "text": prompt}
+                    ]}
+                ]
+            });
+        }
         let system = planner_system_prompt();
         let user = format!(
             "Instruction: {instruction}\nTarget application: {}\nWindow title: {}\nChoose the next action.",
@@ -380,10 +404,14 @@ impl LlamaCppPlanner {
                 {"role": "system", "content": system},
                 {"role": "user", "content": [
                     {"type": "text", "text": user},
-                    {"type": "image_url", "image_url": {"url": format!("data:image/jpeg;base64,{jpeg_base64}")}}
+                    {"type": "image_url", "image_url": {"url": image_url}}
                 ]}
             ]
         })
+    }
+
+    fn is_deixis_profile(&self) -> bool {
+        self.model.to_ascii_lowercase().contains("deixis")
     }
 }
 
@@ -541,7 +569,10 @@ impl PartialEmitter {
         if self.ready {
             return;
         }
-        let Some(kind) = string_field(accumulated, "action") else {
+        let Some(kind) = string_field(accumulated, "action").or_else(|| {
+            (number_field(accumulated, "x").is_some() || number_field(accumulated, "y").is_some())
+                .then(|| "click".to_owned())
+        }) else {
             return;
         };
         let fields = partial_fields(accumulated, &kind);
@@ -696,6 +727,12 @@ mod tests {
     #[test]
     fn click_is_ready_with_coordinates() {
         let fields = partial_fields(r#"{"action":"click","x":750,"y":600}"#, "click");
+        assert!(action_fields_ready("click", &fields));
+    }
+
+    #[test]
+    fn bare_grounding_point_is_ready_with_coordinates() {
+        let fields = partial_fields(r#"{"x":716,"y":584}"#, "click");
         assert!(action_fields_ready("click", &fields));
     }
 }

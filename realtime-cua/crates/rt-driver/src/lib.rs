@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 
-use rt_core::{WindowBounds, WindowTarget};
+use rt_core::{
+    AccessibilityElement, AccessibilitySnapshot, ElementFrame, WindowBounds, WindowTarget,
+};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::path::Path;
@@ -279,6 +281,50 @@ impl CuaDriverClient {
         Ok(DriverPixelFrame { width, height })
     }
 
+    pub async fn accessibility_snapshot(
+        &self,
+        target: &WindowTarget,
+        query: Option<&str>,
+        max_elements: u32,
+    ) -> Result<AccessibilitySnapshot, DriverError> {
+        let mut args = json!({
+            "pid": target.pid,
+            "window_id": target.window_id,
+            "include_accessibility_tree": true,
+            "include_screenshot": false,
+            "tree_format": "elements",
+            "max_elements": max_elements
+        });
+        if let Some(query) = query.filter(|query| !query.trim().is_empty()) {
+            args["query"] = Value::String(query.to_owned());
+        }
+        let outcome = self
+            .call_tool("get_window_state", args)
+            .await?
+            .ensure_success("get_window_state")?;
+        parse_accessibility_snapshot(&outcome.structured)
+    }
+
+    pub async fn click_element(
+        &self,
+        target: &WindowTarget,
+        element_token: &str,
+        ui_tree_revision: u64,
+    ) -> Result<ToolOutcome, DriverError> {
+        self.call_tool(
+            "click",
+            json!({
+                "pid": target.pid,
+                "window_id": target.window_id,
+                "element_token": element_token,
+                "ui_tree_revision": ui_tree_revision,
+                "delivery_mode": "background",
+                "post_action_wait": "none"
+            }),
+        )
+        .await
+    }
+
     pub async fn type_text(
         &self,
         target: &WindowTarget,
@@ -313,6 +359,103 @@ impl CuaDriverClient {
         )
         .await
     }
+}
+
+fn parse_accessibility_snapshot(structured: &Value) -> Result<AccessibilitySnapshot, DriverError> {
+    let elements = structured
+        .get("elements")
+        .and_then(Value::as_array)
+        .ok_or(DriverError::Shape("get_window_state omitted elements array"))?;
+    let parsed = elements
+        .iter()
+        .map(|element| {
+            let frame = element.get("frame").and_then(|frame| {
+                Some(ElementFrame {
+                    x: frame.get("x").and_then(Value::as_f64)?,
+                    y: frame.get("y").and_then(Value::as_f64)?,
+                    width: frame
+                        .get("w")
+                        .and_then(Value::as_f64)
+                        .or_else(|| frame.get("width").and_then(Value::as_f64))?,
+                    height: frame
+                        .get("h")
+                        .and_then(Value::as_f64)
+                        .or_else(|| frame.get("height").and_then(Value::as_f64))?,
+                })
+            });
+            Ok(AccessibilityElement {
+                element_index: element
+                    .get("element_index")
+                    .and_then(Value::as_u64)
+                    .ok_or(DriverError::Shape("element omitted element_index"))?
+                    as u32,
+                element_token: element
+                    .get("element_token")
+                    .and_then(Value::as_str)
+                    .ok_or(DriverError::Shape("element omitted element_token"))?
+                    .to_owned(),
+                role: element
+                    .get("role")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_owned(),
+                label: element
+                    .get("label")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
+                title: element
+                    .get("title")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
+                value: element
+                    .get("value")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
+                help: element
+                    .get("help")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
+                enabled: element
+                    .get("enabled")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(true),
+                frame,
+                actions: element
+                    .get("actions")
+                    .and_then(Value::as_array)
+                    .map(|actions| {
+                        actions
+                            .iter()
+                            .filter_map(Value::as_str)
+                            .map(str::to_owned)
+                            .collect()
+                    })
+                    .unwrap_or_default(),
+                depth: element
+                    .get("depth")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(0) as u32,
+            })
+        })
+        .collect::<Result<Vec<_>, DriverError>>()?;
+    Ok(AccessibilitySnapshot {
+        snapshot_id: structured
+            .get("snapshot_id")
+            .and_then(Value::as_str)
+            .ok_or(DriverError::Shape("get_window_state omitted snapshot_id"))?
+            .to_owned(),
+        ui_tree_revision: structured
+            .get("ui_tree_revision")
+            .and_then(Value::as_u64)
+            .ok_or(DriverError::Shape(
+                "get_window_state omitted ui_tree_revision",
+            ))?,
+        elements: parsed,
+        truncated: structured
+            .get("truncated")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
+    })
 }
 
 fn parse_windows(structured: &Value) -> Result<Vec<WindowTarget>, DriverError> {

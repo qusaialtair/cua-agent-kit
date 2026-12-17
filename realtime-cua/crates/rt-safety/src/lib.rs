@@ -36,17 +36,43 @@ pub fn tier1_decision(action: &PlannedAction, target: &WindowTarget) -> SafetyDe
             }
         }
         PlannedAction::Click { .. } | PlannedAction::Scroll { .. } => {
-            let app = target.app_name.to_ascii_lowercase();
-            let title = target.title.to_ascii_lowercase();
-            if app.contains("bank") || title.contains("bank") || title.contains("checkout") {
-                SafetyDecision::Confirm {
-                    reason: "target appears to involve banking or payment".to_owned(),
-                }
-            } else {
-                SafetyDecision::Allow
+            classify_pointer_action(None, target)
+        }
+        PlannedAction::ElementPress { label, .. } => {
+            classify_pointer_action(Some(label), target)
+        }
+    }
+}
+
+fn classify_pointer_action(label: Option<&str>, target: &WindowTarget) -> SafetyDecision {
+    let app = target.app_name.to_ascii_lowercase();
+    let title = target.title.to_ascii_lowercase();
+    if app.contains("bank") || title.contains("bank") || title.contains("checkout") {
+        return SafetyDecision::Confirm {
+            reason: "target appears to involve banking or payment".to_owned(),
+        };
+    }
+    if let Some(label) = label {
+        let label = label.to_ascii_lowercase();
+        for needle in [
+            "send",
+            "delete",
+            "purchase",
+            "pay",
+            "buy",
+            "transfer",
+            "erase",
+            "format",
+            "publish",
+        ] {
+            if label.split_whitespace().any(|word| word == needle) {
+                return SafetyDecision::Confirm {
+                    reason: format!("semantic target `{label}` can commit or destroy data"),
+                };
             }
         }
     }
+    SafetyDecision::Allow
 }
 
 fn classify_text(text: &str, target: &WindowTarget) -> SafetyDecision {

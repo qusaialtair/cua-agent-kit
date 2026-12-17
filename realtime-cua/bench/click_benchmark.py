@@ -39,10 +39,19 @@ def resolve_ollama_gguf(model):
 def ensure_server(args):
     if healthy(args.llama_url):
         return None
-    model,mmproj=resolve_ollama_gguf(args.model)
+    if args.model_path or args.mmproj_path:
+        if not (args.model_path and args.mmproj_path):
+            raise RuntimeError('--model-path and --mmproj-path must be supplied together')
+        model,mmproj=Path(args.model_path),Path(args.mmproj_path)
+    else:
+        model,mmproj=resolve_ollama_gguf(args.model)
     port=args.llama_url.rstrip('/').rsplit(':',1)[1]
     log=open('/tmp/rt-cua-bench-llama.log','wb')
-    proc=subprocess.Popen([str(SERVER),'--model',str(model),'--mmproj',str(mmproj),'--port',port,'--host','127.0.0.1','--no-webui','--offline','-c','8192','-np','1','--no-jinja','--chat-template','chatml','--image-min-tokens',str(args.image_min),'--image-max-tokens',str(args.image_max),'--cache-type-k','q8_0','--cache-type-v','q8_0','--flash-attn','on','-b','1024','-ub','1024'],stdout=log,stderr=subprocess.STDOUT)
+    cmd=[str(SERVER),'--model',str(model),'--mmproj',str(mmproj),'--port',port,'--host','127.0.0.1','--no-webui','--offline','-c','8192','-np','1']
+    if 'deixis' not in args.model.lower() and 'deixis' not in str(model).lower():
+        cmd.extend(['--no-jinja','--chat-template','chatml'])
+    cmd.extend(['--reasoning','off','--image-min-tokens',str(args.image_min),'--image-max-tokens',str(args.image_max),'--cache-type-k','q8_0','--cache-type-v','q8_0','--flash-attn','on','-b','1024','-ub','1024'])
+    proc=subprocess.Popen(cmd,stdout=log,stderr=subprocess.STDOUT)
     deadline=time.time()+25
     while time.time()<deadline:
         if healthy(args.llama_url): return proc
@@ -98,21 +107,26 @@ def main():
     ap.add_argument('--warmups',type=int,default=1)
     ap.add_argument('--click-delivery',default='direct-background',choices=['direct-background','direct-foreground','driver-background'])
     ap.add_argument('--capture-width',type=int,default=1024)
+    ap.add_argument('--perception-mode',default='auto',choices=['auto','accessibility','vision'])
     ap.add_argument('--model',default='qwen3-vl:2b-instruct')
+    ap.add_argument('--model-path')
+    ap.add_argument('--mmproj-path')
     ap.add_argument('--llama-url',default='http://127.0.0.1:11500')
     ap.add_argument('--image-min',type=int,default=128)
     ap.add_argument('--image-max',type=int,default=256)
     ap.add_argument('--json-out')
     args=ap.parse_args()
     if not RTD.exists(): raise SystemExit(f'{RTD} does not exist; run cargo build --release --workspace')
-    server=ensure_server(args)
+    server=ensure_server(args) if args.perception_mode=='vision' else None
     rows=[]
     try:
         for i in range(1,args.iterations+args.warmups+1):
             if not reset_fixture(args):
                 raise RuntimeError('controlled fixture did not reset to rt-cua-target')
             started=time.time()
-            cmd=[str(RTD),'run','Click the red TARGET button once.','--app',args.app,'--window-id',str(args.window_id),'--max-steps','1','--click-delivery',args.click_delivery,'--capture-width',str(args.capture_width),'--model',args.model,'--llama-url',args.llama_url,'--llama-image-min-tokens',str(args.image_min),'--llama-image-max-tokens',str(args.image_max)]
+            cmd=[str(RTD),'run','Click the red TARGET button once.','--app',args.app,'--window-id',str(args.window_id),'--max-steps','1','--click-delivery',args.click_delivery,'--capture-width',str(args.capture_width),'--perception-mode',args.perception_mode,'--model',args.model,'--llama-url',args.llama_url,'--llama-image-min-tokens',str(args.image_min),'--llama-image-max-tokens',str(args.image_max)]
+            if args.model_path:
+                cmd.extend(['--llama-model-path',args.model_path,'--llama-mmproj-path',args.mmproj_path])
             proc=subprocess.run(cmd,capture_output=True,text=True,timeout=90)
             wall=(time.time()-started)*1000
             out=proc.stdout+proc.stderr
@@ -121,10 +135,13 @@ def main():
             step=re.search(r'encode ([0-9.]+) ms, planner time-to-action ([0-9.]+) ms',out)
             dispatch=re.search(r'dispatch Some\(([0-9.]+)\) ms',out)
             final=re.search(r'server total Some\(([0-9.]+)\) ms, eval tokens Some\((\d+)\)',out)
+            planner_raw=re.search(r'^planner raw: (.*)$',out,re.MULTILINE)
+            planner_action=re.search(r'^planner action: (.*)$',out,re.MULTILINE)
+            execution=re.search(r'^execution: (.*)$',out,re.MULTILINE)
             if not (step and dispatch):
                 raise RuntimeError('could not parse rtd output:\n'+out)
             verified=clicked(args)
-            row={'iteration':i,'encode_ms':float(step.group(1)),'planner_ms':float(step.group(2)),'dispatch_ms':float(dispatch.group(1)),'vision_to_click_ms':float(step.group(1))+float(step.group(2))+float(dispatch.group(1)),'server_total_ms':float(final.group(1)) if final else None,'eval_tokens':int(final.group(2)) if final else None,'verified_effect':verified,'process_wall_ms':wall}
+            row={'iteration':i,'encode_ms':float(step.group(1)),'planner_ms':float(step.group(2)),'dispatch_ms':float(dispatch.group(1)),'vision_to_click_ms':float(step.group(1))+float(step.group(2))+float(dispatch.group(1)),'server_total_ms':float(final.group(1)) if final else None,'eval_tokens':int(final.group(2)) if final else None,'verified_effect':verified,'process_wall_ms':wall,'planner_raw':planner_raw.group(1) if planner_raw else None,'planner_action':planner_action.group(1) if planner_action else None,'execution':execution.group(1) if execution else None}
             rows.append(row)
             print(('warmup' if i<=args.warmups else 'sample')+f" {i}: vision-to-click {row['vision_to_click_ms']:.1f} ms (encode {row['encode_ms']:.1f}, planner {row['planner_ms']:.1f}, dispatch {row['dispatch_ms']:.1f}), verified={verified}")
     finally:

@@ -5,7 +5,10 @@ use base64::Engine;
 use clap::{Parser, Subcommand, ValueEnum};
 use rt_bench::latency_stats;
 use rt_capture::{encode_frame_jpeg, prepare_window_server, start_window_stream, CaptureConfig};
-use rt_core::{parse_planned_action, ActionUpdateOp, ObservationRing, PlannedAction};
+use rt_core::{
+    find_semantic_click_match, parse_planned_action, ActionUpdateOp, ObservationRing,
+    PlannedAction,
+};
 use rt_driver::{frontmost_window, CuaDriverClient};
 use rt_executor::{ActionExecutor, ClickDelivery, ExecutionStatus};
 use rt_input::{start_input_monitor, InputMonitorState};
@@ -41,6 +44,19 @@ enum PlannerBackend {
 impl Default for PlannerBackend {
     fn default() -> Self {
         Self::Llama
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+enum PerceptionMode {
+    Auto,
+    Accessibility,
+    Vision,
+}
+
+impl Default for PerceptionMode {
+    fn default() -> Self {
+        Self::Auto
     }
 }
 
@@ -135,6 +151,12 @@ enum Command {
             default_value = "/opt/homebrew/opt/ollama/libexec/lib/ollama/llama-server"
         )]
         llama_server: PathBuf,
+        /// Explicit GGUF model path for non-Ollama planner models
+        #[arg(long)]
+        llama_model_path: Option<PathBuf>,
+        /// Explicit multimodal projector path for non-Ollama planner models
+        #[arg(long)]
+        llama_mmproj_path: Option<PathBuf>,
         /// Minimum vision tokens per image for the supervised llama backend
         #[arg(long, default_value_t = 128)]
         llama_image_min_tokens: u32,
@@ -147,6 +169,9 @@ enum Command {
         /// Maximum capture output width in pixels; height follows the window aspect ratio
         #[arg(long, default_value_t = 1024)]
         capture_width: u32,
+        /// Perception ladder for Act mode
+        #[arg(long, value_enum, default_value_t = PerceptionMode::Auto)]
+        perception_mode: PerceptionMode,
         /// Maximum planner/action iterations
         #[arg(long, default_value_t = 4)]
         max_steps: usize,
@@ -224,10 +249,13 @@ async fn main() -> anyhow::Result<()> {
             ollama,
             llama_url,
             llama_server,
+            llama_model_path,
+            llama_mmproj_path,
             llama_image_min_tokens,
             llama_image_max_tokens,
             click_delivery,
             capture_width,
+            perception_mode,
             max_steps,
             allow_no_input_monitor,
         } => {
@@ -241,10 +269,13 @@ async fn main() -> anyhow::Result<()> {
                 &ollama,
                 &llama_url,
                 &llama_server,
+                llama_model_path.as_deref(),
+                llama_mmproj_path.as_deref(),
                 llama_image_min_tokens,
                 llama_image_max_tokens,
                 click_delivery,
                 capture_width,
+                perception_mode,
                 max_steps,
                 allow_no_input_monitor,
             )
@@ -360,10 +391,13 @@ async fn run(
     ollama: &str,
     llama_url: &str,
     llama_server: &std::path::Path,
+    llama_model_path: Option<&std::path::Path>,
+    llama_mmproj_path: Option<&std::path::Path>,
     llama_image_min_tokens: u32,
     llama_image_max_tokens: u32,
     click_delivery: ClickDeliveryArg,
     capture_width: u32,
+    perception_mode: PerceptionMode,
     max_steps: usize,
     allow_no_input_monitor: bool,
 ) -> anyhow::Result<()> {
@@ -472,36 +506,8 @@ async fn run(
         }
     };
 
-    let _llama_guard = if planner_backend == PlannerBackend::Llama {
-        Some(
-            ensure_llama_server(
-                llama_url,
-                llama_server,
-                model,
-                llama_image_min_tokens,
-                llama_image_max_tokens,
-            )
-            .await?,
-        )
-    } else {
-        None
-    };
-    let planner = match planner_backend {
-        PlannerBackend::Ollama => Planner::Ollama(OllamaPlanner::new(ollama, model)),
-        PlannerBackend::Llama => Planner::LlamaCpp(LlamaCppPlanner::new(llama_url, model)),
-    };
-    println!(
-        "warming local planner {} via {:?} ...",
-        planner.model(),
-        planner_backend
-    );
-    let warm_started = std::time::Instant::now();
-    planner.warm().await?;
-    println!(
-        "planner warm in {:.1} ms",
-        warm_started.elapsed().as_secs_f64() * 1000.0
-    );
-    hud_status(&mut hud, "planner ready");
+    let mut llama_guard: Option<LlamaServerGuard> = None;
+    let mut planner: Option<Planner> = None;
     let executor = ActionExecutor {
         driver,
         freshness_window: Duration::from_millis(500),
@@ -514,13 +520,6 @@ async fn run(
     for step in 1..=max_steps {
         let frame = ring.latest().context("capture produced no frame")?;
         let basis_generation = frame.sequence;
-        let encode_started = std::time::Instant::now();
-        let encode_frame = frame.clone();
-        let jpeg =
-            tokio::task::spawn_blocking(move || encode_frame_jpeg(&encode_frame, 70)).await??;
-        let encode_ms = encode_started.elapsed().as_secs_f64() * 1000.0;
-        let jpeg_base64 = base64::engine::general_purpose::STANDARD.encode(&jpeg);
-
         hud_status(&mut hud, &format!("planning step {step}"));
         let planner_started = std::time::Instant::now();
         let contextual_instruction = if action_history.is_empty() {
@@ -537,29 +536,130 @@ Actions already performed toward this instruction:\n{}\nDo not repeat a complete
                     .join("\n")
             )
         };
-        let turn = match plan_turn(
-            &planner,
-            &contextual_instruction,
-            &target,
-            &jpeg_base64,
-            basis_generation,
-            input_state.clone(),
-            input_baseline,
-        )
-        .await?
+
+        let mut encode_ms = 0.0;
+        let mut jpeg_len = 0;
+        let semantic_turn = if perception_mode != PerceptionMode::Vision
+            && !rt_core::semantic_click_candidates(instruction).is_empty()
         {
-            PlannerTurnOutcome::Interrupted(interrupt) => {
-                hud_status(&mut hud, &format!("stopped: {interrupt}"));
-                println!("stopped before dispatch: {interrupt}");
-                terminal = true;
-                break;
+            match driver.accessibility_snapshot(&target, None, 250).await {
+                Ok(snapshot) => find_semantic_click_match(instruction, &snapshot.elements).map(
+                    |semantic| {
+                        let action = PlannedAction::ElementPress {
+                            element_token: semantic.element_token.clone(),
+                            label: semantic.label.clone(),
+                            ui_tree_revision: snapshot.ui_tree_revision,
+                        };
+                        PlannerTurn {
+                            action,
+                            raw_content: serde_json::json!({
+                                "perception": "accessibility",
+                                "candidate": semantic.candidate,
+                                "label": semantic.label,
+                                "element_index": semantic.element_index,
+                                "score": semantic.score,
+                                "snapshot_id": snapshot.snapshot_id,
+                                "truncated": snapshot.truncated
+                            })
+                            .to_string(),
+                            final_output: None,
+                            planner_task: None,
+                        }
+                    },
+                ),
+                Err(error) => {
+                    println!("accessibility fast path unavailable: {error}");
+                    None
+                }
             }
-            PlannerTurnOutcome::Turn(turn) => turn,
+        } else {
+            None
+        };
+
+        let turn = if let Some(turn) = semantic_turn {
+            turn
+        } else if perception_mode == PerceptionMode::Accessibility {
+            PlannerTurn {
+                action: PlannedAction::Noop {
+                    reason: Some(
+                        "no unique accessibility-element target matched the instruction".to_owned(),
+                    ),
+                },
+                raw_content: "{\"action\":\"noop\",\"reason\":\"no unique accessibility-element target\"}"
+                    .to_owned(),
+                final_output: None,
+                planner_task: None,
+            }
+        } else {
+            if planner.is_none() {
+                if planner_backend == PlannerBackend::Llama && llama_guard.is_none() {
+                    llama_guard = Some(
+                        ensure_llama_server(
+                            llama_url,
+                            llama_server,
+                            model,
+                            llama_model_path,
+                            llama_mmproj_path,
+                            llama_image_min_tokens,
+                            llama_image_max_tokens,
+                        )
+                        .await?,
+                    );
+                }
+                let next_planner = match planner_backend {
+                    PlannerBackend::Ollama => Planner::Ollama(OllamaPlanner::new(ollama, model)),
+                    PlannerBackend::Llama => {
+                        Planner::LlamaCpp(LlamaCppPlanner::new(llama_url, model))
+                    }
+                };
+                println!(
+                    "warming local planner {} via {:?} ...",
+                    next_planner.model(),
+                    planner_backend
+                );
+                let warm_started = std::time::Instant::now();
+                next_planner.warm().await?;
+                println!(
+                    "planner warm in {:.1} ms",
+                    warm_started.elapsed().as_secs_f64() * 1000.0
+                );
+                hud_status(&mut hud, "planner ready");
+                planner = Some(next_planner);
+            }
+            let planner = planner
+                .as_ref()
+                .context("vision planner was not initialized")?;
+            let encode_started = std::time::Instant::now();
+            let encode_frame = frame.clone();
+            let jpeg =
+                tokio::task::spawn_blocking(move || encode_frame_jpeg(&encode_frame, 70)).await??;
+            encode_ms = encode_started.elapsed().as_secs_f64() * 1000.0;
+            jpeg_len = jpeg.len();
+            let jpeg_base64 = base64::engine::general_purpose::STANDARD.encode(&jpeg);
+            match plan_turn(
+                planner,
+                &contextual_instruction,
+                &target,
+                &jpeg_base64,
+                basis_generation,
+                input_state.clone(),
+                input_baseline,
+            )
+            .await?
+            {
+                PlannerTurnOutcome::Interrupted(interrupt) => {
+                    hud_status(&mut hud, &format!("stopped: {interrupt}"));
+                    println!("stopped before dispatch: {interrupt}");
+                    terminal = true;
+                    break;
+                }
+                PlannerTurnOutcome::Turn(turn) => turn,
+            }
         };
         let time_to_action_ms = planner_started.elapsed().as_secs_f64() * 1000.0;
         println!(
             "step {step}: encode {encode_ms:.1} ms, planner time-to-action {time_to_action_ms:.1} ms, jpeg {} KiB",
-            jpeg.len() / 1024
+            jpeg_len / 1024
         );
         println!("planner raw: {}", turn.raw_content);
         println!("planner action: {:?}", turn.action);
@@ -570,6 +670,7 @@ Actions already performed toward this instruction:\n{}\nDo not repeat a complete
             && matches!(
                 turn.action,
                 PlannedAction::Click { .. }
+                    | PlannedAction::ElementPress { .. }
                     | PlannedAction::Type { .. }
                     | PlannedAction::Key { .. }
                     | PlannedAction::Scroll { .. }
@@ -618,6 +719,9 @@ Actions already performed toward this instruction:\n{}\nDo not repeat a complete
                     (x * 1000.0).round() as u32,
                     (y * 1000.0).round() as u32
                 ),
+                PlannedAction::ElementPress { ref label, .. } => {
+                    format!("step {step}: accessibility press on `{label}` executed")
+                }
                 _ => format!("step {step}: {:?} executed", turn.action),
             });
         }
@@ -695,6 +799,8 @@ async fn ensure_llama_server(
     base_url: &str,
     server_path: &std::path::Path,
     model: &str,
+    explicit_model_path: Option<&std::path::Path>,
+    explicit_mmproj_path: Option<&std::path::Path>,
     image_min_tokens: u32,
     image_max_tokens: u32,
 ) -> anyhow::Result<LlamaServerGuard> {
@@ -702,7 +808,24 @@ async fn ensure_llama_server(
         println!("llama planner backend already healthy at {base_url}");
         return Ok(LlamaServerGuard { child: None });
     }
-    let (model_path, projector_path) = resolve_ollama_gguf_paths(model)?;
+    let (model_path, projector_path) = match (explicit_model_path, explicit_mmproj_path) {
+        (Some(model_path), Some(projector_path)) => {
+            (model_path.to_path_buf(), projector_path.to_path_buf())
+        }
+        (None, None) => resolve_ollama_gguf_paths(model)?,
+        _ => anyhow::bail!(
+            "--llama-model-path and --llama-mmproj-path must be supplied together"
+        ),
+    };
+    if !model_path.exists() {
+        anyhow::bail!("llama model does not exist at {}", model_path.display());
+    }
+    if !projector_path.exists() {
+        anyhow::bail!(
+            "llama mmproj does not exist at {}",
+            projector_path.display()
+        );
+    }
     let port = planner_port(base_url)?;
     if !server_path.exists() {
         anyhow::bail!(
@@ -719,7 +842,13 @@ async fn ensure_llama_server(
         .append(true)
         .open(log_path)?;
     let stderr = log.try_clone()?;
-    let child = std::process::Command::new(server_path)
+    let deixis_profile = model.to_ascii_lowercase().contains("deixis")
+        || model_path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.to_ascii_lowercase().contains("deixis"));
+    let mut command = std::process::Command::new(server_path);
+    command
         .arg("--model")
         .arg(model_path)
         .arg("--mmproj")
@@ -733,10 +862,16 @@ async fn ensure_llama_server(
         .arg("-c")
         .arg("8192")
         .arg("-np")
-        .arg("1")
-        .arg("--no-jinja")
-        .arg("--chat-template")
-        .arg("chatml")
+        .arg("1");
+    if !deixis_profile {
+        command
+            .arg("--no-jinja")
+            .arg("--chat-template")
+            .arg("chatml");
+    }
+    command
+        .arg("--reasoning")
+        .arg("off")
         .arg("--image-min-tokens")
         .arg(image_min_tokens.to_string())
         .arg("--image-max-tokens")
@@ -753,8 +888,8 @@ async fn ensure_llama_server(
         .arg("1024")
         .stdin(std::process::Stdio::null())
         .stdout(log)
-        .stderr(stderr)
-        .spawn()?;
+        .stderr(stderr);
+    let child = command.spawn()?;
     let url = base_url.trim_end_matches('/').to_owned();
     let healthy = tokio::task::spawn_blocking(move || {
         let deadline = std::time::Instant::now() + Duration::from_secs(25);
@@ -979,6 +1114,10 @@ fn actions_effectively_identical(previous: &PlannedAction, candidate: &PlannedAc
             // changed target rather than planner jitter.
             (px - cx).abs() < 0.015 && (py - cy).abs() < 0.015
         }
+        (
+            PlannedAction::ElementPress { label: previous, .. },
+            PlannedAction::ElementPress { label: candidate, .. },
+        ) => previous == candidate,
         _ => previous == candidate,
     }
 }

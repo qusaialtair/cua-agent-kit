@@ -74,7 +74,8 @@ impl<'a> ActionExecutor<'a> {
             return Err(ExecutorError::NoObservationBasis);
         }
         let mut local_region_override = false;
-        if proof.generation != basis_generation {
+        let frame_generation_required = !matches!(action, PlannedAction::ElementPress { .. });
+        if frame_generation_required && proof.generation != basis_generation {
             local_region_override = match (action, ring.latest()) {
                 (PlannedAction::Click { x, y }, Some(current)) => {
                     frame_region_unchanged(basis_frame, &current, *x, *y, 24)
@@ -213,6 +214,26 @@ impl<'a> ActionExecutor<'a> {
                         } else {
                             ""
                         }
+                    ),
+                    Some(elapsed_ms(started)),
+                    proof.generation,
+                ))
+            }
+            PlannedAction::ElementPress {
+                element_token,
+                label,
+                ui_tree_revision,
+            } => {
+                let outcome = self
+                    .driver
+                    .click_element(target, element_token, *ui_tree_revision)
+                    .await?
+                    .ensure_success("click")?;
+                Ok(report(
+                    ExecutionStatus::Executed,
+                    format!(
+                        "pressed accessibility element `{label}` through the driver{}",
+                        suffix(&outcome.text)
                     ),
                     Some(elapsed_ms(started)),
                     proof.generation,
