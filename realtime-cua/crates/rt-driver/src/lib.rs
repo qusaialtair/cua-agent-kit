@@ -89,6 +89,7 @@ struct Connection {
 }
 
 pub const REALTIME_CURSOR_SESSION: &str = "rt-cua-realtime";
+pub const REALTIME_ACTION_SESSION: &str = "rt-cua-action";
 
 pub struct CuaDriverClient {
     connection: Mutex<Connection>,
@@ -216,7 +217,22 @@ impl CuaDriverClient {
     }
 
     pub async fn list_windows(&self, app: Option<&str>) -> Result<Vec<WindowTarget>, DriverError> {
-        let mut args = json!({"on_screen_only": true});
+        self.list_windows_with_visibility(app, true).await
+    }
+
+    pub async fn list_windows_including_offscreen(
+        &self,
+        app: Option<&str>,
+    ) -> Result<Vec<WindowTarget>, DriverError> {
+        self.list_windows_with_visibility(app, false).await
+    }
+
+    async fn list_windows_with_visibility(
+        &self,
+        app: Option<&str>,
+        on_screen_only: bool,
+    ) -> Result<Vec<WindowTarget>, DriverError> {
+        let mut args = json!({"on_screen_only": on_screen_only});
         if let Some(app) = app {
             args["app"] = Value::String(app.to_owned());
         }
@@ -311,7 +327,19 @@ impl CuaDriverClient {
         query: Option<&str>,
         max_elements: u32,
     ) -> Result<AccessibilitySnapshot, DriverError> {
+        self.accessibility_snapshot_in_session(target, query, max_elements, REALTIME_CURSOR_SESSION)
+            .await
+    }
+
+    pub async fn accessibility_snapshot_in_session(
+        &self,
+        target: &WindowTarget,
+        query: Option<&str>,
+        max_elements: u32,
+        session: &str,
+    ) -> Result<AccessibilitySnapshot, DriverError> {
         let mut args = json!({
+            "session": session,
             "pid": target.pid,
             "window_id": target.window_id,
             "include_accessibility_tree": true,
@@ -335,10 +363,26 @@ impl CuaDriverClient {
         element_token: &str,
         ui_tree_revision: u64,
     ) -> Result<ToolOutcome, DriverError> {
+        self.click_element_in_session(
+            target,
+            element_token,
+            ui_tree_revision,
+            REALTIME_CURSOR_SESSION,
+        )
+        .await
+    }
+
+    pub async fn click_element_in_session(
+        &self,
+        target: &WindowTarget,
+        element_token: &str,
+        ui_tree_revision: u64,
+        session: &str,
+    ) -> Result<ToolOutcome, DriverError> {
         self.call_tool(
             "click",
             json!({
-                "session": REALTIME_CURSOR_SESSION,
+                "session": session,
                 "pid": target.pid,
                 "window_id": target.window_id,
                 "element_token": element_token,
@@ -389,10 +433,13 @@ impl CuaDriverClient {
 }
 
 fn parse_accessibility_snapshot(structured: &Value) -> Result<AccessibilitySnapshot, DriverError> {
-    let elements = structured
-        .get("elements")
-        .and_then(Value::as_array)
-        .ok_or(DriverError::Shape("get_window_state omitted elements array"))?;
+    let elements =
+        structured
+            .get("elements")
+            .and_then(Value::as_array)
+            .ok_or(DriverError::Shape(
+                "get_window_state omitted elements array",
+            ))?;
     let parsed = elements
         .iter()
         .map(|element| {
@@ -458,10 +505,7 @@ fn parse_accessibility_snapshot(structured: &Value) -> Result<AccessibilitySnaps
                             .collect()
                     })
                     .unwrap_or_default(),
-                depth: element
-                    .get("depth")
-                    .and_then(Value::as_u64)
-                    .unwrap_or(0) as u32,
+                depth: element.get("depth").and_then(Value::as_u64).unwrap_or(0) as u32,
                 parent_index: element
                     .get("parent_index")
                     .and_then(Value::as_u64)

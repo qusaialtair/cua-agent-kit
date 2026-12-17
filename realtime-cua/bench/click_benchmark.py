@@ -67,7 +67,7 @@ def ensure_server(args):
     proc.terminate(); raise RuntimeError('llama-server did not become healthy')
 
 def window(args):
-    r=call('list_windows',{'on_screen_only':True,'app':args.app})
+    r=call('list_windows',{'on_screen_only':False,'app':args.app})
     for w in r.get('result',{}).get('structuredContent',{}).get('windows',[]):
         if w.get('window_id')==args.window_id:
             return w
@@ -154,7 +154,7 @@ def last_match(pattern,text,flags=0):
 
 def click_step_output(out):
     for block in re.split(r'(?m)(?=^step \d+:)',out):
-        if 'planner action: Click' not in block or 'execution: Executed' not in block:
+        if ('planner action: Click' not in block and 'planner action: ElementPress' not in block) or 'execution: Executed' not in block:
             continue
         step=re.search(r'encode ([0-9.]+) ms, planner time-to-action ([0-9.]+) ms',block)
         dispatch=re.search(r'dispatch Some\(([0-9.]+)\) ms',block)
@@ -232,13 +232,17 @@ def main():
                 raise RuntimeError('rtd failed:\n'+out)
             target_info=target_geometry(args) if args.annotate_target else None
             click_step=click_step_output(out)
-            step=(click_step or {}).get('step') or last_match(r'encode ([0-9.]+) ms, planner time-to-action ([0-9.]+) ms',out)
-            dispatch=(click_step or {}).get('dispatch') or last_match(r'dispatch Some\(([0-9.]+)\) ms',out)
+            # Latency belongs only to the actual click-dispatch turn. Do not
+            # fall back to waits or other control actions here: doing so can
+            # produce impossible negative appearance-to-click times when the
+            # bounded run ended before the target appeared.
+            step=(click_step or {}).get('step')
+            dispatch=(click_step or {}).get('dispatch')
             final=re.search(r'server total Some\(([0-9.]+)\) ms, eval tokens Some\((\d+)\)',out)
-            execution_at=(click_step or {}).get('execution_at') or re.search(r'^execution_at_ms: (\d+)$',out,re.MULTILINE)
-            planner_raw=(click_step or {}).get('planner_raw') or last_match(r'^planner raw: (.*)$',out,re.MULTILINE)
-            planner_action=(click_step or {}).get('planner_action') or last_match(r'^planner action: (.*)$',out,re.MULTILINE)
-            execution=(click_step or {}).get('execution') or last_match(r'^execution: (.*)$',out,re.MULTILINE)
+            execution_at=(click_step or {}).get('execution_at')
+            planner_raw=(click_step or {}).get('planner_raw')
+            planner_action=(click_step or {}).get('planner_action')
+            execution=(click_step or {}).get('execution')
             verified=clicked(args)
             planner_raw_value=planner_raw.group(1) if planner_raw else None
             planner_action_value=planner_action.group(1) if planner_action else None

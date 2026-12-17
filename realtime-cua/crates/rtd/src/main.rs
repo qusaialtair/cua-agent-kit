@@ -10,9 +10,9 @@ use rt_capture::{
 };
 use rt_core::{
     build_decision_options_with_controls, extract_text_to_type, find_semantic_click_match,
-    instruction_requests_enter,
-    largest_frame_change_region, parse_planned_action, ActionUpdateOp, DecisionOptionKind,
-    ObservationRing, PixelRect, PlannedAction,
+    instruction_requests_enter, largest_frame_change_region, material_frame_change,
+    parse_compiled_plan_lines, parse_explicit_plan, parse_planned_action, ActionUpdateOp,
+    DecisionOptionKind, ExplicitPlanStep, ObservationRing, PixelRect, PlannedAction,
 };
 use rt_driver::{frontmost_window, CuaDriverClient};
 use rt_executor::{ActionExecutor, ClickDelivery, ExecutionStatus};
@@ -22,8 +22,8 @@ use rt_input::{
     BACKGROUND_CLICK_TURBO,
 };
 use rt_model::{
-    DecisionClient, LlamaCppPlanner, LlamaDecisionClient, OllamaDecisionClient, OllamaPlanner,
-    Planner, PlannerError, PlannerOutput,
+    DecisionClient, LlamaCppPlanner, LlamaDecisionClient, OllamaDecisionClient, OllamaPlanCompiler,
+    OllamaPlanner, Planner, PlannerError, PlannerOutput,
 };
 use std::io::Write;
 use std::path::PathBuf;
@@ -58,7 +58,6 @@ impl Default for PlannerBackend {
         Self::Llama
     }
 }
-
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 enum DecisionBackend {
@@ -1274,6 +1273,13 @@ async fn run(
             "max_steps": max_steps,
         }),
     );
+    let plan_compilation_task = if parse_explicit_plan(instruction).is_none() {
+        let compiler = OllamaPlanCompiler::new(ollama, decision_model);
+        let source = instruction.to_owned();
+        Some(tokio::spawn(async move { compiler.compile(&source).await }))
+    } else {
+        None
+    };
     let mut hud: Option<HudClient> = None;
     hud_status(&mut hud, "selecting target window");
     if let Err(error) = driver
@@ -1445,6 +1451,36 @@ async fn run(
         click_delivery: click_delivery.into(),
         background_click_profile: control_profile.background_click,
     };
+    let mut explicit_plan = parse_explicit_plan(instruction).map(ExplicitPlanRuntime::new);
+    if explicit_plan.is_none() {
+        if let Some(task) = plan_compilation_task {
+            match task.await {
+                Ok(Ok(compilation)) => {
+                    if let Some(steps) = parse_compiled_plan_lines(instruction, &compilation.text) {
+                        println!(
+                            "compiled instruction plan: {} step(s) in {:?} ms",
+                            steps.len(),
+                            compilation.total_duration_ms
+                        );
+                        explicit_plan = Some(ExplicitPlanRuntime::new(steps));
+                    } else {
+                        println!(
+                            "compiled instruction plan rejected by strict grounding/grammar validation: {:?}",
+                            compilation.text
+                        );
+                    }
+                }
+                Ok(Err(error)) => println!("instruction plan compiler unavailable: {error}"),
+                Err(error) => println!("instruction plan compiler task failed: {error}"),
+            }
+        }
+    }
+    if let Some(plan) = explicit_plan.as_ref() {
+        println!(
+            "explicit instruction plan: {} deterministic step(s)",
+            plan.steps.len()
+        );
+    }
     let mut primed_ocr_turn: Option<(u64, OcrFastTurn)> = None;
     if vision_roi_enabled && perception_mode != PerceptionMode::Accessibility {
         if let Some(frame) = ring.latest() {
@@ -1523,9 +1559,8 @@ async fn run(
         match decision_backend {
             DecisionBackend::Ollama => prepare_ollama_decision_client(ollama, decision_model).await,
             DecisionBackend::Llama => {
-                let default_model = expand_home(
-                    "~/.cache/rt-cua/models/Qwen_Qwen3-0.6B-Q4_K_M.gguf",
-                );
+                let default_model =
+                    expand_home("~/.cache/rt-cua/models/Qwen_Qwen3-0.6B-Q4_K_M.gguf");
                 let model_path = decision_model_path
                     .map(std::path::Path::to_path_buf)
                     .or(default_model.exists().then_some(default_model));
@@ -1579,12 +1614,17 @@ async fn run(
     let mut vision_roi_rejected = false;
     let mut last_executed_action: Option<PlannedAction> = None;
     let mut pending_planner_finals = Vec::new();
+    let mut explicit_click_wait_started: Option<std::time::Instant> = None;
     let mut terminal = false;
     let input_baseline = input_state.as_ref().map(|state| state.snapshot());
-    for step in 1..=max_steps {
+    let mut counted_steps = 0usize;
+    let mut turn_number = 0usize;
+    while counted_steps < max_steps {
+        turn_number += 1;
+        let step = turn_number;
         let frame = ring.latest().context("capture produced no frame")?;
         let basis_generation = frame.sequence;
-        hud_status(&mut hud, &format!("planning step {step}"));
+        hud_status(&mut hud, &format!("planning turn {step}"));
         let action_history_text = action_history
             .iter()
             .enumerate()
@@ -1595,21 +1635,53 @@ async fn run(
         let mut encode_ms = 0.0;
         let mut jpeg_len = 0;
         let mut planner_started = std::time::Instant::now();
-        let preplanned_turn = explicit_type_macro_turn(
-            instruction,
-            &action_history_text,
-            "deferred-observation",
-        );
-        if let Some(turn) = preplanned_turn.as_ref() {
-            println!("explicit type macro: {:?}", turn.action);
+        if explicit_plan
+            .as_ref()
+            .is_some_and(|plan| plan.type_verification_pending())
+        {
+            let snapshot = match accessibility_cache.as_ref().and_then(|cache| {
+                fresh_cached_accessibility_within(cache, Duration::from_millis(80))
+            }) {
+                Some(snapshot) => Some(snapshot),
+                None => match driver.accessibility_snapshot(&target, None, 250).await {
+                    Ok(snapshot) => {
+                        if let Some(cache) = accessibility_cache.as_ref() {
+                            store_accessibility_cache(cache, snapshot.clone());
+                        }
+                        Some(snapshot)
+                    }
+                    Err(error) => {
+                        println!("explicit type verification snapshot unavailable: {error}");
+                        None
+                    }
+                },
+            };
+            if let Some(snapshot) = snapshot {
+                if let Some(plan) = explicit_plan.as_mut() {
+                    if plan.note_type_verification(&snapshot.elements) {
+                        println!("explicit type verification: accessibility value confirmed");
+                    }
+                }
+            }
         }
+        let preplanned_turn = explicit_plan
+            .as_mut()
+            .and_then(|plan| plan.next_turn(&ring));
+        if let Some(turn) = preplanned_turn.as_ref() {
+            println!("explicit plan action: {:?}", turn.action);
+        }
+        let scan_instruction_owned = explicit_plan.as_ref().and_then(|plan| {
+            plan.current_click_target()
+                .map(|target| format!("click the {target}"))
+        });
+        let scan_instruction = scan_instruction_owned.as_deref().unwrap_or(instruction);
         let (semantic_turn, accessibility_snapshot) = if preplanned_turn.is_some() {
             (preplanned_turn, None)
         } else if perception_mode != PerceptionMode::Vision {
             match scan_accessibility_fast_path(
                 driver,
                 &target,
-                instruction,
+                scan_instruction,
                 accessibility_cache.as_ref(),
             )
             .await
@@ -1650,9 +1722,70 @@ async fn run(
                 None
             };
 
+        let explicit_click_pending = semantic_turn.is_none()
+            && ocr_turn.is_none()
+            && explicit_plan
+                .as_ref()
+                .and_then(|plan| plan.current_click_target())
+                .is_some();
+        if explicit_click_pending {
+            explicit_click_wait_started.get_or_insert_with(std::time::Instant::now);
+        } else {
+            explicit_click_wait_started = None;
+        }
+        let explicit_wait_turn = if explicit_click_pending {
+            let elapsed = explicit_click_wait_started
+                .map(|started| started.elapsed())
+                .unwrap_or(Duration::ZERO);
+            if perception_mode == PerceptionMode::Accessibility && elapsed >= Duration::from_secs(5)
+            {
+                Some(PlannerTurn {
+                    action: PlannedAction::Infeasible {
+                        reason: Some(
+                            "explicit click target did not appear in the accessibility tree within 5 s"
+                                .to_owned(),
+                        ),
+                    },
+                    raw_content: serde_json::json!({
+                        "perception": "explicit_plan_target_timeout",
+                        "target": explicit_plan.as_ref().and_then(|plan| plan.current_click_target()),
+                        "elapsed_ms": elapsed.as_millis(),
+                    })
+                    .to_string(),
+                    final_output: None,
+                    planner_task: None,
+            internal: false,
+                })
+            } else if perception_mode == PerceptionMode::Accessibility
+                || elapsed < Duration::from_millis(800)
+            {
+                Some(PlannerTurn {
+                    action: PlannedAction::Wait { ms: 25 },
+                    raw_content: serde_json::json!({
+                        "perception": "explicit_plan_target_wait",
+                        "target": explicit_plan.as_ref().and_then(|plan| plan.current_click_target()),
+                        "elapsed_ms": elapsed.as_millis(),
+                    })
+                    .to_string(),
+                    final_output: None,
+                    planner_task: None,
+                    internal: true,
+                })
+            } else {
+                None
+            }
+        } else {
+            None
+        };
         let mut decision_turn = None;
-        if semantic_turn.is_none() && ocr_turn.is_none() {
-            if let (Some(client), Some(snapshot)) = (decision_client.as_ref(), accessibility_snapshot.as_ref()) {
+        if explicit_wait_turn.is_none()
+            && !explicit_click_pending
+            && semantic_turn.is_none()
+            && ocr_turn.is_none()
+        {
+            if let (Some(client), Some(snapshot)) =
+                (decision_client.as_ref(), accessibility_snapshot.as_ref())
+            {
                 match decision_fast_turn(
                     &target,
                     snapshot,
@@ -1688,6 +1821,7 @@ async fn run(
 
         let skip_vision_grounding = semantic_turn.is_none()
             && ocr_turn.is_none()
+            && explicit_wait_turn.is_none()
             && decision_turn.is_none()
             && perception_mode != PerceptionMode::Accessibility
             && last_vision_digest == Some(frame.digest);
@@ -1707,6 +1841,8 @@ async fn run(
                 }),
             );
             ocr.turn
+        } else if let Some(wait) = explicit_wait_turn {
+            wait
         } else if let Some(decision) = decision_turn {
             decision
         } else if perception_mode == PerceptionMode::Accessibility {
@@ -1721,6 +1857,7 @@ async fn run(
                         .to_owned(),
                 final_output: None,
                 planner_task: None,
+                internal: false,
             }
         } else if skip_vision_grounding {
             PlannerTurn {
@@ -1734,6 +1871,7 @@ async fn run(
                     .to_owned(),
                 final_output: None,
                 planner_task: None,
+            internal: false,
             }
         } else {
             if planner.is_none() {
@@ -1993,8 +2131,26 @@ async fn run(
                 report.status
             ),
         );
-        if matches!(report.status, ExecutionStatus::Executed | ExecutionStatus::Stale) {
+        if matches!(
+            report.status,
+            ExecutionStatus::Executed | ExecutionStatus::Stale
+        ) {
             last_vision_digest = None;
+        }
+        if matches!(
+            report.status,
+            ExecutionStatus::Executed | ExecutionStatus::Waited
+        ) {
+            if let Some(plan) = explicit_plan.as_mut() {
+                let effect_basis = pre_execution_frame.as_ref().unwrap_or(&frame);
+                if plan.note_action(&turn.action, report.status.clone(), effect_basis) {
+                    println!(
+                        "explicit plan advanced to step {} of {}",
+                        plan.next_index,
+                        plan.steps.len()
+                    );
+                }
+            }
         }
         if report.status == ExecutionStatus::Executed {
             last_executed_action = Some(turn.action.clone());
@@ -2018,8 +2174,12 @@ async fn run(
                 output.total_duration_ms, output.eval_count
             );
         }
+        if !turn.internal {
+            counted_steps += 1;
+        }
         if report.status == ExecutionStatus::Executed
-            && step < max_steps
+            && counted_steps < max_steps
+            && explicit_plan.is_none()
             && rt_core::is_single_click_instruction(instruction)
         {
             let completed = match turn.action {
@@ -2072,6 +2232,9 @@ async fn run(
             _ => {}
         }
         let mut replan_delay = Duration::from_millis(150);
+        if report.status == ExecutionStatus::Waited {
+            replan_delay = Duration::ZERO;
+        }
         if report.status == ExecutionStatus::Noop {
             let changed = if let Some(before) = pre_execution_frame.as_ref() {
                 wait_for_visual_change(&ring, before, Duration::from_millis(50)).await
@@ -2391,6 +2554,7 @@ async fn ocr_fast_turn(
             raw_content,
             final_output: None,
             planner_task: None,
+            internal: false,
         },
         ocr_ms,
         box_count: boxes.len(),
@@ -2401,10 +2565,19 @@ async fn ocr_fast_turn(
 
 type AccessibilityCache = Arc<Mutex<Option<(rt_core::AccessibilitySnapshot, std::time::Instant)>>>;
 
-fn fresh_cached_accessibility(cache: &AccessibilityCache) -> Option<rt_core::AccessibilitySnapshot> {
+fn fresh_cached_accessibility(
+    cache: &AccessibilityCache,
+) -> Option<rt_core::AccessibilitySnapshot> {
+    fresh_cached_accessibility_within(cache, Duration::from_millis(350))
+}
+
+fn fresh_cached_accessibility_within(
+    cache: &AccessibilityCache,
+    max_age: Duration,
+) -> Option<rt_core::AccessibilitySnapshot> {
     cache.lock().ok().and_then(|guard| {
         guard.as_ref().and_then(|(snapshot, captured_at)| {
-            (captured_at.elapsed() <= Duration::from_millis(350)).then(|| snapshot.clone())
+            (captured_at.elapsed() <= max_age).then(|| snapshot.clone())
         })
     })
 }
@@ -2445,54 +2618,240 @@ fn normalized_element_center(
     ((0.0..=1.0).contains(&x) && (0.0..=1.0).contains(&y)).then_some((x, y))
 }
 
-fn explicit_type_macro_turn(
-    instruction: &str,
-    action_history_text: &str,
-    snapshot_id: &str,
-) -> Option<PlannerTurn> {
-    let text_to_type = extract_text_to_type(instruction)?;
-    let has_activated_target = action_history_text.contains("accessibility press")
-        || action_history_text.contains("click at normalized");
-    let has_completed_type = action_history_text.contains("Type {")
-        || action_history_text.contains("typed ");
-    let enter_after_type = instruction_requests_enter(instruction);
-    let has_completed_enter = action_history_text.contains("Key { key: \"enter\"")
-        || action_history_text.contains("pressed enter");
-    let (action, macro_name) = if has_activated_target && !has_completed_type {
-        (
-            PlannedAction::Type {
-                text: text_to_type,
-            },
-            "type_after_target_activation",
-        )
-    } else if has_completed_type && enter_after_type && !has_completed_enter {
-        (
-            PlannedAction::Key {
-                key: "enter".to_owned(),
-            },
-            "enter_after_type",
-        )
-    } else if has_completed_type && (!enter_after_type || has_completed_enter) {
-        (
-            PlannedAction::Done {
-                reason: Some("explicit click/type macro completed all requested actions".to_owned()),
-            },
-            "complete_after_type_macro",
-        )
-    } else {
-        return None;
-    };
-    Some(PlannerTurn {
-        action,
-        raw_content: serde_json::json!({
-            "perception": "explicit_macro",
-            "macro": macro_name,
-            "snapshot_id": snapshot_id,
+struct ExplicitEffectCheck {
+    basis_frame: rt_core::FramePacket,
+    started: std::time::Instant,
+    description: String,
+}
+
+struct ExplicitTypeVerification {
+    text: String,
+    started: std::time::Instant,
+    confirmed: bool,
+}
+
+struct ExplicitPlanRuntime {
+    steps: Vec<ExplicitPlanStep>,
+    next_index: usize,
+    pending_effect: Option<ExplicitEffectCheck>,
+    pending_type: Option<ExplicitTypeVerification>,
+}
+
+impl ExplicitPlanRuntime {
+    fn new(steps: Vec<ExplicitPlanStep>) -> Self {
+        Self {
+            steps,
+            next_index: 0,
+            pending_effect: None,
+            pending_type: None,
+        }
+    }
+
+    fn current_click_target(&self) -> Option<&str> {
+        match self.steps.get(self.next_index) {
+            Some(ExplicitPlanStep::Click { target }) => Some(target),
+            _ => None,
+        }
+    }
+
+    fn type_verification_pending(&self) -> bool {
+        self.pending_type
+            .as_ref()
+            .is_some_and(|verification| !verification.confirmed)
+    }
+
+    fn note_type_verification(&mut self, elements: &[rt_core::AccessibilityElement]) -> bool {
+        let Some(verification) = self.pending_type.as_mut() else {
+            return false;
+        };
+        if verification.confirmed {
+            return true;
+        }
+        let wanted = verification.text.to_ascii_lowercase();
+        if wanted.trim().is_empty() {
+            verification.confirmed = true;
+            return true;
+        }
+        let confirmed = elements.iter().any(|element| {
+            let role = element.role.to_ascii_lowercase();
+            let editable = matches!(
+                role.as_str(),
+                "axtextfield"
+                    | "textfield"
+                    | "axtextarea"
+                    | "textarea"
+                    | "axcombobox"
+                    | "combobox"
+                    | "axsearchfield"
+                    | "searchfield"
+            );
+            if !editable {
+                return false;
+            }
+            [&element.value, &element.label, &element.title]
+                .into_iter()
+                .flatten()
+                .any(|text| text.to_ascii_lowercase().contains(&wanted))
+        });
+        if confirmed {
+            verification.confirmed = true;
+        }
+        confirmed
+    }
+
+    fn note_action(
+        &mut self,
+        action: &PlannedAction,
+        status: ExecutionStatus,
+        basis_frame: &rt_core::FramePacket,
+    ) -> bool {
+        let Some(expected) = self.steps.get(self.next_index) else {
+            return false;
+        };
+        let matches_expected = match (expected, action) {
+            (
+                ExplicitPlanStep::Click { .. },
+                PlannedAction::Click { .. } | PlannedAction::ElementPress { .. },
+            ) => status == ExecutionStatus::Executed,
+            (ExplicitPlanStep::Type { text }, PlannedAction::Type { text: actual }) => {
+                status == ExecutionStatus::Executed && text == actual
+            }
+            (ExplicitPlanStep::Key { key }, PlannedAction::Key { key: actual }) => {
+                status == ExecutionStatus::Executed && key == actual
+            }
+            (
+                ExplicitPlanStep::Scroll { delta_x, delta_y },
+                PlannedAction::Scroll {
+                    delta_x: actual_x,
+                    delta_y: actual_y,
+                },
+            ) => {
+                status == ExecutionStatus::Executed
+                    && delta_x.signum() == actual_x.signum()
+                    && delta_y.signum() == actual_y.signum()
+            }
+            (ExplicitPlanStep::Wait { ms }, PlannedAction::Wait { ms: actual_ms }) => {
+                status == ExecutionStatus::Waited && ms == actual_ms
+            }
+            _ => false,
+        };
+        if !matches_expected {
+            return false;
+        }
+        let description = format!("{:?}", action);
+        self.next_index += 1;
+        if let PlannedAction::Type { text } = action {
+            self.pending_type = Some(ExplicitTypeVerification {
+                text: text.clone(),
+                started: std::time::Instant::now(),
+                confirmed: false,
+            });
+        }
+        if matches!(
+            action,
+            PlannedAction::Click { .. }
+                | PlannedAction::ElementPress { .. }
+                | PlannedAction::Type { .. }
+                | PlannedAction::Key { .. }
+                | PlannedAction::Scroll { .. }
+        ) {
+            self.pending_effect = Some(ExplicitEffectCheck {
+                basis_frame: basis_frame.clone(),
+                started: std::time::Instant::now(),
+                description,
+            });
+        }
+        true
+    }
+
+    fn next_turn(&mut self, ring: &ObservationRing) -> Option<PlannerTurn> {
+        if let Some(verification) = self.pending_type.as_ref() {
+            if verification.confirmed {
+                self.pending_type = None;
+            } else if verification.started.elapsed() >= Duration::from_millis(700) {
+                self.pending_type = None;
+            } else {
+                return Some(PlannerTurn {
+                    action: PlannedAction::Wait { ms: 15 },
+                    raw_content: serde_json::json!({
+                        "perception": "explicit_plan_type_verification",
+                        "waiting_for_accessibility_value": verification.text,
+                    })
+                    .to_string(),
+                    final_output: None,
+                    planner_task: None,
+                    internal: true,
+                });
+            }
+        }
+        if self.next_index >= self.steps.len() {
+            let mut verification = "no physical verification required";
+            if let Some(check) = self.pending_effect.as_ref() {
+                let verified = ring
+                    .latest()
+                    .is_some_and(|latest| material_frame_change(&check.basis_frame, &latest));
+                if verified {
+                    verification = "final physical action produced a material visual change";
+                    self.pending_effect = None;
+                } else if check.started.elapsed() < Duration::from_millis(500) {
+                    return Some(PlannerTurn {
+                        action: PlannedAction::Wait { ms: 20 },
+                        raw_content: serde_json::json!({
+                            "perception": "explicit_plan_verification",
+                            "waiting_for_effect": check.description,
+                        })
+                        .to_string(),
+                        final_output: None,
+                        planner_task: None,
+                        internal: true,
+                    });
+                } else {
+                    verification = "final physical action was dispatched but its visual effect was not independently confirmed within 500 ms";
+                    self.pending_effect = None;
+                }
+            }
+            return Some(PlannerTurn {
+                action: PlannedAction::Done {
+                    reason: Some(format!("explicit plan completed; {verification}")),
+                },
+                raw_content: serde_json::json!({
+                    "perception": "explicit_plan",
+                    "complete": true,
+                    "verification": verification,
+                })
+                .to_string(),
+                final_output: None,
+                planner_task: None,
+                internal: false,
+            });
+        }
+        let (action, kind) = match self.steps.get(self.next_index)? {
+            ExplicitPlanStep::Click { .. } => return None,
+            ExplicitPlanStep::Type { text } => (PlannedAction::Type { text: text.clone() }, "type"),
+            ExplicitPlanStep::Key { key } => (PlannedAction::Key { key: key.clone() }, "key"),
+            ExplicitPlanStep::Scroll { delta_x, delta_y } => (
+                PlannedAction::Scroll {
+                    delta_x: *delta_x,
+                    delta_y: *delta_y,
+                },
+                "scroll",
+            ),
+            ExplicitPlanStep::Wait { ms } => (PlannedAction::Wait { ms: *ms }, "wait"),
+        };
+        Some(PlannerTurn {
+            action,
+            raw_content: serde_json::json!({
+                "perception": "explicit_plan",
+                "kind": kind,
+                "step_index": self.next_index + 1,
+                "step_count": self.steps.len(),
+            })
+            .to_string(),
+            final_output: None,
+            planner_task: None,
+            internal: false,
         })
-        .to_string(),
-        final_output: None,
-        planner_task: None,
-    })
+    }
 }
 
 struct AccessibilityFastScan {
@@ -2506,7 +2865,7 @@ async fn scan_accessibility_fast_path(
     instruction: &str,
     cache: Option<&AccessibilityCache>,
 ) -> anyhow::Result<AccessibilityFastScan> {
-    let snapshot = match cache.and_then(fresh_cached_accessibility) {
+    let mut snapshot = match cache.and_then(fresh_cached_accessibility) {
         Some(snapshot) => snapshot,
         None => {
             let snapshot = driver.accessibility_snapshot(target, None, 250).await?;
@@ -2535,6 +2894,7 @@ async fn scan_accessibility_fast_path(
             if let Some(found) = find_semantic_click_match(instruction, &queried.elements) {
                 selected_snapshot_revision = queried.ui_tree_revision;
                 selected = Some(found);
+                snapshot = queried;
                 break;
             }
         }
@@ -2546,7 +2906,10 @@ async fn scan_accessibility_fast_path(
             snapshot
                 .elements
                 .iter()
-                .filter(|element| matches!(element.role.as_str(), "AXTextField" | "AXTextArea" | "AXComboBox"))
+                .filter(|element| matches!(
+                    element.role.as_str(),
+                    "AXTextField" | "AXTextArea" | "AXComboBox"
+                ))
                 .map(|element| {
                     format!(
                         "{}:{} label={:?} web={} enabled={} actions={:?}",
@@ -2569,25 +2932,26 @@ async fn scan_accessibility_fast_path(
             .and_then(|element| element.frame)
             .and_then(|frame| normalized_element_center(target, frame));
         PlannerTurn {
-        action: PlannedAction::ElementPress {
-            element_token: semantic.element_token.clone(),
-            label: semantic.label.clone(),
-            ui_tree_revision: selected_snapshot_revision,
-            center_x: center.map(|center| center.0),
-            center_y: center.map(|center| center.1),
-        },
-        raw_content: serde_json::json!({
-            "perception": "accessibility",
-            "candidate": semantic.candidate,
-            "label": semantic.label,
-            "element_index": semantic.element_index,
-            "score": semantic.score,
-            "snapshot_id": snapshot.snapshot_id,
-            "truncated": snapshot.truncated
-        })
-        .to_string(),
-        final_output: None,
-        planner_task: None,
+            action: PlannedAction::ElementPress {
+                element_token: semantic.element_token.clone(),
+                label: semantic.label.clone(),
+                ui_tree_revision: selected_snapshot_revision,
+                center_x: center.map(|center| center.0),
+                center_y: center.map(|center| center.1),
+            },
+            raw_content: serde_json::json!({
+                "perception": "accessibility",
+                "candidate": semantic.candidate,
+                "label": semantic.label,
+                "element_index": semantic.element_index,
+                "score": semantic.score,
+                "snapshot_id": snapshot.snapshot_id,
+                "truncated": snapshot.truncated
+            })
+            .to_string(),
+            final_output: None,
+            planner_task: None,
+            internal: false,
         }
     });
     Ok(AccessibilityFastScan { snapshot, turn })
@@ -2612,8 +2976,8 @@ async fn decision_fast_turn(
 ) -> anyhow::Result<DecisionFastOutcome> {
     let has_activated_target = action_history_text.contains("accessibility press")
         || action_history_text.contains("click at normalized");
-    let has_completed_type = action_history_text.contains("Type {")
-        || action_history_text.contains("typed ");
+    let has_completed_type =
+        action_history_text.contains("Type {") || action_history_text.contains("typed ");
     let has_completed_enter = action_history_text.contains("Key { key: \"enter\"")
         || action_history_text.contains("pressed enter");
     let text_to_type = extract_text_to_type(instruction);
@@ -2636,6 +3000,7 @@ async fn decision_fast_turn(
                     .to_string(),
                     final_output: None,
                     planner_task: None,
+                    internal: false,
                 }),
                 use_vision: false,
                 note: "decision macro: target already activated, typing requested text".to_owned(),
@@ -2655,6 +3020,7 @@ async fn decision_fast_turn(
                     .to_string(),
                     final_output: None,
                     planner_task: None,
+                    internal: false,
                 }),
                 use_vision: false,
                 note: "decision macro: text step complete, pressing requested enter".to_owned(),
@@ -2665,7 +3031,8 @@ async fn decision_fast_turn(
                 turn: Some(PlannerTurn {
                     action: PlannedAction::Done {
                         reason: Some(
-                            "explicit click/type/enter macro completed all requested actions".to_owned(),
+                            "explicit click/type/enter macro completed all requested actions"
+                                .to_owned(),
                         ),
                     },
                     raw_content: serde_json::json!({
@@ -2676,6 +3043,7 @@ async fn decision_fast_turn(
                     .to_string(),
                     final_output: None,
                     planner_task: None,
+                    internal: false,
                 }),
                 use_vision: false,
                 note: "decision macro: explicit click/type/enter sequence complete".to_owned(),
@@ -2724,9 +3092,7 @@ async fn decision_fast_turn(
     let top_probabilities = ranked_probabilities
         .iter()
         .take(5)
-        .map(|(value, probability)| {
-            serde_json::json!({"value": value, "probability": probability})
-        })
+        .map(|(value, probability)| serde_json::json!({"value": value, "probability": probability}))
         .collect::<Vec<_>>();
     let low_confidence = decision.confidence < min_confidence;
     let mut note = format!(
@@ -2751,7 +3117,9 @@ async fn decision_fast_turn(
                 .elements
                 .iter()
                 .find(|element| element.element_index == element_index)
-                .ok_or_else(|| anyhow::anyhow!("decision element {element_index} missing from snapshot"))?;
+                .ok_or_else(|| {
+                    anyhow::anyhow!("decision element {element_index} missing from snapshot")
+                })?;
             let center = element
                 .frame
                 .and_then(|frame| normalized_element_center(target, frame));
@@ -2818,6 +3186,7 @@ async fn decision_fast_turn(
                 .to_string(),
                 final_output: None,
                 planner_task: None,
+                internal: false,
             }),
             use_vision: false,
             note,
@@ -2841,6 +3210,7 @@ async fn decision_fast_turn(
         .to_string(),
         final_output: None,
         planner_task: None,
+        internal: false,
     });
     Ok(DecisionFastOutcome {
         turn,
@@ -3131,6 +3501,7 @@ struct PlannerTurn {
     raw_content: String,
     final_output: Option<PlannerOutput>,
     planner_task: Option<JoinHandle<Result<PlannerOutput, PlannerError>>>,
+    internal: bool,
 }
 
 enum PlannerTurnOutcome {
@@ -3180,7 +3551,9 @@ async fn plan_turn(
     let visual_change_future = async move {
         loop {
             if let Some(after) = ring.latest() {
-                if after.sequence > basis_frame.sequence && rt_core::material_frame_change(&basis_frame, &after) {
+                if after.sequence > basis_frame.sequence
+                    && rt_core::material_frame_change(&basis_frame, &after)
+                {
                     return;
                 }
             }
@@ -3198,6 +3571,7 @@ async fn plan_turn(
                     action: output.action.clone(),
                     final_output: Some(output),
                     planner_task: None,
+            internal: false,
                 }));
             }
             update = updates_rx.recv(), if !updates_closed => {
@@ -3210,6 +3584,7 @@ async fn plan_turn(
                                     raw_content: update.fields.to_string(),
                                     final_output: None,
                                     planner_task: Some(planner_task),
+                                    internal: false,
                                 }));
                             }
                             Err(error) => {
@@ -3385,10 +3760,15 @@ async fn choose_target(
 ) -> anyhow::Result<rt_core::WindowTarget> {
     let windows = driver.list_windows(app).await?;
     if let Some(window_id) = window_id {
-        return windows
+        if let Some(window) = windows.iter().find(|window| window.window_id == window_id) {
+            return Ok(window.clone());
+        }
+        return driver
+            .list_windows_including_offscreen(app)
+            .await?
             .into_iter()
             .find(|window| window.window_id == window_id)
-            .with_context(|| format!("window id {window_id} was not visible in list_windows"));
+            .with_context(|| format!("window id {window_id} was not found in list_windows"));
     }
     frontmost_window(windows).ok_or_else(|| match app {
         Some(app) => anyhow::anyhow!("no visible on-screen window matched app `{app}`"),
@@ -3424,7 +3804,6 @@ mod tests {
         assert!(ocr_match_score(instruction, "TARGE").is_some());
         assert!(ocr_match_score(instruction, "fixture generation").is_none());
     }
-
 
     #[test]
     fn cycle_title_parser_reads_short_shown_and_clicked_timestamps() {

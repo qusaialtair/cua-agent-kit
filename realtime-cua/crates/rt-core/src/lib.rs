@@ -553,7 +553,6 @@ pub fn semantic_click_candidates(instruction: &str) -> Vec<SemanticCandidate> {
     candidates
 }
 
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DecisionOptionKind {
     Element,
@@ -607,7 +606,13 @@ pub fn extract_text_to_type(instruction: &str) -> Option<String> {
         if let Some(start) = lower.find(verb).map(|pos| pos + verb.len()) {
             let mut end = instruction.len();
             for delimiter in [
-                ", and then", ", and", " and then", " and press", ";", "\n", ".",
+                ", and then",
+                ", and",
+                " and then",
+                " and press",
+                ";",
+                "\n",
+                ".",
             ] {
                 if let Some(pos) = lower[start..].find(delimiter).map(|pos| start + pos) {
                     end = end.min(pos);
@@ -636,7 +641,551 @@ pub fn instruction_requests_enter(instruction: &str) -> bool {
     .any(|phrase| lower.contains(phrase))
 }
 
-fn decision_relevance(instruction: &str, text_to_type: Option<&str>, element: &AccessibilityElement) -> f64 {
+#[derive(Clone, Debug, PartialEq)]
+pub enum ExplicitPlanStep {
+    Click { target: String },
+    Type { text: String },
+    Key { key: String },
+    Scroll { delta_x: f64, delta_y: f64 },
+    Wait { ms: u64 },
+}
+
+pub fn parse_explicit_plan(instruction: &str) -> Option<Vec<ExplicitPlanStep>> {
+    let trimmed = instruction.trim();
+    if trimmed.is_empty() || trimmed.contains('?') {
+        return None;
+    }
+    let lower = format!(
+        " {} ",
+        trimmed.to_ascii_lowercase().replace(['\n', '\t'], " ")
+    );
+    if [
+        " if ",
+        " unless ",
+        " until ",
+        " when ",
+        " whenever ",
+        " after you ",
+        " once you ",
+    ]
+    .iter()
+    .any(|needle| lower.contains(needle))
+    {
+        return None;
+    }
+    if let Some(steps) = parse_natural_form_plan(trimmed) {
+        return Some(steps);
+    }
+    let mut steps = Vec::new();
+    for segment in split_explicit_segments(trimmed) {
+        steps.push(parse_explicit_segment(&segment)?);
+    }
+    (!steps.is_empty()).then_some(steps)
+}
+
+fn split_explicit_segments(instruction: &str) -> Vec<String> {
+    let mut punctuation_parts = Vec::new();
+    let mut current = String::new();
+    let mut quote_close = None;
+    for ch in instruction.chars() {
+        if let Some(close) = quote_close {
+            if ch == close {
+                quote_close = None;
+            }
+            current.push(ch);
+            continue;
+        }
+        match ch {
+            '"' | '\'' => {
+                quote_close = Some(ch);
+                current.push(ch);
+            }
+            '“' => {
+                quote_close = Some('”');
+                current.push(ch);
+            }
+            ',' | ';' | '.' => {
+                let part = current.trim();
+                if !part.is_empty() {
+                    punctuation_parts.push(part.to_owned());
+                }
+                current.clear();
+            }
+            _ => current.push(ch),
+        }
+    }
+    let part = current.trim();
+    if !part.is_empty() {
+        punctuation_parts.push(part.to_owned());
+    }
+
+    let mut segments = Vec::new();
+    for part in punctuation_parts {
+        segments.extend(split_action_conjunctions(&part));
+    }
+    segments
+}
+
+fn split_action_conjunctions(segment: &str) -> Vec<String> {
+    let mut segment = segment.trim();
+    for prefix in ["and then ", "then ", "and "] {
+        if segment.len() > prefix.len() && segment[..prefix.len()].eq_ignore_ascii_case(prefix) {
+            segment = segment[prefix.len()..].trim_start();
+            break;
+        }
+    }
+    let lower = segment.to_ascii_lowercase();
+    let mut quote_close = None;
+    let mut splits = Vec::new();
+    for (index, ch) in segment.char_indices() {
+        if let Some(close) = quote_close {
+            if ch == close {
+                quote_close = None;
+            }
+            continue;
+        }
+        if ch == '"' || ch == '\'' {
+            quote_close = Some(ch);
+            continue;
+        }
+        if ch == '“' {
+            quote_close = Some('”');
+            continue;
+        }
+        for conjunction in [" and then ", " then ", " and "] {
+            if lower[index..].starts_with(conjunction) {
+                let after = lower[index + conjunction.len()..].trim_start();
+                if starts_explicit_action(after) {
+                    splits.push((index, index + conjunction.len()));
+                }
+                break;
+            }
+        }
+    }
+    if splits.is_empty() {
+        return segment
+            .trim()
+            .is_empty()
+            .then(Vec::new)
+            .unwrap_or_else(|| vec![segment.trim().to_owned()]);
+    }
+    let mut parts = Vec::new();
+    let mut start = 0;
+    for (split_start, split_end) in splits {
+        let piece = segment[start..split_start].trim();
+        if !piece.is_empty() {
+            parts.push(piece.to_owned());
+        }
+        start = split_end;
+    }
+    let piece = segment[start..].trim();
+    if !piece.is_empty() {
+        parts.push(piece.to_owned());
+    }
+    parts
+}
+
+fn starts_explicit_action(text: &str) -> bool {
+    [
+        "click", "press", "tap", "choose", "select", "activate", "type", "write", "input",
+        "scroll", "wait",
+    ]
+    .iter()
+    .any(|verb| text.starts_with(verb))
+}
+
+fn parse_explicit_segment(segment: &str) -> Option<ExplicitPlanStep> {
+    let mut segment = segment.trim();
+    for prefix in ["and then", "then", "and", "please", "now"] {
+        if segment.len() > prefix.len() && segment[..prefix.len()].eq_ignore_ascii_case(prefix) {
+            segment = segment[prefix.len()..].trim_start();
+        }
+    }
+    if segment.is_empty() {
+        return None;
+    }
+    let lower = segment.to_ascii_lowercase();
+    if let Some(key) = parse_explicit_key(&lower) {
+        return Some(ExplicitPlanStep::Key { key });
+    }
+    if ["type ", "write ", "input "]
+        .iter()
+        .any(|prefix| lower.starts_with(prefix))
+    {
+        let text = extract_text_to_type(segment)?;
+        return (!text.is_empty()).then_some(ExplicitPlanStep::Type { text });
+    }
+    if lower.starts_with("scroll") {
+        return parse_explicit_scroll(&lower);
+    }
+    if lower.starts_with("wait") {
+        return parse_explicit_wait(&lower);
+    }
+    for verb in ["click", "press", "tap", "choose", "select", "activate"] {
+        if lower == verb || lower.starts_with(&format!("{verb} ")) {
+            let mut target = segment[verb.len()..].trim().to_ascii_lowercase();
+            for filler in ["the ", "a ", "an "] {
+                if let Some(rest) = target.strip_prefix(filler) {
+                    target = rest.to_owned();
+                    break;
+                }
+            }
+            for suffix in [" once", " please", " now"] {
+                if let Some(rest) = target.strip_suffix(suffix) {
+                    target = rest.trim().to_owned();
+                }
+            }
+            if target.contains(" or ") {
+                return None;
+            }
+            return (!target.is_empty()).then_some(ExplicitPlanStep::Click { target });
+        }
+    }
+    None
+}
+
+pub fn parse_compiled_plan_lines(instruction: &str, output: &str) -> Option<Vec<ExplicitPlanStep>> {
+    let instruction_lower = instruction.to_ascii_lowercase();
+    let query_tokens = instruction_tokens(&instruction_lower)
+        .into_iter()
+        .filter(|token| {
+            !is_click_verb(token)
+                && !is_target_stopword(token)
+                && !matches!(
+                    token.as_str(),
+                    "type" | "write" | "input" | "enter" | "press" | "into" | "it" | "once"
+                )
+        })
+        .collect::<Vec<_>>();
+    let mut steps = Vec::new();
+    for piece in output
+        .lines()
+        .flat_map(|line| line.split(';'))
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+    {
+        if steps.len() >= 12 {
+            return None;
+        }
+        let line = piece.trim_start_matches('-').trim_start_matches('*').trim();
+        let line = if line.len() > 2
+            && line.as_bytes()[0].is_ascii_digit()
+            && line.as_bytes()[1] == b'.'
+        {
+            line[2..].trim()
+        } else {
+            line
+        };
+        let lower = line.to_ascii_lowercase();
+        if let Some(target) = lower.strip_prefix("click ") {
+            let target = target.trim();
+            if target.is_empty() || target.len() > 80 || target.contains(" or ") {
+                return None;
+            }
+            let target_tokens = instruction_tokens(target);
+            let grounded = target_tokens.iter().any(|token| {
+                token.len() >= 3 && query_tokens.iter().any(|candidate| candidate == token)
+            });
+            if !grounded {
+                return None;
+            }
+            steps.push(ExplicitPlanStep::Click {
+                target: target.to_owned(),
+            });
+        } else if let Some(text) = line.strip_prefix("type ") {
+            let mut text = text.trim().to_owned();
+            for (open, close) in [('"', '"'), ('\'', '\''), ('“', '”')] {
+                if text.starts_with(open) && text.ends_with(close) && text.len() >= 2 {
+                    text = text[open.len_utf8()..text.len() - close.len_utf8()].to_owned();
+                    break;
+                }
+            }
+            if text.is_empty()
+                || text.len() > 500
+                || !instruction_lower.contains(&text.to_ascii_lowercase())
+            {
+                return None;
+            }
+            steps.push(ExplicitPlanStep::Type { text });
+        } else if let Some(key) = lower.strip_prefix("key ") {
+            let key = match key.trim() {
+                "enter" | "return" => "enter",
+                "tab" => "tab",
+                "escape" | "esc" => "escape",
+                "space" | "spacebar" => "space",
+                "backspace" | "delete" => "backspace",
+                _ => return None,
+            };
+            if key == "enter"
+                && !["enter", "return", "submit", "send", "confirm", "post"]
+                    .iter()
+                    .any(|needle| instruction_lower.contains(needle))
+            {
+                return None;
+            }
+            steps.push(ExplicitPlanStep::Key {
+                key: key.to_owned(),
+            });
+        } else if let Some(direction) = lower.strip_prefix("scroll ") {
+            if !instruction_lower.contains("scroll") {
+                return None;
+            }
+            let (delta_x, delta_y) = match direction.trim() {
+                "down" => (0.0, 1.0),
+                "up" => (0.0, -1.0),
+                "right" => (1.0, 0.0),
+                "left" => (-1.0, 0.0),
+                _ => return None,
+            };
+            steps.push(ExplicitPlanStep::Scroll { delta_x, delta_y });
+        } else if let Some(wait) = lower.strip_prefix("wait ") {
+            if !instruction_lower.contains("wait") {
+                return None;
+            }
+            let digits = wait
+                .trim()
+                .strip_suffix("ms")
+                .unwrap_or_else(|| wait.trim())
+                .trim();
+            let ms = digits.parse::<u64>().ok()?.clamp(1, 10_000);
+            steps.push(ExplicitPlanStep::Wait { ms });
+        } else {
+            return None;
+        }
+    }
+    (!steps.is_empty()).then_some(steps)
+}
+
+fn parse_natural_form_plan(instruction: &str) -> Option<Vec<ExplicitPlanStep>> {
+    parse_fill_with_plan(instruction).or_else(|| parse_type_into_plan(instruction))
+}
+
+fn parse_fill_with_plan(instruction: &str) -> Option<Vec<ExplicitPlanStep>> {
+    let lower = instruction.to_ascii_lowercase();
+    let rest_lower = lower.strip_prefix("fill ")?;
+    let rest = &instruction[5..];
+    let with_pos = rest_lower.find(" with ")?;
+    let target = clean_explicit_target(&rest[..with_pos])?;
+    let after = &rest[with_pos + 6..];
+    let (text, submit) = split_submit_tail(after)?;
+    let mut steps = vec![
+        ExplicitPlanStep::Click { target },
+        ExplicitPlanStep::Type { text },
+    ];
+    if submit {
+        steps.push(ExplicitPlanStep::Key {
+            key: "enter".to_owned(),
+        });
+    }
+    Some(steps)
+}
+
+fn parse_type_into_plan(instruction: &str) -> Option<Vec<ExplicitPlanStep>> {
+    let lower = instruction.to_ascii_lowercase();
+    for verb in ["enter", "type", "write", "input"] {
+        let prefix = format!("{verb} ");
+        let Some(body_lower) = lower.strip_prefix(&prefix) else {
+            continue;
+        };
+        let body = &instruction[prefix.len()..];
+        let (preposition, position) = [" into ", " in "]
+            .iter()
+            .filter_map(|preposition| {
+                body_lower
+                    .find(preposition)
+                    .map(|position| (*preposition, position))
+            })
+            .min_by_key(|(_, position)| *position)?;
+        let text = clean_typed_text(&body[..position])?;
+        let after = &body[position + preposition.len()..];
+        let (target_text, submit) = split_submit_tail(after)?;
+        let target = clean_explicit_target(&target_text)?;
+        let mut steps = vec![
+            ExplicitPlanStep::Click { target },
+            ExplicitPlanStep::Type { text },
+        ];
+        if submit {
+            steps.push(ExplicitPlanStep::Key {
+                key: "enter".to_owned(),
+            });
+        }
+        return Some(steps);
+    }
+    None
+}
+
+fn split_submit_tail(text: &str) -> Option<(String, bool)> {
+    let lower = text.to_ascii_lowercase();
+    for delimiter in [
+        " and then press enter",
+        " and then press return",
+        " and press enter",
+        " and press return",
+        " and hit enter",
+        " and hit return",
+        " then press enter",
+        " then press return",
+        " and then submit",
+        " and submit",
+        " then submit",
+    ] {
+        if let Some(position) = lower.find(delimiter) {
+            let tail = lower[position + delimiter.len()..]
+                .trim()
+                .trim_end_matches(['.', ',', ';'])
+                .trim();
+            if matches!(tail, "" | "it" | "now" | "please" | "the form" | "form") {
+                return Some((text[..position].trim().to_owned(), true));
+            }
+            return None;
+        }
+    }
+    Some((
+        text.trim()
+            .trim_end_matches(['.', ',', ';'])
+            .trim()
+            .to_owned(),
+        false,
+    ))
+}
+
+fn clean_explicit_target(text: &str) -> Option<String> {
+    let mut target = text
+        .trim()
+        .trim_end_matches(['.', ',', ';'])
+        .trim()
+        .to_ascii_lowercase();
+    for filler in ["the ", "a ", "an "] {
+        if let Some(rest) = target.strip_prefix(filler) {
+            target = rest.to_owned();
+            break;
+        }
+    }
+    for suffix in [" once", " please", " now"] {
+        if let Some(rest) = target.strip_suffix(suffix) {
+            target = rest.trim().to_owned();
+        }
+    }
+    if target.is_empty() || target.contains(" or ") {
+        return None;
+    }
+    Some(target)
+}
+
+fn clean_typed_text(text: &str) -> Option<String> {
+    let mut text = text.trim().to_owned();
+    for (open, close) in [('"', '"'), ('\'', '\''), ('“', '”')] {
+        if text.starts_with(open) && text.ends_with(close) && text.len() >= 2 {
+            text = text[open.len_utf8()..text.len() - close.len_utf8()].to_owned();
+            break;
+        }
+    }
+    (!text.is_empty() && text.len() <= 500).then_some(text)
+}
+
+fn parse_explicit_key(lower: &str) -> Option<String> {
+    let mut tokens = instruction_tokens(lower);
+    if tokens.len() < 2
+        || !matches!(
+            tokens.first().map(String::as_str),
+            Some("press" | "hit" | "tap")
+        )
+    {
+        return None;
+    }
+    tokens.remove(0);
+    while matches!(
+        tokens.last().map(String::as_str),
+        Some("key" | "once" | "please" | "now")
+    ) {
+        tokens.pop();
+    }
+    if tokens.len() != 1 {
+        return None;
+    }
+    match tokens[0].as_str() {
+        "enter" | "return" => Some("enter".to_owned()),
+        "tab" => Some("tab".to_owned()),
+        "escape" | "esc" => Some("escape".to_owned()),
+        "space" | "spacebar" => Some("space".to_owned()),
+        "backspace" | "delete" => Some("backspace".to_owned()),
+        "up" => Some("up".to_owned()),
+        "down" => Some("down".to_owned()),
+        "left" => Some("left".to_owned()),
+        "right" => Some("right".to_owned()),
+        _ => None,
+    }
+}
+
+fn parse_explicit_scroll(lower: &str) -> Option<ExplicitPlanStep> {
+    let tokens = instruction_tokens(lower);
+    if tokens.first().map(String::as_str) != Some("scroll") {
+        return None;
+    }
+    let mut multiplier: f64 = 1.0;
+    for token in tokens.iter().skip(1) {
+        match token.as_str() {
+            "twice" => multiplier = 2.0,
+            "thrice" => multiplier = 3.0,
+            "page" | "pages" => multiplier = multiplier.max(2.0),
+            _ => {
+                if let Ok(value) = token.parse::<f64>() {
+                    multiplier = value.clamp(1.0, 10.0);
+                }
+            }
+        }
+    }
+    let (mut delta_x, mut delta_y) = (0.0, 0.0);
+    if tokens.iter().any(|token| token == "down") {
+        delta_y = multiplier;
+    } else if tokens.iter().any(|token| token == "up") {
+        delta_y = -multiplier;
+    } else if tokens.iter().any(|token| token == "right") {
+        delta_x = multiplier;
+    } else if tokens.iter().any(|token| token == "left") {
+        delta_x = -multiplier;
+    } else {
+        return None;
+    }
+    Some(ExplicitPlanStep::Scroll { delta_x, delta_y })
+}
+
+fn parse_explicit_wait(lower: &str) -> Option<ExplicitPlanStep> {
+    let tokens = instruction_tokens(lower);
+    if tokens.first().map(String::as_str) != Some("wait") {
+        return None;
+    }
+    let mut amount = None;
+    for token in tokens.iter().skip(1) {
+        if let Ok(value) = token.parse::<f64>() {
+            amount = Some(value);
+            break;
+        }
+        if matches!(token.as_str(), "a" | "an" | "one") {
+            amount = Some(1.0);
+            break;
+        }
+    }
+    let seconds = tokens
+        .iter()
+        .any(|token| matches!(token.as_str(), "s" | "sec" | "secs" | "second" | "seconds"));
+    let ms = if let Some(amount) = amount {
+        if seconds {
+            (amount * 1000.0).round() as u64
+        } else {
+            amount.round() as u64
+        }
+    } else {
+        500
+    };
+    (ms > 0).then_some(ExplicitPlanStep::Wait { ms: ms.min(10_000) })
+}
+
+fn decision_relevance(
+    instruction: &str,
+    text_to_type: Option<&str>,
+    element: &AccessibilityElement,
+) -> f64 {
     let mut query = instruction.to_ascii_lowercase();
     if let Some(text) = text_to_type {
         query.push(' ');
@@ -654,7 +1203,8 @@ fn decision_relevance(instruction: &str, text_to_type: Option<&str>, element: &A
     let searchable_tokens = instruction_tokens(&searchable);
     let mut score = 0.0;
     for token in &query_tokens {
-        if is_click_verb(token) || is_target_stopword(token) || token == "type" || token == "write" {
+        if is_click_verb(token) || is_target_stopword(token) || token == "type" || token == "write"
+        {
             continue;
         }
         if searchable_tokens.iter().any(|candidate| candidate == token) {
@@ -729,7 +1279,10 @@ pub fn build_decision_options_with_controls(
                 .then(index_a.cmp(index_b))
         },
     );
-    let positive_count = ranked.iter().filter(|(score, _, _, _, _, _)| *score > 0.0).count();
+    let positive_count = ranked
+        .iter()
+        .filter(|(score, _, _, _, _, _)| *score > 0.0)
+        .count();
     let candidate_count = if positive_count > 0 {
         positive_count.clamp(2, 6)
     } else {
@@ -737,21 +1290,32 @@ pub fn build_decision_options_with_controls(
     };
     let mut options = Vec::new();
     for (_, _, _, _, element, label) in ranked.into_iter().take(candidate_count) {
-        let role = element.role.strip_prefix("AX").unwrap_or(&element.role).to_ascii_lowercase();
+        let role = element
+            .role
+            .strip_prefix("AX")
+            .unwrap_or(&element.role)
+            .to_ascii_lowercase();
         let context = if element.in_web_content {
             "page "
         } else if element.role == "AXMenuBarItem" {
             "menu bar "
         } else if element
             .parent_index
-            .and_then(|parent| elements.iter().find(|candidate| candidate.element_index == parent))
+            .and_then(|parent| {
+                elements
+                    .iter()
+                    .find(|candidate| candidate.element_index == parent)
+            })
             .is_some_and(|parent| parent.role == "AXToolbar")
         {
             "toolbar "
         } else {
             ""
         };
-        let text = if matches!(element.role.as_str(), "AXTextField" | "AXTextArea" | "AXComboBox") {
+        let text = if matches!(
+            element.role.as_str(),
+            "AXTextField" | "AXTextArea" | "AXComboBox"
+        ) {
             format!("{context}{role} '{label}'")
         } else {
             format!("{context}{role} '{label}'")
@@ -791,7 +1355,11 @@ pub fn build_decision_options_with_controls(
     options.extend([
         DecisionOption::simple("scroll_down", "scroll down", DecisionOptionKind::ScrollDown),
         DecisionOption::simple("scroll_up", "scroll up", DecisionOptionKind::ScrollUp),
-        DecisionOption::simple("wait", "wait for the screen to update", DecisionOptionKind::Wait),
+        DecisionOption::simple(
+            "wait",
+            "wait for the screen to update",
+            DecisionOptionKind::Wait,
+        ),
     ]);
     if include_done {
         options.push(DecisionOption::simple(
@@ -1554,12 +2122,23 @@ mod tests {
             r#"<tool_call>{"action_type":"input_text","text":"hello"}</tool_call>"#,
         )
         .unwrap();
-        assert_eq!(typed, PlannedAction::Type { text: "hello".into() });
+        assert_eq!(
+            typed,
+            PlannedAction::Type {
+                text: "hello".into()
+            }
+        );
         let scroll = parse_planned_action(
             r#"<tool_call>{"action_type":"scroll","direction":"down"}</tool_call>"#,
         )
         .unwrap();
-        assert_eq!(scroll, PlannedAction::Scroll { delta_x: 0.0, delta_y: 1.0 });
+        assert_eq!(
+            scroll,
+            PlannedAction::Scroll {
+                delta_x: 0.0,
+                delta_y: 1.0
+            }
+        );
         let done = parse_planned_action(
             r#"<tool_call>{"action_type":"status","goal_status":"complete"}</tool_call>"#,
         )
@@ -1583,8 +2162,127 @@ mod tests {
             Some("hello world".to_owned())
         );
         assert_eq!(extract_text_to_type("Click the button"), None);
-        assert!(instruction_requests_enter("Click the field, type hello world, and press enter"));
+        assert!(instruction_requests_enter(
+            "Click the field, type hello world, and press enter"
+        ));
         assert!(!instruction_requests_enter("Click the button"));
+    }
+
+    #[test]
+    fn explicit_plan_parses_natural_fill_and_type_into_forms() {
+        let fill = parse_explicit_plan("Fill the text field with hello world and submit it.")
+            .expect("fill form should parse");
+        assert_eq!(
+            fill,
+            vec![
+                ExplicitPlanStep::Click {
+                    target: "text field".to_owned(),
+                },
+                ExplicitPlanStep::Type {
+                    text: "hello world".to_owned(),
+                },
+                ExplicitPlanStep::Key {
+                    key: "enter".to_owned(),
+                },
+            ]
+        );
+        let typed = parse_explicit_plan("Type hello world into the text field and press enter.")
+            .expect("type-into form should parse");
+        assert_eq!(typed.len(), 3);
+        let search = parse_explicit_plan("Enter oranges in the search box.")
+            .expect("enter-text form should parse");
+        assert_eq!(search.len(), 2);
+    }
+
+    #[test]
+    fn compiled_plan_lines_are_strictly_grounded() {
+        let plan = parse_compiled_plan_lines(
+            "Fill the text field with hello world and submit it.",
+            "click text field\ntype hello world\nkey enter\n",
+        )
+        .expect("grounded compiler output should parse");
+        assert_eq!(plan.len(), 3);
+        assert!(parse_compiled_plan_lines(
+            "Click the red TARGET button once.",
+            "click red TARGET button\ntype Click\nkey enter\n",
+        )
+        .is_none());
+        assert!(parse_compiled_plan_lines(
+            "Fill the text field with hello world and submit it.",
+            "click #text-input\ntype hello world\nkey enter\n",
+        )
+        .is_none());
+        assert!(parse_compiled_plan_lines(
+            "Scroll down twice then click the save button.",
+            "scroll down\nscroll down\nclick save button\n",
+        )
+        .is_some());
+    }
+
+    #[test]
+    fn explicit_plan_parses_click_type_enter_sequence() {
+        let plan = parse_explicit_plan("Click the text field, type hello world, and press enter.")
+            .expect("explicit sequence should parse");
+        assert_eq!(
+            plan,
+            vec![
+                ExplicitPlanStep::Click {
+                    target: "text field".to_owned(),
+                },
+                ExplicitPlanStep::Type {
+                    text: "hello world".to_owned(),
+                },
+                ExplicitPlanStep::Key {
+                    key: "enter".to_owned(),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn explicit_plan_preserves_conjunctions_inside_quoted_text() {
+        let plan = parse_explicit_plan(
+            "Click the text field, type \"save and close\", and then press return.",
+        )
+        .expect("quoted explicit sequence should parse");
+        assert_eq!(
+            plan[1],
+            ExplicitPlanStep::Type {
+                text: "save and close".to_owned(),
+            }
+        );
+        assert_eq!(
+            plan[2],
+            ExplicitPlanStep::Key {
+                key: "enter".to_owned(),
+            }
+        );
+    }
+
+    #[test]
+    fn explicit_plan_parses_scroll_and_wait_steps() {
+        let plan = parse_explicit_plan("Scroll down twice, wait 250 ms, then press tab.")
+            .expect("scroll/wait sequence should parse");
+        assert_eq!(
+            plan,
+            vec![
+                ExplicitPlanStep::Scroll {
+                    delta_x: 0.0,
+                    delta_y: 2.0,
+                },
+                ExplicitPlanStep::Wait { ms: 250 },
+                ExplicitPlanStep::Key {
+                    key: "tab".to_owned(),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn explicit_plan_rejects_conditional_or_ambiguous_instructions() {
+        assert!(parse_explicit_plan("Scroll down until you see the save button.").is_none());
+        assert!(parse_explicit_plan("Click the save or close button.").is_none());
+        assert!(parse_explicit_plan("Should I click save?").is_none());
     }
 
     #[test]
@@ -1623,9 +2321,15 @@ mod tests {
         ];
         let options = build_decision_options("Click the TARGET button once.", &elements, true);
         assert_eq!(options[0].value, "e4");
-        assert!(options.iter().any(|option| option.kind == DecisionOptionKind::Eyes));
-        assert!(options.iter().any(|option| option.kind == DecisionOptionKind::Done));
-        assert!(options.iter().any(|option| option.kind == DecisionOptionKind::Unknown));
+        assert!(options
+            .iter()
+            .any(|option| option.kind == DecisionOptionKind::Eyes));
+        assert!(options
+            .iter()
+            .any(|option| option.kind == DecisionOptionKind::Done));
+        assert!(options
+            .iter()
+            .any(|option| option.kind == DecisionOptionKind::Unknown));
     }
 
     #[test]
@@ -1653,11 +2357,21 @@ mod tests {
             false,
             false,
         );
-        assert!(!options.iter().any(|option| option.kind == DecisionOptionKind::TypeText));
-        assert!(!options.iter().any(|option| option.kind == DecisionOptionKind::Done));
-        assert!(!options.iter().any(|option| option.kind == DecisionOptionKind::Enter));
-        assert!(options.iter().any(|option| option.kind == DecisionOptionKind::Element));
-        assert!(options.iter().any(|option| option.kind == DecisionOptionKind::Unknown));
+        assert!(!options
+            .iter()
+            .any(|option| option.kind == DecisionOptionKind::TypeText));
+        assert!(!options
+            .iter()
+            .any(|option| option.kind == DecisionOptionKind::Done));
+        assert!(!options
+            .iter()
+            .any(|option| option.kind == DecisionOptionKind::Enter));
+        assert!(options
+            .iter()
+            .any(|option| option.kind == DecisionOptionKind::Element));
+        assert!(options
+            .iter()
+            .any(|option| option.kind == DecisionOptionKind::Unknown));
     }
 
     #[test]

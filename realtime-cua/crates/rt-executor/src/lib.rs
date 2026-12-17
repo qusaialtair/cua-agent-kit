@@ -4,7 +4,10 @@ use rt_core::{
     frame_region_unchanged, material_frame_change, FramePacket, ObservationRing, PlannedAction,
     WindowTarget,
 };
-use rt_driver::{CuaDriverClient, DriverError, DriverPixelFrame, REALTIME_CURSOR_SESSION};
+use rt_driver::{
+    CuaDriverClient, DriverError, DriverPixelFrame, REALTIME_ACTION_SESSION,
+    REALTIME_CURSOR_SESSION,
+};
 use rt_input::{ActiveInputError, BackgroundClickProfile};
 use rt_safety::{tier1_decision, SafetyDecision};
 use serde_json::json;
@@ -65,6 +68,66 @@ pub struct ActionExecutor<'a> {
 }
 
 impl<'a> ActionExecutor<'a> {
+    async fn click_element_with_refresh(
+        &self,
+        target: &WindowTarget,
+        element_token: &str,
+        label: &str,
+        _ui_tree_revision: u64,
+    ) -> Result<(rt_driver::ToolOutcome, bool), ExecutorError> {
+        // Observation snapshots are intentionally polled continuously, but Cua
+        // Driver invalidates older element tokens within a session whenever a
+        // newer tree is read. Use a separate action session here so the scan
+        // observer cannot invalidate the token between refresh and click.
+        let snapshot = self
+            .driver
+            .accessibility_snapshot_in_session(target, None, 250, REALTIME_ACTION_SESSION)
+            .await?;
+        let token_index = element_token
+            .rsplit_once(':')
+            .and_then(|(_, index)| index.parse::<u32>().ok());
+        let fresh = snapshot
+            .elements
+            .iter()
+            .find(|element| {
+                let same_index = token_index.is_some_and(|index| element.element_index == index);
+                let same_label = element.label.as_deref() == Some(label)
+                    || element.title.as_deref() == Some(label);
+                same_index && same_label && element.enabled
+            })
+            .or_else(|| {
+                let mut matches = snapshot.elements.iter().filter(|element| {
+                    (element.label.as_deref() == Some(label)
+                        || element.title.as_deref() == Some(label))
+                        && element.enabled
+                });
+                match (matches.next(), matches.next()) {
+                    (Some(element), None) => Some(element),
+                    _ => None,
+                }
+            });
+        let Some(fresh) = fresh else {
+            return Err(DriverError::Tool {
+                tool: "click".to_owned(),
+                message: format!(
+                    "element `{label}` disappeared or became ambiguous before the refreshed click"
+                ),
+            }
+            .into());
+        };
+        let outcome = self
+            .driver
+            .click_element_in_session(
+                target,
+                &fresh.element_token,
+                snapshot.ui_tree_revision,
+                REALTIME_ACTION_SESSION,
+            )
+            .await?
+            .ensure_success("click")?;
+        Ok((outcome, true))
+    }
+
     pub async fn execute(
         &self,
         action: &PlannedAction,
@@ -79,7 +142,10 @@ impl<'a> ActionExecutor<'a> {
             return Err(ExecutorError::NoObservationBasis);
         }
         let mut local_region_override = false;
+        let coordinate_input_surface =
+            target.is_on_screen && target.on_current_space.unwrap_or(true);
         let coordinate_element_press = self.click_delivery == ClickDelivery::DirectBackground
+            && coordinate_input_surface
             && matches!(
                 action,
                 PlannedAction::ElementPress {
@@ -96,7 +162,9 @@ impl<'a> ActionExecutor<'a> {
         // keyboard-focus proof exists.
         let frame_generation_required = !matches!(
             action,
-            PlannedAction::ElementPress { .. } | PlannedAction::Type { .. } | PlannedAction::Key { .. }
+            PlannedAction::ElementPress { .. }
+                | PlannedAction::Type { .. }
+                | PlannedAction::Key { .. }
         ) || coordinate_element_press;
         if frame_generation_required && proof.generation != basis_generation {
             let coordinate_point = match action {
@@ -143,7 +211,9 @@ impl<'a> ActionExecutor<'a> {
         // on an obsolete scene is not accepted as task completion.
         let terminal_decision = matches!(
             action,
-            PlannedAction::Done { .. } | PlannedAction::Infeasible { .. } | PlannedAction::Noop { .. }
+            PlannedAction::Done { .. }
+                | PlannedAction::Infeasible { .. }
+                | PlannedAction::Noop { .. }
         );
         if !terminal_decision && !proof.is_fresh(self.freshness_window) {
             let verified_age_ms = proof
@@ -278,7 +348,9 @@ impl<'a> ActionExecutor<'a> {
                 center_x,
                 center_y,
             } => {
-                if self.click_delivery == ClickDelivery::DirectBackground {
+                if self.click_delivery == ClickDelivery::DirectBackground
+                    && coordinate_input_surface
+                {
                     if let (Some(x), Some(y)) = (center_x, center_y) {
                         let screen_x = target.bounds.x + x.clamp(0.0, 1.0) * target.bounds.width;
                         let screen_y = target.bounds.y + y.clamp(0.0, 1.0) * target.bounds.height;
@@ -310,15 +382,18 @@ impl<'a> ActionExecutor<'a> {
                         ));
                     }
                 }
-                let outcome = self
-                    .driver
-                    .click_element(target, element_token, *ui_tree_revision)
-                    .await?
-                    .ensure_success("click")?;
+                let (outcome, refreshed) = self
+                    .click_element_with_refresh(target, element_token, label, *ui_tree_revision)
+                    .await?;
                 Ok(report(
                     ExecutionStatus::Executed,
                     format!(
-                        "pressed accessibility element `{label}` through the driver{}",
+                        "pressed accessibility element `{label}` through the driver{}{}",
+                        if refreshed {
+                            " after refreshing a stale token"
+                        } else {
+                            ""
+                        },
                         suffix(&outcome.text)
                     ),
                     Some(elapsed_ms(started)),
@@ -333,7 +408,9 @@ impl<'a> ActionExecutor<'a> {
                         .await
                         .map_err(|_| ExecutorError::Join)??;
                     format!("typed {count} characters through DirectForeground")
-                } else if self.click_delivery == ClickDelivery::DirectBackground {
+                } else if self.click_delivery == ClickDelivery::DirectBackground
+                    && coordinate_input_surface
+                {
                     let text = text.clone();
                     let count = text.chars().count();
                     let pid = target.pid;
@@ -371,7 +448,9 @@ impl<'a> ActionExecutor<'a> {
                         .await
                         .map_err(|_| ExecutorError::Join)??;
                     format!("pressed {key_label} through DirectForeground")
-                } else if self.click_delivery == ClickDelivery::DirectBackground {
+                } else if self.click_delivery == ClickDelivery::DirectBackground
+                    && coordinate_input_surface
+                {
                     let key_value = key.clone();
                     let key_label = key.clone();
                     let pid = target.pid;

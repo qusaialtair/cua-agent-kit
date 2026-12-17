@@ -241,7 +241,6 @@ impl OllamaPlanner {
     }
 }
 
-
 const DECISION_SYSTEM_PROMPT: &str = "Pick the next GUI action letter. Never choose done unless history proves completion. Prefer page elements; use eyes only when no element fits.";
 
 #[derive(Clone, Debug)]
@@ -254,6 +253,116 @@ pub struct DecisionResult {
     pub total_duration_ms: Option<f64>,
     pub prompt_eval_count: Option<u64>,
 }
+
+pub struct PlanCompilation {
+    pub text: String,
+    pub total_duration_ms: Option<f64>,
+}
+
+#[derive(Clone)]
+pub struct OllamaPlanCompiler {
+    base_url: String,
+    model: String,
+    client: reqwest::Client,
+}
+
+impl OllamaPlanCompiler {
+    pub fn new(base_url: impl Into<String>, model: impl Into<String>) -> Self {
+        let client = reqwest::Client::builder()
+            .timeout(Duration::from_secs(30))
+            .build()
+            .unwrap_or_else(|_| reqwest::Client::new());
+        Self {
+            base_url: base_url.into().trim_end_matches('/').to_owned(),
+            model: model.into(),
+            client,
+        }
+    }
+
+    pub async fn warm(&self) -> Result<(), PlannerError> {
+        let url = format!("{}/api/generate", self.base_url);
+        let body = json!({
+            "model": self.model,
+            "prompt": "ping",
+            "stream": false,
+            "think": false,
+            "options": {"num_predict": 1, "temperature": 0, "seed": 0},
+            "keep_alive": "10m"
+        });
+        let response = self
+            .client
+            .post(&url)
+            .json(&body)
+            .send()
+            .await?
+            .error_for_status()?;
+        let _ = response.bytes().await?;
+        Ok(())
+    }
+
+    pub async fn compile(&self, instruction: &str) -> Result<PlanCompilation, PlannerError> {
+        let url = format!("{}/api/generate", self.base_url);
+        let body = json!({
+            "model": self.model,
+            "system": PLAN_COMPILER_SYSTEM_PROMPT,
+            "prompt": format!("Instruction: {instruction}\nPlan:\n"),
+            "stream": false,
+            "think": false,
+            "options": {"num_predict": 100, "temperature": 0, "seed": 0},
+            "keep_alive": "10m"
+        });
+        let value: Value = self
+            .client
+            .post(&url)
+            .json(&body)
+            .send()
+            .await?
+            .error_for_status()?
+            .json()
+            .await?;
+        let text = value
+            .get("response")
+            .and_then(Value::as_str)
+            .ok_or(PlannerError::MissingContent)?
+            .trim()
+            .to_owned();
+        Ok(PlanCompilation {
+            text,
+            total_duration_ms: value
+                .get("total_duration")
+                .and_then(Value::as_f64)
+                .map(|nanoseconds| nanoseconds / 1_000_000.0),
+        })
+    }
+}
+
+const PLAN_COMPILER_SYSTEM_PROMPT: &str = r#"Translate GUI instructions into executable steps. Output only lines, no explanations.
+Grammar:
+click TARGET_TEXT
+type TEXT
+key enter
+key tab
+key escape
+scroll up
+scroll down
+wait MS
+
+Rules: include only actions explicitly required by the instruction. Do not add a key, scroll, or wait unless requested. Use click before type only if the instruction names a field or box to click. Preserve typed text exactly.
+Examples:
+Instruction: Fill the text field with hello world and submit it.
+Plan:
+click text field
+type hello world
+key enter
+Instruction: Click the red TARGET button once.
+Plan:
+click red TARGET button
+Instruction: Scroll down twice then click the save button.
+Plan:
+scroll down
+scroll down
+click save button
+"#;
 
 #[derive(Clone)]
 pub struct OllamaDecisionClient {
@@ -299,8 +408,7 @@ impl OllamaDecisionClient {
                             .get(*field)
                             .and_then(Value::as_str)
                             .is_some_and(|name| {
-                                name == self.model
-                                    || name.starts_with(&format!("{}:", self.model))
+                                name == self.model || name.starts_with(&format!("{}:", self.model))
                             })
                     })
                 })
@@ -569,12 +677,7 @@ fn decision_prompt(state: &Value, options: &[DecisionOption]) -> String {
         .map(|(option, symbol)| format!("{symbol}={}: {}", option.value, option.text))
         .collect::<Vec<_>>()
         .join("\n");
-    let text = |key: &str| {
-        state
-            .get(key)
-            .and_then(Value::as_str)
-            .unwrap_or("none")
-    };
+    let text = |key: &str| state.get(key).and_then(Value::as_str).unwrap_or("none");
     let step = text("step");
     let history = text("history");
     let window = text("window");
@@ -1235,7 +1338,6 @@ impl PartialEmitter {
     }
 }
 
-
 fn completed_tool_call_fields(document: &str) -> Option<(String, Value)> {
     let json = extract_tool_call_json(document)?;
     let value: Value = serde_json::from_str(json).ok()?;
@@ -1443,7 +1545,6 @@ mod tests {
         assert!(probabilities[1] > 0.85);
     }
 
-
     #[test]
     fn llama_completion_logprobs_select_highest_scoring_symbol() {
         let payload = serde_json::json!({
@@ -1460,6 +1561,13 @@ mod tests {
         let logits = llama_decision_logits(&["A".into(), "B".into()], &payload).unwrap();
         assert_eq!(logits, vec![-2.0, -0.1]);
         assert!(softmax(&logits)[1] > 0.85);
+    }
+
+    #[test]
+    fn plan_compiler_prompt_is_strictly_line_oriented() {
+        assert!(PLAN_COMPILER_SYSTEM_PROMPT.contains("Output only lines"));
+        assert!(PLAN_COMPILER_SYSTEM_PROMPT.contains("click TARGET_TEXT"));
+        assert!(PLAN_COMPILER_SYSTEM_PROMPT.contains("Do not add a key"));
     }
 
     #[test]
