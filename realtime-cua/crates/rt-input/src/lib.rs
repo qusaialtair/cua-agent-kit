@@ -2,6 +2,40 @@
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
+/// Timing/choreography controls for the experimental PID-routed background
+/// click lane. `reliable` preserves the compatibility-oriented priming
+/// sequence; `fast` uses the smaller reference-style move/down/up sequence.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BackgroundClickProfile {
+    pub settle_ms: u64,
+    pub dwell_ms: u64,
+    pub offscreen_prime: bool,
+}
+
+pub const BACKGROUND_CLICK_RELIABLE: BackgroundClickProfile = BackgroundClickProfile {
+    settle_ms: 15,
+    dwell_ms: 20,
+    offscreen_prime: true,
+};
+
+pub const BACKGROUND_CLICK_FAST: BackgroundClickProfile = BackgroundClickProfile {
+    settle_ms: 12,
+    dwell_ms: 10,
+    offscreen_prime: false,
+};
+
+pub const BACKGROUND_CLICK_TURBO: BackgroundClickProfile = BackgroundClickProfile {
+    settle_ms: 0,
+    dwell_ms: 0,
+    offscreen_prime: false,
+};
+
+pub const BACKGROUND_CLICK_TRACEABLE: BackgroundClickProfile = BackgroundClickProfile {
+    settle_ms: 24,
+    dwell_ms: 35,
+    offscreen_prime: true,
+};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
 pub enum InputEventKind {
@@ -75,7 +109,9 @@ pub struct InputSnapshot {
 
 #[cfg(target_os = "macos")]
 mod macos {
-    use super::{InputEventKind, InputMonitorState};
+    use super::{
+        BackgroundClickProfile, InputEventKind, InputMonitorState, BACKGROUND_CLICK_RELIABLE,
+    };
     use core_foundation::runloop::{kCFRunLoopDefaultMode, CFRunLoop};
     use core_graphics::event::{
         CGEventTap, CGEventTapLocation, CGEventTapOptions, CGEventTapPlacement, CGEventType,
@@ -245,7 +281,6 @@ mod macos {
 
     const SYNTHETIC_EVENT_TAG: i64 = 0x5254_4355_4149; // "RTCUAI"
     const CURSOR_SETTLE: Duration = Duration::from_millis(30);
-    const BACKGROUND_CLICK_DWELL_MS: u64 = 20;
 
     type SkyLightPostToPid = unsafe extern "C" fn(libc::pid_t, *mut std::ffi::c_void);
     type SkyLightSetWindowLocation = unsafe extern "C" fn(*mut std::ffi::c_void, f64, f64);
@@ -379,6 +414,11 @@ mod macos {
     /// WebKit and Chromium expect, but deliberately skips Cua Driver's semantic
     /// verification and focus-restoration machinery. Continuous capture and
     /// the realtime freshness gate provide the observation side instead.
+    /// Post a PID-routed background click without activating the target. This
+    /// uses the same shape of WindowServer/SkyLight gesture evidence that
+    /// WebKit and Chromium expect, but deliberately skips Cua Driver's semantic
+    /// verification and focus-restoration machinery. Continuous capture and
+    /// the realtime freshness gate provide the observation side instead.
     pub fn post_left_click_background(
         pid: i32,
         x: f64,
@@ -386,6 +426,26 @@ mod macos {
         window_id: u32,
         window_x: f64,
         window_y: f64,
+    ) -> Result<(), ActiveInputError> {
+        post_left_click_background_with_profile(
+            pid,
+            x,
+            y,
+            window_id,
+            window_x,
+            window_y,
+            BACKGROUND_CLICK_RELIABLE,
+        )
+    }
+
+    pub fn post_left_click_background_with_profile(
+        pid: i32,
+        x: f64,
+        y: f64,
+        window_id: u32,
+        window_x: f64,
+        window_y: f64,
+        profile: BackgroundClickProfile,
     ) -> Result<(), ActiveInputError> {
         use core_graphics::event::{CGEvent, CGEventType, CGMouseButton};
         use core_graphics::event_source::{CGEventSource, CGEventSourceStateID};
@@ -408,38 +468,50 @@ mod macos {
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
             .subsec_nanos() as i64;
-        let steps = [
-            Step {
-                event_type: CGEventType::MouseMoved,
-                x,
-                y,
-                phase: 2,
-                click_state: 0,
-                delay_ms: 15,
-            },
-            Step {
-                event_type: CGEventType::LeftMouseDown,
-                x: -1.0,
-                y: -1.0,
-                phase: 1,
-                click_state: 1,
-                delay_ms: 1,
-            },
-            Step {
-                event_type: CGEventType::LeftMouseUp,
-                x: -1.0,
-                y: -1.0,
-                phase: 2,
-                click_state: 1,
-                delay_ms: BACKGROUND_CLICK_DWELL_MS,
-            },
+        let mut steps = vec![Step {
+            event_type: CGEventType::MouseMoved,
+            x,
+            y,
+            phase: 2,
+            click_state: 0,
+            delay_ms: profile.settle_ms,
+        }];
+        if profile.offscreen_prime {
+            // Compatibility-oriented recipe: some Chromium/WebKit surfaces are
+            // more reliable when a complete offscreen press/release pair primes
+            // their WindowServer input state before the real targetted pair.
+            steps.extend([
+                Step {
+                    event_type: CGEventType::LeftMouseDown,
+                    x: -1.0,
+                    y: -1.0,
+                    phase: 1,
+                    click_state: 1,
+                    delay_ms: 1,
+                },
+                Step {
+                    event_type: CGEventType::LeftMouseUp,
+                    x: -1.0,
+                    y: -1.0,
+                    phase: 2,
+                    click_state: 1,
+                    delay_ms: profile.dwell_ms,
+                },
+            ]);
+        }
+        let real_down_delay = if profile.offscreen_prime {
+            1
+        } else {
+            profile.dwell_ms
+        };
+        steps.extend([
             Step {
                 event_type: CGEventType::LeftMouseDown,
                 x,
                 y,
                 phase: 3,
                 click_state: 1,
-                delay_ms: 1,
+                delay_ms: real_down_delay,
             },
             Step {
                 event_type: CGEventType::LeftMouseUp,
@@ -449,7 +521,7 @@ mod macos {
                 click_state: 1,
                 delay_ms: 0,
             },
-        ];
+        ]);
         for step in steps {
             let point = CGPoint::new(step.x, step.y);
             let event = CGEvent::new_mouse_event(
@@ -600,9 +672,10 @@ mod macos {
 
 #[cfg(target_os = "macos")]
 pub use macos::{
-    post_key_foreground, post_left_click_background, post_left_click_foreground,
-    post_scroll_foreground, post_type_text_foreground, skylight_post_available,
-    start_input_monitor, ActiveInputError, InputMonitor, InputMonitorError,
+    post_key_foreground, post_left_click_background, post_left_click_background_with_profile,
+    post_left_click_foreground, post_scroll_foreground, post_type_text_foreground,
+    skylight_post_available, start_input_monitor, ActiveInputError, InputMonitor,
+    InputMonitorError,
 };
 
 #[cfg(not(target_os = "macos"))]

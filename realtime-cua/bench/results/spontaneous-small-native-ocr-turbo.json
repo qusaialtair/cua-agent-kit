@@ -1,0 +1,479 @@
+{
+  "config": {
+    "app": "Google Chrome",
+    "window_id": 1631,
+    "iterations": 10,
+    "warmups": 1,
+    "click_delivery": "direct-background",
+    "capture_width": 1024,
+    "agent_steps": 8,
+    "perception_mode": "vision",
+    "model": "deixis-0.8b",
+    "model_path": "/Users/qusaialtair/Downloads/cua+/models/deixis-0.8b/Deixis-0.8B-Q4_K_M.gguf",
+    "mmproj_path": "/Users/qusaialtair/Downloads/cua+/models/deixis-0.8b/mmproj-Deixis-0.8B-F16.gguf",
+    "llama_url": "http://127.0.0.1:11500",
+    "image_min": 192,
+    "image_max": 256,
+    "json_out": "/tmp/rt-ocr-turbo-scale.json",
+    "telemetry_dir": "/tmp/rt-telemetry-ocr-turbo-scale",
+    "annotate_target": true,
+    "vision_roi": true,
+    "input_profile": "turbo",
+    "input_settle_ms": null,
+    "input_dwell_ms": null
+  },
+  "samples": [
+    {
+      "iteration": 1,
+      "encode_ms": 0.0,
+      "planner_ms": 0.0,
+      "dispatch_ms": 13.095,
+      "pipeline_ms": 13.095,
+      "perceive_to_click_ms": 78,
+      "server_total_ms": null,
+      "eval_tokens": null,
+      "verified_effect": true,
+      "process_wall_ms": 1476.090908050537,
+      "target_show_at_ms": 1797490462734,
+      "execution_at_ms": 1797490462812,
+      "planner_raw": "{\"action\":\"click\",\"ocr_confidence\":1.0,\"ocr_text\":\"TARGE\",\"x\":0.326171875,\"y\":0.40668868703550787}",
+      "planner_action": "Click { x: 0.326171875, y: 0.40668868703550787 }",
+      "execution": "Executed \u2014 clicked normalized (0.326,0.407) at screen logical (824.5,390.3) through DirectBackground (dispatch Some(13.095) ms)",
+      "target": {
+        "frame": {
+          "h": 28.0,
+          "w": 49.0,
+          "x": 798.0,
+          "y": 377.0
+        },
+        "center_norm": [
+          0.3234072022160665,
+          0.40749414519906324
+        ]
+      },
+      "reset": {
+        "reset": true,
+        "generation": 108,
+        "planned_show_at_ms": 1797490462734
+      },
+      "planner_turns": 1,
+      "output_tail": "target: Google Chrome \u2014 rt-cua-target-108-hidden-1797490462734 (pid 643, window 1631)\ninstruction: Click the red TARGET button once.\nfirst frame: seq=1 1024x1211, native 1444x1708\ndriver pixel-frame prime skipped for direct input hot path\nocr fast path: no exact target text in 9 boxes (309.0 ms)\nwaiting for a validated visual-change event before vision grounding\nocr fast path: no exact target in change ROI (0 boxes, 10.9 ms); scanning full frame\nocr fast path: no exact target text in 9 boxes (30.4 ms)\nocr fast path: `TARGE` center normalized (0.3262,0.4067) in 9.5 ms, ROI\nvisual-change event validated by OCR after 61.6 ms\nstep 1: encode 0.0 ms, planner time-to-action 0.0 ms, jpeg 0 KiB\nplanner raw: {\"action\":\"click\",\"ocr_confidence\":1.0,\"ocr_text\":\"TARGE\",\"x\":0.326171875,\"y\":0.40668868703550787}\nplanner action: Click { x: 0.326171875, y: 0.40668868703550787 }\nexecution: Executed \u2014 clicked normalized (0.326,0.407) at screen logical (824.5,390.3) through DirectBackground (dispatch Some(13.095) ms)\nexecution_at_ms: 1797490462812\npost-action evidence: visual change observed; single-click instruction complete\ncapture stopped; frames remained memory-only\n",
+      "error": null
+    },
+    {
+      "iteration": 2,
+      "encode_ms": 0.0,
+      "planner_ms": 0.0,
+      "dispatch_ms": 16.168583,
+      "pipeline_ms": 16.168583,
+      "perceive_to_click_ms": 70,
+      "server_total_ms": null,
+      "eval_tokens": null,
+      "verified_effect": true,
+      "process_wall_ms": 612.0352745056152,
+      "target_show_at_ms": 1797490464147,
+      "execution_at_ms": 1797490464217,
+      "planner_raw": "{\"action\":\"click\",\"ocr_confidence\":1.0,\"ocr_text\":\"TARGE\",\"x\":0.16650390625,\"y\":0.6552436003303055}",
+      "planner_action": "Click { x: 0.16650390625, y: 0.6552436003303055 }",
+      "execution": "Executed \u2014 clicked normalized (0.167,0.655) at screen logical (709.2,602.6) through DirectBackground (dispatch Some(16.168583) ms)",
+      "target": {
+        "frame": {
+          "h": 29.0,
+          "w": 48.0,
+          "x": 683.0,
+          "y": 589.0
+        },
+        "center_norm": [
+          0.1634349030470914,
+          0.6563231850117096
+        ]
+      },
+      "reset": {
+        "reset": true,
+        "generation": 109,
+        "planned_show_at_ms": 1797490464147
+      },
+      "planner_turns": 1,
+      "output_tail": "target: Google Chrome \u2014 rt-cua-target-109-hidden-1797490464147 (pid 643, window 1631)\ninstruction: Click the red TARGET button once.\nfirst frame: seq=1 1024x1211, native 1444x1708\ndriver pixel-frame prime skipped for direct input hot path\nocr fast path: no exact target text in 9 boxes (78.8 ms)\nwaiting for a validated visual-change event before vision grounding\nocr fast path: `TARGE` center normalized (0.1665,0.6552) in 8.7 ms, ROI\nvisual-change event validated by OCR after 11.9 ms\nstep 1: encode 0.0 ms, planner time-to-action 0.0 ms, jpeg 0 KiB\nplanner raw: {\"action\":\"click\",\"ocr_confidence\":1.0,\"ocr_text\":\"TARGE\",\"x\":0.16650390625,\"y\":0.6552436003303055}\nplanner action: Click { x: 0.16650390625, y: 0.6552436003303055 }\nexecution: Executed \u2014 clicked normalized (0.167,0.655) at screen logical (709.2,602.6) through DirectBackground (dispatch Some(16.168583) ms)\nexecution_at_ms: 1797490464217\npost-action evidence: visual change observed; single-click instruction complete\ncapture stopped; frames remained memory-only\n",
+      "error": null
+    },
+    {
+      "iteration": 3,
+      "encode_ms": 0.0,
+      "planner_ms": 0.0,
+      "dispatch_ms": 18.056083,
+      "pipeline_ms": 18.056083,
+      "perceive_to_click_ms": 77,
+      "server_total_ms": null,
+      "eval_tokens": null,
+      "verified_effect": true,
+      "process_wall_ms": 742.5200939178467,
+      "target_show_at_ms": 1797490465618,
+      "execution_at_ms": 1797490465695,
+      "planner_raw": "{\"action\":\"click\",\"ocr_confidence\":1.0,\"ocr_text\":\"TARGE\",\"x\":0.5361328125,\"y\":0.509496284062758}",
+      "planner_action": "Click { x: 0.5361328125, y: 0.509496284062758 }",
+      "execution": "Executed \u2014 clicked normalized (0.536,0.509) at screen logical (976.1,478.1) through DirectBackground (dispatch Some(18.056083) ms)",
+      "target": {
+        "frame": {
+          "h": 28.0,
+          "w": 48.0,
+          "x": 950.0,
+          "y": 465.0
+        },
+        "center_norm": [
+          0.5332409972299169,
+          0.5105386416861827
+        ]
+      },
+      "reset": {
+        "reset": true,
+        "generation": 110,
+        "planned_show_at_ms": 1797490465618
+      },
+      "planner_turns": 1,
+      "output_tail": "target: Google Chrome \u2014 rt-cua-target-110-hidden-1797490465618 (pid 643, window 1631)\ninstruction: Click the red TARGET button once.\nfirst frame: seq=1 1024x1211, native 1444x1708\ndriver pixel-frame prime skipped for direct input hot path\nocr fast path: no exact target text in 9 boxes (101.6 ms)\nwaiting for a validated visual-change event before vision grounding\nocr fast path: `TARGE` center normalized (0.5361,0.5095) in 7.9 ms, ROI\nvisual-change event validated by OCR after 195.6 ms\nstep 1: encode 0.0 ms, planner time-to-action 0.0 ms, jpeg 0 KiB\nplanner raw: {\"action\":\"click\",\"ocr_confidence\":1.0,\"ocr_text\":\"TARGE\",\"x\":0.5361328125,\"y\":0.509496284062758}\nplanner action: Click { x: 0.5361328125, y: 0.509496284062758 }\nexecution: Executed \u2014 clicked normalized (0.536,0.509) at screen logical (976.1,478.1) through DirectBackground (dispatch Some(18.056083) ms)\nexecution_at_ms: 1797490465695\npost-action evidence: visual change observed; single-click instruction complete\ncapture stopped; frames remained memory-only\n",
+      "error": null
+    },
+    {
+      "iteration": 4,
+      "encode_ms": 0.0,
+      "planner_ms": 0.0,
+      "dispatch_ms": 11.806208,
+      "pipeline_ms": 11.806208,
+      "perceive_to_click_ms": 118,
+      "server_total_ms": null,
+      "eval_tokens": null,
+      "verified_effect": true,
+      "process_wall_ms": 901.1380672454834,
+      "target_show_at_ms": 1797490467233,
+      "execution_at_ms": 1797490467351,
+      "planner_raw": "{\"action\":\"click\",\"ocr_confidence\":1.0,\"ocr_text\":\"TARGE\",\"x\":0.37646484375,\"y\":0.7586633663366337}",
+      "planner_action": "Click { x: 0.37646484375, y: 0.7586633663366337 }",
+      "execution": "Executed \u2014 clicked normalized (0.376,0.759) at screen logical (860.8,690.9) through DirectBackground (dispatch Some(11.806208) ms)",
+      "target": {
+        "frame": {
+          "h": 29.0,
+          "w": 49.0,
+          "x": 834.0,
+          "y": 677.0
+        },
+        "center_norm": [
+          0.3732686980609418,
+          0.759367681498829
+        ]
+      },
+      "reset": {
+        "reset": true,
+        "generation": 111,
+        "planned_show_at_ms": 1797490467233
+      },
+      "planner_turns": 1,
+      "output_tail": "target: Google Chrome \u2014 rt-cua-target-111-hidden-1797490467233 (pid 643, window 1631)\ninstruction: Click the red TARGET button once.\nfirst frame: seq=1 1024x1211, native 1444x1708\ndriver pixel-frame prime skipped for direct input hot path\nocr fast path: no exact target text in 9 boxes (94.0 ms)\nwaiting for a validated visual-change event before vision grounding\nocr fast path: no exact target in change ROI (1 boxes, 17.4 ms); scanning full frame\nocr fast path: `TARGE` center normalized (0.3765,0.7587) in 43.4 ms\nvisual-change event validated by OCR after 211.8 ms\nstep 1: encode 0.0 ms, planner time-to-action 0.0 ms, jpeg 0 KiB\nplanner raw: {\"action\":\"click\",\"ocr_confidence\":1.0,\"ocr_text\":\"TARGE\",\"x\":0.37646484375,\"y\":0.7586633663366337}\nplanner action: Click { x: 0.37646484375, y: 0.7586633663366337 }\nexecution: Executed \u2014 clicked normalized (0.376,0.759) at screen logical (860.8,690.9) through DirectBackground (dispatch Some(11.806208) ms)\nexecution_at_ms: 1797490467351\npost-action evidence: visual change observed; single-click instruction complete\ncapture stopped; frames remained memory-only\n",
+      "error": null
+    },
+    {
+      "iteration": 5,
+      "encode_ms": 0.0,
+      "planner_ms": 0.0,
+      "dispatch_ms": 13.608583000000001,
+      "pipeline_ms": 13.608583000000001,
+      "perceive_to_click_ms": 56,
+      "server_total_ms": null,
+      "eval_tokens": null,
+      "verified_effect": true,
+      "process_wall_ms": 1035.6860160827637,
+      "target_show_at_ms": 1797490469076,
+      "execution_at_ms": 1797490469132,
+      "planner_raw": "{\"action\":\"click\",\"ocr_confidence\":1.0,\"ocr_text\":\"TARGE\",\"x\":0.21630859375,\"y\":0.6123038810900082}",
+      "planner_action": "Click { x: 0.21630859375, y: 0.6123038810900082 }",
+      "execution": "Executed \u2014 clicked normalized (0.216,0.612) at screen logical (745.2,565.9) through DirectBackground (dispatch Some(13.608583000000001) ms)",
+      "target": {
+        "frame": {
+          "h": 29.0,
+          "w": 48.0,
+          "x": 719.0,
+          "y": 552.0
+        },
+        "center_norm": [
+          0.21329639889196675,
+          0.6129976580796253
+        ]
+      },
+      "reset": {
+        "reset": true,
+        "generation": 112,
+        "planned_show_at_ms": 1797490469076
+      },
+      "planner_turns": 1,
+      "output_tail": "target: Google Chrome \u2014 rt-cua-target-112-hidden-1797490469076 (pid 643, window 1631)\ninstruction: Click the red TARGET button once.\nfirst frame: seq=1 1024x1211, native 1444x1708\ndriver pixel-frame prime skipped for direct input hot path\nocr fast path: no exact target text in 9 boxes (70.3 ms)\nwaiting for a validated visual-change event before vision grounding\nocr fast path: `TARGE` center normalized (0.2163,0.6123) in 9.2 ms, ROI\nvisual-change event validated by OCR after 517.5 ms\nstep 1: encode 0.0 ms, planner time-to-action 0.0 ms, jpeg 0 KiB\nplanner raw: {\"action\":\"click\",\"ocr_confidence\":1.0,\"ocr_text\":\"TARGE\",\"x\":0.21630859375,\"y\":0.6123038810900082}\nplanner action: Click { x: 0.21630859375, y: 0.6123038810900082 }\nexecution: Executed \u2014 clicked normalized (0.216,0.612) at screen logical (745.2,565.9) through DirectBackground (dispatch Some(13.608583000000001) ms)\nexecution_at_ms: 1797490469132\npost-action evidence: visual change observed; single-click instruction complete\ncapture stopped; frames remained memory-only\n",
+      "error": null
+    },
+    {
+      "iteration": 6,
+      "encode_ms": 0.0,
+      "planner_ms": 0.1,
+      "dispatch_ms": 16.129375000000003,
+      "pipeline_ms": 16.229375000000005,
+      "perceive_to_click_ms": 277,
+      "server_total_ms": null,
+      "eval_tokens": null,
+      "verified_effect": true,
+      "process_wall_ms": 862.7278804779053,
+      "target_show_at_ms": 1797490470427,
+      "execution_at_ms": 1797490470704,
+      "planner_raw": "{\"action\":\"click\",\"ocr_confidence\":1.0,\"ocr_text\":\"TARGE\",\"x\":0.58642578125,\"y\":0.4665841584158416}",
+      "planner_action": "Click { x: 0.58642578125, y: 0.4665841584158416 }",
+      "execution": "Executed \u2014 clicked normalized (0.586,0.467) at screen logical (1012.4,441.5) through DirectBackground (dispatch Some(16.129375000000003) ms)",
+      "target": {
+        "frame": {
+          "h": 28.0,
+          "w": 49.0,
+          "x": 986.0,
+          "y": 428.0
+        },
+        "center_norm": [
+          0.5837950138504155,
+          0.4672131147540984
+        ]
+      },
+      "reset": {
+        "reset": true,
+        "generation": 113,
+        "planned_show_at_ms": 1797490470424
+      },
+      "planner_turns": 1,
+      "output_tail": "target: Google Chrome \u2014 rt-cua-target-113-hidden-1797490470424 (pid 643, window 1631)\ninstruction: Click the red TARGET button once.\nfirst frame: seq=1 1024x1211, native 1444x1708\ndriver pixel-frame prime skipped for direct input hot path\nocr fast path: `TARGE` center normalized (0.5864,0.4666) in 172.2 ms\nstep 1: encode 0.0 ms, planner time-to-action 0.1 ms, jpeg 0 KiB\nplanner raw: {\"action\":\"click\",\"ocr_confidence\":1.0,\"ocr_text\":\"TARGE\",\"x\":0.58642578125,\"y\":0.4665841584158416}\nplanner action: Click { x: 0.58642578125, y: 0.4665841584158416 }\nexecution: Executed \u2014 clicked normalized (0.586,0.467) at screen logical (1012.4,441.5) through DirectBackground (dispatch Some(16.129375000000003) ms)\nexecution_at_ms: 1797490470704\npost-action evidence: visual change observed; single-click instruction complete\ncapture stopped; frames remained memory-only\n",
+      "error": null
+    },
+    {
+      "iteration": 7,
+      "encode_ms": 0.0,
+      "planner_ms": 0.0,
+      "dispatch_ms": 15.142041,
+      "pipeline_ms": 15.142041,
+      "perceive_to_click_ms": 75,
+      "server_total_ms": null,
+      "eval_tokens": null,
+      "verified_effect": true,
+      "process_wall_ms": 869.1198825836182,
+      "target_show_at_ms": 1797490472358,
+      "execution_at_ms": 1797490472433,
+      "planner_raw": "{\"action\":\"click\",\"ocr_confidence\":1.0,\"ocr_text\":\"TARGE\",\"x\":0.42626953125,\"y\":0.7155243600330305}",
+      "planner_action": "Click { x: 0.42626953125, y: 0.7155243600330305 }",
+      "execution": "Executed \u2014 clicked normalized (0.426,0.716) at screen logical (896.8,654.1) through DirectBackground (dispatch Some(15.142041) ms)",
+      "target": {
+        "frame": {
+          "h": 29.0,
+          "w": 48.0,
+          "x": 871.0,
+          "y": 640.0
+        },
+        "center_norm": [
+          0.42382271468144045,
+          0.7160421545667447
+        ]
+      },
+      "reset": {
+        "reset": true,
+        "generation": 114,
+        "planned_show_at_ms": 1797490472358
+      },
+      "planner_turns": 1,
+      "output_tail": "target: Google Chrome \u2014 rt-cua-target-114-hidden-1797490472358 (pid 643, window 1631)\ninstruction: Click the red TARGET button once.\nfirst frame: seq=1 1024x1211, native 1444x1708\ndriver pixel-frame prime skipped for direct input hot path\nocr fast path: no exact target text in 9 boxes (52.6 ms)\nwaiting for a validated visual-change event before vision grounding\nocr fast path: `TARGE` center normalized (0.4263,0.7155) in 11.0 ms, ROI\nvisual-change event validated by OCR after 436.9 ms\nstep 1: encode 0.0 ms, planner time-to-action 0.0 ms, jpeg 0 KiB\nplanner raw: {\"action\":\"click\",\"ocr_confidence\":1.0,\"ocr_text\":\"TARGE\",\"x\":0.42626953125,\"y\":0.7155243600330305}\nplanner action: Click { x: 0.42626953125, y: 0.7155243600330305 }\nexecution: Executed \u2014 clicked normalized (0.426,0.716) at screen logical (896.8,654.1) through DirectBackground (dispatch Some(15.142041) ms)\nexecution_at_ms: 1797490472433\npost-action evidence: visual change observed; single-click instruction complete\ncapture stopped; frames remained memory-only\n",
+      "error": null
+    },
+    {
+      "iteration": 8,
+      "encode_ms": 0.0,
+      "planner_ms": 0.1,
+      "dispatch_ms": 11.254375000000001,
+      "pipeline_ms": 11.354375000000001,
+      "perceive_to_click_ms": 56,
+      "server_total_ms": null,
+      "eval_tokens": null,
+      "verified_effect": true,
+      "process_wall_ms": 834.845781326294,
+      "target_show_at_ms": 1797490473950,
+      "execution_at_ms": 1797490474006,
+      "planner_raw": "{\"action\":\"click\",\"ocr_confidence\":1.0,\"ocr_text\":\"TARGE\",\"x\":0.2666015625,\"y\":0.5697770437654831}",
+      "planner_action": "Click { x: 0.2666015625, y: 0.5697770437654831 }",
+      "execution": "Executed \u2014 clicked normalized (0.267,0.570) at screen logical (781.5,529.6) through DirectBackground (dispatch Some(11.254375000000001) ms)",
+      "target": {
+        "frame": {
+          "h": 28.0,
+          "w": 49.0,
+          "x": 755.0,
+          "y": 516.0
+        },
+        "center_norm": [
+          0.26385041551246535,
+          0.5702576112412178
+        ]
+      },
+      "reset": {
+        "reset": true,
+        "generation": 115,
+        "planned_show_at_ms": 1797490473950
+      },
+      "planner_turns": 1,
+      "output_tail": "target: Google Chrome \u2014 rt-cua-target-115-hidden-1797490473950 (pid 643, window 1631)\ninstruction: Click the red TARGET button once.\nfirst frame: seq=1 1024x1211, native 1444x1708\ndriver pixel-frame prime skipped for direct input hot path\nocr fast path: no exact target text in 9 boxes (86.4 ms)\nwaiting for a validated visual-change event before vision grounding\nocr fast path: `TARGE` center normalized (0.2666,0.5698) in 8.1 ms, ROI\nvisual-change event validated by OCR after 328.2 ms\nstep 1: encode 0.0 ms, planner time-to-action 0.1 ms, jpeg 0 KiB\nplanner raw: {\"action\":\"click\",\"ocr_confidence\":1.0,\"ocr_text\":\"TARGE\",\"x\":0.2666015625,\"y\":0.5697770437654831}\nplanner action: Click { x: 0.2666015625, y: 0.5697770437654831 }\nexecution: Executed \u2014 clicked normalized (0.267,0.570) at screen logical (781.5,529.6) through DirectBackground (dispatch Some(11.254375000000001) ms)\nexecution_at_ms: 1797490474006\npost-action evidence: visual change observed; single-click instruction complete\ncapture stopped; frames remained memory-only\n",
+      "error": null
+    },
+    {
+      "iteration": 9,
+      "encode_ms": 0.0,
+      "planner_ms": 0.0,
+      "dispatch_ms": 11.096667,
+      "pipeline_ms": 11.096667,
+      "perceive_to_click_ms": 78,
+      "server_total_ms": null,
+      "eval_tokens": null,
+      "verified_effect": true,
+      "process_wall_ms": 966.3107395172119,
+      "target_show_at_ms": 1797490475668,
+      "execution_at_ms": 1797490475746,
+      "planner_raw": "{\"action\":\"click\",\"ocr_confidence\":1.0,\"ocr_text\":\"TARGE\",\"x\":0.63623046875,\"y\":0.4236168455821635}",
+      "planner_action": "Click { x: 0.63623046875, y: 0.4236168455821635 }",
+      "execution": "Executed \u2014 clicked normalized (0.636,0.424) at screen logical (1048.4,404.8) through DirectBackground (dispatch Some(11.096667) ms)",
+      "target": {
+        "frame": {
+          "h": 29.0,
+          "w": 49.0,
+          "x": 1022.0,
+          "y": 391.0
+        },
+        "center_norm": [
+          0.6336565096952909,
+          0.4244730679156909
+        ]
+      },
+      "reset": {
+        "reset": true,
+        "generation": 116,
+        "planned_show_at_ms": 1797490475668
+      },
+      "planner_turns": 1,
+      "output_tail": "target: Google Chrome \u2014 rt-cua-target-116-hidden-1797490475668 (pid 643, window 1631)\ninstruction: Click the red TARGET button once.\nfirst frame: seq=1 1024x1211, native 1444x1708\ndriver pixel-frame prime skipped for direct input hot path\nocr fast path: no exact target text in 9 boxes (72.8 ms)\nwaiting for a validated visual-change event before vision grounding\nocr fast path: `TARGE` center normalized (0.6362,0.4236) in 9.2 ms, ROI\nvisual-change event validated by OCR after 451.6 ms\nstep 1: encode 0.0 ms, planner time-to-action 0.0 ms, jpeg 0 KiB\nplanner raw: {\"action\":\"click\",\"ocr_confidence\":1.0,\"ocr_text\":\"TARGE\",\"x\":0.63623046875,\"y\":0.4236168455821635}\nplanner action: Click { x: 0.63623046875, y: 0.4236168455821635 }\nexecution: Executed \u2014 clicked normalized (0.636,0.424) at screen logical (1048.4,404.8) through DirectBackground (dispatch Some(11.096667) ms)\nexecution_at_ms: 1797490475746\npost-action evidence: visual change observed; single-click instruction complete\ncapture stopped; frames remained memory-only\n",
+      "error": null
+    },
+    {
+      "iteration": 10,
+      "encode_ms": 0.0,
+      "planner_ms": 0.0,
+      "dispatch_ms": 12.41475,
+      "pipeline_ms": 12.41475,
+      "perceive_to_click_ms": 102,
+      "server_total_ms": null,
+      "eval_tokens": null,
+      "verified_effect": true,
+      "process_wall_ms": 585.5181217193604,
+      "target_show_at_ms": 1797490476996,
+      "execution_at_ms": 1797490477098,
+      "planner_raw": "{\"action\":\"click\",\"ocr_confidence\":1.0,\"ocr_text\":\"TARGE\",\"x\":0.4765625,\"y\":0.6729975227085053}",
+      "planner_action": "Click { x: 0.4765625, y: 0.6729975227085053 }",
+      "execution": "Executed \u2014 clicked normalized (0.477,0.673) at screen logical (933.1,617.7) through DirectBackground (dispatch Some(12.41475) ms)",
+      "target": {
+        "frame": {
+          "h": 28.0,
+          "w": 48.0,
+          "x": 907.0,
+          "y": 604.0
+        },
+        "center_norm": [
+          0.47368421052631576,
+          0.6733021077283372
+        ]
+      },
+      "reset": {
+        "reset": true,
+        "generation": 117,
+        "planned_show_at_ms": 1797490476996
+      },
+      "planner_turns": 1,
+      "output_tail": "target: Google Chrome \u2014 rt-cua-target-117-hidden-1797490476996 (pid 643, window 1631)\ninstruction: Click the red TARGET button once.\nfirst frame: seq=1 1024x1211, native 1444x1708\ndriver pixel-frame prime skipped for direct input hot path\nocr fast path: no exact target text in 9 boxes (61.7 ms)\nwaiting for a validated visual-change event before vision grounding\nocr fast path: `TARGE` center normalized (0.4766,0.6730) in 7.3 ms, ROI\nvisual-change event validated by OCR after 161.4 ms\nstep 1: encode 0.0 ms, planner time-to-action 0.0 ms, jpeg 0 KiB\nplanner raw: {\"action\":\"click\",\"ocr_confidence\":1.0,\"ocr_text\":\"TARGE\",\"x\":0.4765625,\"y\":0.6729975227085053}\nplanner action: Click { x: 0.4765625, y: 0.6729975227085053 }\nexecution: Executed \u2014 clicked normalized (0.477,0.673) at screen logical (933.1,617.7) through DirectBackground (dispatch Some(12.41475) ms)\nexecution_at_ms: 1797490477098\npost-action evidence: visual change observed; single-click instruction complete\ncapture stopped; frames remained memory-only\n",
+      "error": null
+    },
+    {
+      "iteration": 11,
+      "encode_ms": 0.0,
+      "planner_ms": 0.0,
+      "dispatch_ms": 15.878541,
+      "pipeline_ms": 15.878541,
+      "perceive_to_click_ms": 90,
+      "server_total_ms": null,
+      "eval_tokens": null,
+      "verified_effect": true,
+      "process_wall_ms": 698.023796081543,
+      "target_show_at_ms": 1797490478480,
+      "execution_at_ms": 1797490478570,
+      "planner_raw": "{\"action\":\"click\",\"ocr_confidence\":1.0,\"ocr_text\":\"TARGE\",\"x\":0.31640625,\"y\":0.5264244426094137}",
+      "planner_action": "Click { x: 0.31640625, y: 0.5264244426094137 }",
+      "execution": "Executed \u2014 clicked normalized (0.316,0.526) at screen logical (817.4,492.6) through DirectBackground (dispatch Some(15.878541) ms)",
+      "target": {
+        "frame": {
+          "h": 29.0,
+          "w": 49.0,
+          "x": 791.0,
+          "y": 479.0
+        },
+        "center_norm": [
+          0.3137119113573407,
+          0.5275175644028103
+        ]
+      },
+      "reset": {
+        "reset": true,
+        "generation": 118,
+        "planned_show_at_ms": 1797490478480
+      },
+      "planner_turns": 1,
+      "output_tail": "target: Google Chrome \u2014 rt-cua-target-118-hidden-1797490478480 (pid 643, window 1631)\ninstruction: Click the red TARGET button once.\nfirst frame: seq=1 1024x1211, native 1444x1708\ndriver pixel-frame prime skipped for direct input hot path\nocr fast path: no exact target text in 9 boxes (58.3 ms)\nwaiting for a validated visual-change event before vision grounding\nocr fast path: `TARGE` center normalized (0.3164,0.5264) in 7.6 ms, ROI\nvisual-change event validated by OCR after 281.6 ms\nstep 1: encode 0.0 ms, planner time-to-action 0.0 ms, jpeg 0 KiB\nplanner raw: {\"action\":\"click\",\"ocr_confidence\":1.0,\"ocr_text\":\"TARGE\",\"x\":0.31640625,\"y\":0.5264244426094137}\nplanner action: Click { x: 0.31640625, y: 0.5264244426094137 }\nexecution: Executed \u2014 clicked normalized (0.316,0.526) at screen logical (817.4,492.6) through DirectBackground (dispatch Some(15.878541) ms)\nexecution_at_ms: 1797490478570\npost-action evidence: visual change observed; single-click instruction complete\ncapture stopped; frames remained memory-only\n",
+      "error": null
+    }
+  ],
+  "verified_count": 10,
+  "no_dispatch_count": 0,
+  "perceive_to_click_ms": {
+    "count": 10,
+    "mean": 99.9,
+    "p50": 77.5,
+    "p95": 205.4,
+    "min": 56,
+    "max": 277
+  },
+  "pipeline_ms": {
+    "count": 10,
+    "mean": 14.2,
+    "p50": 14.4,
+    "p95": 17.2,
+    "min": 11.1,
+    "max": 18.1
+  },
+  "encode_ms": {
+    "count": 10,
+    "mean": 0.0,
+    "p50": 0.0,
+    "p95": 0.0,
+    "min": 0.0,
+    "max": 0.0
+  },
+  "planner_ms": {
+    "count": 10,
+    "mean": 0.0,
+    "p50": 0.0,
+    "p95": 0.1,
+    "min": 0.0,
+    "max": 0.1
+  },
+  "dispatch_ms": {
+    "count": 10,
+    "mean": 14.2,
+    "p50": 14.4,
+    "p95": 17.2,
+    "min": 11.1,
+    "max": 18.1
+  },
+  "eval_tokens": {
+    "count": 0
+  }
+}

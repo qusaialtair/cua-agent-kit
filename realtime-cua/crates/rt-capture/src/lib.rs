@@ -96,6 +96,55 @@ pub fn encode_frame_jpeg(frame: &FramePacket, quality: u8) -> anyhow::Result<Vec
 /// Copy a rectangle out of a frame for memory-only region-of-interest model
 /// input. The crop is a real copy rather than a zero-cost view because the
 /// observation ring may replace its parent frame while encoding is queued.
+/// Nearest-neighbor upscale for tiny OCR crops. The synthetic pixels are
+/// memory-only and geometry still represents the same physical window region;
+/// callers that need original crop coordinates must divide OCR boxes by the
+/// same factor.
+pub fn scale_frame_nearest(frame: &FramePacket, factor: u32) -> Option<FramePacket> {
+    if factor == 0 || frame.width == 0 || frame.height == 0 {
+        return None;
+    }
+    if factor == 1 {
+        return Some(frame.clone());
+    }
+    let width = frame.width.checked_mul(factor)?;
+    let height = frame.height.checked_mul(factor)?;
+    let factor_usize = factor as usize;
+    let source_row_bytes = frame.width as usize * 4;
+    let scaled_row_bytes = width as usize * 4;
+    let mut bytes = Vec::with_capacity(scaled_row_bytes * height as usize);
+    for y in 0..frame.height as usize {
+        let source_start = y * source_row_bytes;
+        let source_row = frame
+            .bgra
+            .get(source_start..source_start + source_row_bytes)?;
+        let mut scaled_row = Vec::with_capacity(scaled_row_bytes);
+        for pixel in source_row.chunks_exact(4) {
+            for _ in 0..factor_usize {
+                scaled_row.extend_from_slice(pixel);
+            }
+        }
+        for _ in 0..factor_usize {
+            bytes.extend_from_slice(&scaled_row);
+        }
+    }
+    Some(FramePacket {
+        sequence: frame.sequence,
+        captured_at: frame.captured_at,
+        received_at: frame.received_at,
+        width,
+        height,
+        geometry: rt_core::CaptureGeometry {
+            output_width: width,
+            output_height: height,
+            native_width: frame.geometry.native_width,
+            native_height: frame.geometry.native_height,
+        },
+        digest: rt_core::frame_digest(&bytes),
+        bgra: std::sync::Arc::new(bytes),
+    })
+}
+
 pub fn crop_frame(frame: &FramePacket, rect: PixelRect) -> Option<FramePacket> {
     if rect.width == 0
         || rect.height == 0
@@ -554,5 +603,33 @@ mod tests {
         let jpeg = encode_frame_jpeg(&frame, 80).unwrap();
         assert!(jpeg.starts_with(&[0xff, 0xd8]));
         assert!(jpeg.len() > 100);
+    }
+
+    #[test]
+    fn nearest_scaling_duplicates_pixels_in_bgra_order() {
+        let frame = FramePacket {
+            sequence: 1,
+            captured_at: Instant::now(),
+            received_at: Instant::now(),
+            width: 2,
+            height: 1,
+            geometry: CaptureGeometry {
+                output_width: 2,
+                output_height: 1,
+                native_width: 2.0,
+                native_height: 1.0,
+            },
+            digest: 0,
+            bgra: Arc::new(vec![1, 2, 3, 4, 5, 6, 7, 8]),
+        };
+        let scaled = scale_frame_nearest(&frame, 2).unwrap();
+        assert_eq!((scaled.width, scaled.height), (4, 2));
+        assert_eq!(
+            scaled.bgra.as_slice(),
+            &[
+                1, 2, 3, 4, 1, 2, 3, 4, 5, 6, 7, 8, 5, 6, 7, 8, //
+                1, 2, 3, 4, 1, 2, 3, 4, 5, 6, 7, 8, 5, 6, 7, 8,
+            ]
+        );
     }
 }

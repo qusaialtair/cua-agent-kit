@@ -164,6 +164,9 @@ def main():
     ap.add_argument('--telemetry-dir',help='write per-iteration rtd JSONL telemetry files to this directory')
     ap.add_argument('--annotate-target',action='store_true',help='read the controlled TARGET geometry after the agent finishes for coordinate-error analysis')
     ap.add_argument('--vision-roi',action='store_true',help='enable experimental change-driven ROI cropping in rtd')
+    ap.add_argument('--input-profile',choices=['reliable','fast','turbo','traceable'],default='reliable',help='rtd background input timing profile')
+    ap.add_argument('--input-settle-ms',type=int,help='override background pointer-settle milliseconds')
+    ap.add_argument('--input-dwell-ms',type=int,help='override background click-dwell milliseconds')
     args=ap.parse_args()
     if not RTD.exists(): raise SystemExit(f'{RTD} does not exist; run cargo build --release --workspace')
     server=ensure_server(args) if args.perception_mode=='vision' or (args.perception_mode=='auto' and args.model_path) else None
@@ -182,6 +185,11 @@ def main():
                 cmd.extend(['--telemetry-jsonl',str(telemetry_dir/f'iteration-{i}.jsonl')])
             if args.vision_roi:
                 cmd.append('--vision-roi')
+            cmd.extend(['--input-profile',args.input_profile])
+            if args.input_settle_ms is not None:
+                cmd.extend(['--input-settle-ms',str(args.input_settle_ms)])
+            if args.input_dwell_ms is not None:
+                cmd.extend(['--input-dwell-ms',str(args.input_dwell_ms)])
             stop_watcher=threading.Event(); watcher_result={}
             watcher=threading.Thread(target=watch_target_shown,args=(args,stop_watcher,watcher_result,reset_info.get('generation')),daemon=True)
             watcher.start()

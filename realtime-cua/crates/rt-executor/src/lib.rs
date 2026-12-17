@@ -2,7 +2,7 @@
 
 use rt_core::{frame_region_unchanged, FramePacket, ObservationRing, PlannedAction, WindowTarget};
 use rt_driver::{CuaDriverClient, DriverError, DriverPixelFrame, REALTIME_CURSOR_SESSION};
-use rt_input::ActiveInputError;
+use rt_input::{ActiveInputError, BackgroundClickProfile};
 use rt_safety::{tier1_decision, SafetyDecision};
 use serde_json::json;
 use std::time::{Duration, Instant};
@@ -57,6 +57,7 @@ pub struct ActionExecutor<'a> {
     pub driver: &'a CuaDriverClient,
     pub freshness_window: Duration,
     pub click_delivery: ClickDelivery,
+    pub background_click_profile: BackgroundClickProfile,
 }
 
 impl<'a> ActionExecutor<'a> {
@@ -190,12 +191,19 @@ impl<'a> ActionExecutor<'a> {
                         let window_x = target.bounds.x;
                         let window_y = target.bounds.y;
                         let delivery = self.click_delivery;
+                        let background_click_profile = self.background_click_profile;
                         tokio::task::spawn_blocking(move || {
                             if delivery == ClickDelivery::DirectForeground {
                                 rt_input::post_left_click_foreground(screen_x, screen_y)
                             } else {
-                                rt_input::post_left_click_background(
-                                    pid, screen_x, screen_y, window_id, window_x, window_y,
+                                rt_input::post_left_click_background_with_profile(
+                                    pid,
+                                    screen_x,
+                                    screen_y,
+                                    window_id,
+                                    window_x,
+                                    window_y,
+                                    background_click_profile,
                                 )
                             }
                         })

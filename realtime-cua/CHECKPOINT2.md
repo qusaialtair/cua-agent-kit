@@ -138,24 +138,29 @@ The ROI path now has a conservative anchor-consistency gate: if the model's crop
 
 The missing middle lane is now implemented. `rt-capture` can run Apple Vision OCR directly on the memory-only BGRA frame: no screenshot file, no subprocess, and no network service. In `--vision-roi` mode the agent first performs a cheap OCR warm/scan, waits briefly for a significant visual-change event instead of sending the hidden baseline to the VLM, OCRs the changed crop first, and only falls back to full-frame OCR or the VLM when needed. The matcher requires a unique exact normalized text match, with a deliberately small one-edit tolerance for OCR truncation. That tolerance was necessary because Vision often read the small fixture's `TARGET` label as `TARGE` while still assigning confidence 1.0.
 
-Latest release-binary small spontaneous-target run, 5 samples + 1 warmup, direct-background input:
+Initial reliable-profile release run (5 samples + 1 warmup) reached **5/5 verified** with mean **178.8 ms**, p50 **142 ms**, pipeline mean **73.2 ms**, and dispatch mean **58.4 ms**. After ROI upscaling plus the experimental zero-settle/zero-dwell `turbo` input profile, the latest release-binary small spontaneous-target run improved substantially (10 samples + 1 warmup, direct-background input):
 
-- verified clicks: **5/5**
-- true appearance-to-click mean: **178.8 ms**
-- p50: **142.0 ms**
-- min: **104 ms**
-- pipeline mean: **73.2 ms**
-- OCR target-resolution mean: **14.8 ms**
-- dispatch mean: **58.4 ms**
+- verified clicks: **10/10**
+- true appearance-to-click mean: **99.9 ms**
+- p50: **77.5 ms**
+- min: **56 ms**
+- pipeline mean: **14.2 ms**
+- dispatch mean: **14.2 ms**
+- warm ROI OCR cost: usually **7–11 ms**
 
-Raw artifact: `bench/results/spontaneous-small-native-ocr-roi.json`.
+Raw artifacts:
+
+- `bench/results/spontaneous-small-native-ocr-roi.json`
+- `bench/results/spontaneous-small-native-ocr-turbo.json`
 
 Important interpretation caveats:
 
-- The mean is inflated by the process-per-iteration harness. In two rows the target appeared before or almost before the first capture frame, so part of the measured time is process/capture startup rather than continuous-agent reaction. Rows that cleanly exercised the already-capturing event path were **104–145 ms** appearance-to-click.
+- The mean is inflated by the process-per-iteration harness. In rows where the target appeared before or almost before the first capture frame, part of the measured time is process/capture startup rather than continuous-agent reaction. In the latest run most cleanly capturing rows were **56–118 ms** appearance-to-click, with one **277 ms** startup/event-validation outlier.
 - OCR is a lane for **appearing text controls**, not proof that an arbitrary pixel region is a button. The ROI path validates that the OCR box is inside the raw visual-change region; the static full-frame fallback requires unique exact text but cannot independently prove role. Treat that fallback as experimental until it is correlated with accessibility geometry or another control detector.
 - The OCR lane does not solve icon-only or non-text targets. Those still need Deixis/VLM grounding or a visual control detector.
-- First-ever Vision initialization can be expensive on a cold machine/process, but the spontaneous agent warms it on the hidden baseline before the target appears. Warm crop OCR in the benchmark was often only **4–8 ms**.
+- First-ever Vision initialization can be expensive on a cold machine/process, but the spontaneous agent warms it on the hidden baseline before the target appears. Warm crop OCR in the benchmark is often only **7–11 ms** after the 2× memory-only crop upscale.
+- The 2× upscale is important for small text: without it, some correct change crops produced zero fast-OCR boxes and fell into the 350 ms VLM fallback tail. In the latest controlled run, every measured sample stayed on the OCR lane.
+- `turbo` intentionally uses zero pointer-settle and zero click-dwell. It was **10/10 verified** on this controlled Chromium fixture, but that is not cross-application proof. It remains an explicit opt-in profile; `reliable` remains the default.
 
 ## Telemetry and cancellation update
 
@@ -171,6 +176,7 @@ The vision planner now receives the observation ring and cancels the client-side
 - This is not yet a cross-app compatibility guarantee. It needs testing against native AppKit, Chromium/Electron, canvas, and applications with press-and-hold behavior.
 - Direct foreground dispatch measured about **65–115 ms** warm, but it moves the real cursor and pays occlusion/foreground checks.
 - Driver accessibility press is precise and semantically validated, but only fast after configuring the dedicated realtime cursor motion session.
+- Input timing is now configurable: `reliable` preserves the compatibility-oriented priming sequence, `fast` uses a reference-style shorter move/down/up sequence, `turbo` is an experimental zero-settle/zero-dwell lane, and `traceable` slows choreography for debugging. `--input-settle-ms`, `--input-dwell-ms`, `--cursor-glide-ms`, and `--cursor-dwell-ms` provide explicit overrides.
 
 ## Safety and control validation
 
@@ -194,7 +200,7 @@ Caveat: the double-Esc validation used untagged HID-injected events rather than 
 4. **Client-side cancellation is not server-side cancellation.** Aborting a stale HTTP request does not reliably free llama.cpp's single slot, so stale hidden-frame or wrong-ROI inference can serialize in front of the correct request.
 5. **The driver’s default reliability/visibility behavior can dominate latency.** The agent cursor animation was a larger cost than AX target resolution. Realtime mode needs a dedicated session/motion profile.
 6. **Input choreography needs empirical per-surface validation.** The window-relative background-input bug shows that large-target success can hide small-coordinate errors. Small-target probes must be part of input-lane acceptance.
-7. **Native OCR is now the third rung of the perception ladder.** Accessibility remains best when available; on-device OCR plus change validation is the fast middle lane for appearing text controls; Deixis/VLM grounding is the expensive fallback for non-text visual targets. The benchmark supports that ordering: roughly **94 ms** semantic, **142 ms median** OCR/change, and **1.4–1.9 s** VLM spontaneous-target paths.
+7. **Native OCR is now the third rung of the perception ladder.** Accessibility remains best when available; on-device OCR plus change validation is the fast middle lane for appearing text controls; Deixis/VLM grounding is the expensive fallback for non-text visual targets. The measured runs are not perfectly input-profile-matched, but both semantic and OCR lanes now demonstrate sub-100 ms controlled-target potential, while VLM spontaneous-target paths remain about **1.4–1.9 s**. OCR is no longer inference-bound; it is limited mostly by frame cadence, event validation, and input delivery.
 
 ## Remaining Checkpoint 2 / pre-Checkpoint 3 gaps
 
@@ -206,7 +212,6 @@ Caveat: the double-Esc validation used untagged HID-injected events rather than 
 - No Guide-mode click-through annotation overlay.
 - No tier-2 reasoning safety monitor or confirmation countdown.
 - No mid-flight typed/voice steering.
-- No configurable cursor-speed CLI yet; fast cursor motion is currently hard-coded for the realtime driver session.
 - No multi-step planner model capable of reliable `done`/type/scroll reasoning; Deixis is a grounder, not a full task planner.
 - No 100-trial acceptance run yet.
 - No Windows implementation yet.
@@ -215,7 +220,7 @@ Caveat: the double-Esc validation used untagged HID-injected events rather than 
 
 1. Harden OCR/ROI evaluation: asymmetric crop placement, simultaneous distractors, OCR-role correlation, stale-frame adversarial cases, and no center-biased success credit.
 2. Convert the benchmark to a persistent long-lived agent/session harness rather than one process per iteration, eliminating reset/startup contamination from the spontaneous metric.
-3. Add configurable cursor speed and input dwell profiles, then re-tune the 50–60 ms background dispatch cost without sacrificing click reliability.
+3. Validate `turbo`/`fast` input profiles across native AppKit, Chromium/Electron, canvas, and press-and-hold surfaces before changing the default away from `reliable`.
 4. Solve remaining llama.cpp stale-request serialization through real server cancellation or genuine asynchronous client cancellation for non-text targets.
 5. Add a real planner/grounder separation: a small decision planner for action type and completion, with Deixis only for click coordinates.
 6. Add HUD stop and richer HUD state.

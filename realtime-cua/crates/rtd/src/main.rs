@@ -5,8 +5,8 @@ use base64::Engine;
 use clap::{Parser, Subcommand, ValueEnum};
 use rt_bench::latency_stats;
 use rt_capture::{
-    crop_frame, encode_frame_jpeg, prepare_window_server, recognize_text, start_window_stream,
-    CaptureConfig,
+    crop_frame, encode_frame_jpeg, prepare_window_server, recognize_text, scale_frame_nearest,
+    start_window_stream, CaptureConfig,
 };
 use rt_core::{
     find_semantic_click_match, largest_frame_change_region, parse_planned_action, ActionUpdateOp,
@@ -14,7 +14,10 @@ use rt_core::{
 };
 use rt_driver::{frontmost_window, CuaDriverClient};
 use rt_executor::{ActionExecutor, ClickDelivery, ExecutionStatus};
-use rt_input::{start_input_monitor, InputMonitorState};
+use rt_input::{
+    start_input_monitor, BackgroundClickProfile, InputMonitorState, BACKGROUND_CLICK_FAST,
+    BACKGROUND_CLICK_RELIABLE, BACKGROUND_CLICK_TRACEABLE, BACKGROUND_CLICK_TURBO,
+};
 use rt_model::{LlamaCppPlanner, OllamaPlanner, Planner, PlannerError, PlannerOutput};
 use std::io::Write;
 use std::path::PathBuf;
@@ -86,6 +89,64 @@ enum InputProbeMode {
     Foreground,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+enum InputProfile {
+    /// Compatibility-oriented background priming and 20 ms click dwell.
+    Reliable,
+    /// Reference-style move/down/up background click with shorter settle/dwell.
+    Fast,
+    /// Experimental zero-settle/zero-dwell lane; validate per application before use.
+    Turbo,
+    /// Slower, easier-to-observe input timing for debugging and demonstrations.
+    Traceable,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct RealtimeControlProfile {
+    background_click: BackgroundClickProfile,
+    cursor_glide_ms: u64,
+    cursor_dwell_ms: u64,
+}
+
+fn background_click_profile(
+    profile: InputProfile,
+    settle_ms: Option<u64>,
+    dwell_ms: Option<u64>,
+) -> BackgroundClickProfile {
+    let mut resolved = match profile {
+        InputProfile::Reliable => BACKGROUND_CLICK_RELIABLE,
+        InputProfile::Fast => BACKGROUND_CLICK_FAST,
+        InputProfile::Turbo => BACKGROUND_CLICK_TURBO,
+        InputProfile::Traceable => BACKGROUND_CLICK_TRACEABLE,
+    };
+    if let Some(settle_ms) = settle_ms {
+        resolved.settle_ms = settle_ms;
+    }
+    if let Some(dwell_ms) = dwell_ms {
+        resolved.dwell_ms = dwell_ms;
+    }
+    resolved
+}
+
+fn realtime_control_profile(
+    profile: InputProfile,
+    settle_ms: Option<u64>,
+    dwell_ms: Option<u64>,
+    cursor_glide_ms: Option<u64>,
+    cursor_dwell_ms: Option<u64>,
+) -> RealtimeControlProfile {
+    let (default_glide, default_dwell) = match profile {
+        InputProfile::Reliable => (10, 0),
+        InputProfile::Fast | InputProfile::Turbo => (0, 0),
+        InputProfile::Traceable => (120, 20),
+    };
+    RealtimeControlProfile {
+        background_click: background_click_profile(profile, settle_ms, dwell_ms),
+        cursor_glide_ms: cursor_glide_ms.unwrap_or(default_glide),
+        cursor_dwell_ms: cursor_dwell_ms.unwrap_or(default_dwell),
+    }
+}
+
 #[derive(Subcommand)]
 enum Command {
     /// Check daemon connectivity and list a small capability summary.
@@ -143,6 +204,15 @@ enum Command {
         /// Input delivery mode
         #[arg(long, value_enum, default_value_t = InputProbeMode::Background)]
         mode: InputProbeMode,
+        /// Background input timing/choreography profile
+        #[arg(long, value_enum, default_value_t = InputProfile::Reliable)]
+        input_profile: InputProfile,
+        /// Override pointer-settle delay before background mouse-down
+        #[arg(long)]
+        input_settle_ms: Option<u64>,
+        /// Override background click dwell
+        #[arg(long)]
+        input_dwell_ms: Option<u64>,
     },
     /// Run a bounded local-model Act-mode loop against one window.
     Run {
@@ -187,6 +257,21 @@ enum Command {
         /// Click delivery lane for Act mode
         #[arg(long, value_enum, default_value_t = ClickDeliveryArg::DirectForeground)]
         click_delivery: ClickDeliveryArg,
+        /// Input timing/choreography profile
+        #[arg(long, value_enum, default_value_t = InputProfile::Reliable)]
+        input_profile: InputProfile,
+        /// Override pointer-settle delay before background mouse-down
+        #[arg(long)]
+        input_settle_ms: Option<u64>,
+        /// Override background click dwell
+        #[arg(long)]
+        input_dwell_ms: Option<u64>,
+        /// Override driver agent-cursor glide duration
+        #[arg(long)]
+        cursor_glide_ms: Option<u64>,
+        /// Override driver agent-cursor post-click dwell
+        #[arg(long)]
+        cursor_dwell_ms: Option<u64>,
         /// Maximum capture output width in pixels; height follows the window aspect ratio
         #[arg(long, default_value_t = 1024)]
         capture_width: u32,
@@ -241,20 +326,25 @@ async fn main() -> anyhow::Result<()> {
             x,
             y,
             mode,
+            input_profile,
+            input_settle_ms,
+            input_dwell_ms,
         } => {
             let target = choose_target(&driver, Some(&app), Some(window_id)).await?;
             let screen_x = target.bounds.x + x.clamp(0.0, 1.0) * target.bounds.width;
             let screen_y = target.bounds.y + y.clamp(0.0, 1.0) * target.bounds.height;
             let started = std::time::Instant::now();
+            let profile = background_click_profile(input_profile, input_settle_ms, input_dwell_ms);
             tokio::task::spawn_blocking(move || {
                 if mode == InputProbeMode::Background {
-                    rt_input::post_left_click_background(
+                    rt_input::post_left_click_background_with_profile(
                         target.pid,
                         screen_x,
                         screen_y,
                         target.window_id,
                         target.bounds.x,
                         target.bounds.y,
+                        profile,
                     )
                 } else {
                     rt_input::post_left_click_foreground(screen_x, screen_y)
@@ -289,6 +379,11 @@ async fn main() -> anyhow::Result<()> {
             llama_image_min_tokens,
             llama_image_max_tokens,
             click_delivery,
+            input_profile,
+            input_settle_ms,
+            input_dwell_ms,
+            cursor_glide_ms,
+            cursor_dwell_ms,
             capture_width,
             perception_mode,
             max_steps,
@@ -311,6 +406,13 @@ async fn main() -> anyhow::Result<()> {
                 llama_image_min_tokens,
                 llama_image_max_tokens,
                 click_delivery,
+                realtime_control_profile(
+                    input_profile,
+                    input_settle_ms,
+                    input_dwell_ms,
+                    cursor_glide_ms,
+                    cursor_dwell_ms,
+                ),
                 capture_width,
                 perception_mode,
                 max_steps,
@@ -680,6 +782,7 @@ async fn run(
     llama_image_min_tokens: u32,
     llama_image_max_tokens: u32,
     click_delivery: ClickDeliveryArg,
+    control_profile: RealtimeControlProfile,
     capture_width: u32,
     perception_mode: PerceptionMode,
     max_steps: usize,
@@ -705,7 +808,13 @@ async fn run(
         }
     };
     hud_status(&mut hud, "selecting target window");
-    if let Err(error) = driver.configure_fast_cursor().await {
+    if let Err(error) = driver
+        .configure_cursor_motion(
+            control_profile.cursor_glide_ms,
+            control_profile.cursor_dwell_ms,
+        )
+        .await
+    {
         println!("warning: fast agent-cursor configuration unavailable: {error}");
     }
     let target = choose_target(driver, app, window_id).await?;
@@ -829,6 +938,7 @@ async fn run(
         driver,
         freshness_window: Duration::from_millis(500),
         click_delivery: click_delivery.into(),
+        background_click_profile: control_profile.background_click,
     };
     let input_baseline = input_state.as_ref().map(|state| state.snapshot());
     let mut primed_ocr_turn: Option<(u64, OcrFastTurn)> = None;
@@ -843,17 +953,59 @@ async fn run(
             }
         }
         if primed_ocr_turn.is_none() {
-            println!("waiting for a visual-change event before vision grounding");
+            println!("waiting for a validated visual-change event before vision grounding");
             let wait_started = std::time::Instant::now();
             let deadline = wait_started + Duration::from_millis(2500);
-            while std::time::Instant::now() < deadline {
+            let mut unmatched_roi_since: Option<((u32, u32, u32, u32), std::time::Instant)> = None;
+            let mut scanned_roi: Option<((u32, u32, u32, u32), std::time::Instant)> = None;
+            while std::time::Instant::now() < deadline && primed_ocr_turn.is_none() {
                 if let Some(latest) = ring.latest() {
-                    if visual_change_roi(&ring, &latest).is_some() {
-                        println!(
-                            "visual-change event arrived after {:.1} ms",
-                            wait_started.elapsed().as_secs_f64() * 1000.0
+                    if let Some(roi) = visual_change_roi(&ring, &latest) {
+                        // Quantize the ROI signature. Pixel/frame digests change on
+                        // every capture tick even when the semantic changed region is
+                        // stable, so they cannot measure visual stability.
+                        let roi_key = (
+                            roi.rect.x / 8,
+                            roi.rect.y / 8,
+                            roi.rect.width / 8,
+                            roi.rect.height / 8,
                         );
-                        break;
+                        let should_scan = match scanned_roi {
+                            Some((key, _)) => key != roi_key,
+                            None => true,
+                        };
+                        if should_scan {
+                            scanned_roi = Some((roi_key, std::time::Instant::now()));
+                            match ocr_fast_turn(instruction, &ring, &latest).await {
+                                Ok(Some(ocr)) => {
+                                    println!(
+                                        "visual-change event validated by OCR after {:.1} ms",
+                                        wait_started.elapsed().as_secs_f64() * 1000.0
+                                    );
+                                    primed_ocr_turn = Some((latest.digest, ocr));
+                                    break;
+                                }
+                                Ok(None) => {}
+                                Err(error) => println!("ocr fast path unavailable: {error}"),
+                            }
+                        }
+                        let stable = match unmatched_roi_since {
+                            Some((key, since)) if key == roi_key => {
+                                since.elapsed() >= Duration::from_millis(350)
+                            }
+                            _ => {
+                                unmatched_roi_since = Some((roi_key, std::time::Instant::now()));
+                                false
+                            }
+                        };
+                        if stable {
+                            println!(
+                                "visual-change event remained unmatched by OCR for 350 ms; falling back to vision grounding"
+                            );
+                            break;
+                        }
+                    } else {
+                        unmatched_roi_since = None;
                     }
                 }
                 tokio::time::sleep(Duration::from_millis(15)).await;
@@ -1445,6 +1597,22 @@ async fn recognize_frame_text(
     Ok((boxes, started.elapsed().as_secs_f64() * 1000.0))
 }
 
+fn rescale_ocr_boxes(boxes: Vec<rt_capture::OcrBox>, divisor: f64) -> Vec<rt_capture::OcrBox> {
+    if (divisor - 1.0).abs() < f64::EPSILON {
+        return boxes;
+    }
+    boxes
+        .into_iter()
+        .map(|mut item| {
+            item.x /= divisor;
+            item.y /= divisor;
+            item.width /= divisor;
+            item.height /= divisor;
+            item
+        })
+        .collect()
+}
+
 fn collect_ocr_matches(
     instruction: &str,
     boxes: &[rt_capture::OcrBox],
@@ -1488,7 +1656,13 @@ async fn ocr_fast_turn(
 
     if let Some(roi) = roi.as_ref() {
         if let Some(cropped) = crop_frame(frame, roi.rect) {
-            let (roi_boxes, roi_ocr_ms) = recognize_frame_text(cropped).await?;
+            const ROI_OCR_UPSCALE: u32 = 2;
+            let (scan_crop, ocr_scale) = match scale_frame_nearest(&cropped, ROI_OCR_UPSCALE) {
+                Some(scaled) => (scaled, f64::from(ROI_OCR_UPSCALE)),
+                None => (cropped, 1.0),
+            };
+            let (scaled_roi_boxes, roi_ocr_ms) = recognize_frame_text(scan_crop).await?;
+            let roi_boxes = rescale_ocr_boxes(scaled_roi_boxes, ocr_scale);
             let roi_matches =
                 collect_ocr_matches(instruction, &roi_boxes, Some((roi.rect, roi.raw_rect)));
             if !roi_matches.is_empty() {

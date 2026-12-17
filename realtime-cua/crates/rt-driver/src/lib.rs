@@ -122,13 +122,21 @@ impl CuaDriverClient {
     }
 
     pub async fn configure_fast_cursor(&self) -> Result<ToolOutcome, DriverError> {
+        self.configure_cursor_motion(10, 0).await
+    }
+
+    pub async fn configure_cursor_motion(
+        &self,
+        glide_duration_ms: u64,
+        dwell_after_click_ms: u64,
+    ) -> Result<ToolOutcome, DriverError> {
         self.call_tool(
             "set_agent_cursor_motion",
             json!({
                 "session": REALTIME_CURSOR_SESSION,
                 "timing": "fixed",
-                "glide_duration_ms": 10,
-                "dwell_after_click_ms": 0
+                "glide_duration_ms": glide_duration_ms,
+                "dwell_after_click_ms": dwell_after_click_ms
             }),
         )
         .await?
