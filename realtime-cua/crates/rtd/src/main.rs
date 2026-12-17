@@ -1611,7 +1611,11 @@ Actions already performed toward this instruction:\n{}\nDo not repeat a complete
                 PlannerTurnOutcome::ObservationStale => {
                     telemetry.event(
                         "planner_observation_stale",
-                        serde_json::json!({"step": step, "basis_generation": basis_generation}),
+                        serde_json::json!({
+                            "step": step,
+                            "basis_generation": basis_generation,
+                            "cancellation": "async_connection_close",
+                        }),
                     );
                     println!(
                         "visual observation changed while the planner was in flight; cancelled the stale request and replanning"
@@ -1850,14 +1854,23 @@ Actions already performed toward this instruction:\n{}\nDo not repeat a complete
         hud_status(&mut hud, "session finished");
     }
     for task in pending_planner_finals {
-        match tokio::time::timeout(Duration::from_millis(500), task).await {
-            Ok(Ok(Ok(output))) => println!(
-                "planner final: server total {:?} ms, eval tokens {:?}",
-                output.total_duration_ms, output.eval_count
-            ),
-            Ok(Ok(Err(error))) => println!("planner final failed after dispatch: {error}"),
-            Ok(Err(error)) => println!("planner final task failed after dispatch: {error}"),
-            Err(_) => println!("planner final was still streaming 500 ms after dispatch"),
+        let mut task = task;
+        tokio::select! {
+            result = &mut task => {
+                match result {
+                    Ok(Ok(output)) => println!(
+                        "planner final: server total {:?} ms, eval tokens {:?}",
+                        output.total_duration_ms, output.eval_count
+                    ),
+                    Ok(Err(error)) => println!("planner final task failed after dispatch: {error}"),
+                    Err(error) => println!("planner final failed after dispatch: {error}"),
+                }
+            }
+            _ = tokio::time::sleep(Duration::from_millis(500)) => {
+                task.abort();
+                let _ = task.await;
+                println!("planner final cancelled after streaming for 500 ms after dispatch");
+            }
         }
     }
     heartbeat.abort();
@@ -2474,10 +2487,12 @@ async fn plan_turn(
             }
             interrupt = &mut interrupt_future => {
                 planner_task.abort();
+                let _ = planner_task.await;
                 return Ok(PlannerTurnOutcome::Interrupted(interrupt));
             }
             _ = &mut visual_change_future => {
                 planner_task.abort();
+                let _ = planner_task.await;
                 return Ok(PlannerTurnOutcome::ObservationStale);
             }
         }

@@ -17,6 +17,8 @@ static COMMAND_SEQ: AtomicU64 = AtomicU64::new(1);
 pub enum PlannerError {
     #[error("Ollama HTTP request failed: {0}")]
     Http(#[from] ureq::Error),
+    #[error("llama.cpp HTTP request failed: {0}")]
+    Reqwest(#[from] reqwest::Error),
     #[error("Ollama response was invalid JSON: {0}")]
     Json(#[from] serde_json::Error),
     #[error("planner output parse failed: {0}")]
@@ -235,19 +237,19 @@ impl OllamaPlanner {
 pub struct LlamaCppPlanner {
     base_url: String,
     model: String,
-    agent: ureq::Agent,
+    client: reqwest::Client,
 }
 
 impl LlamaCppPlanner {
     pub fn new(base_url: impl Into<String>, model: impl Into<String>) -> Self {
-        let agent: ureq::Agent = ureq::Agent::config_builder()
-            .timeout_global(Some(Duration::from_secs(120)))
+        let client = reqwest::Client::builder()
+            .timeout(Duration::from_secs(120))
             .build()
-            .into();
+            .unwrap_or_else(|_| reqwest::Client::new());
         Self {
             base_url: base_url.into().trim_end_matches('/').to_owned(),
             model: model.into(),
-            agent,
+            client,
         }
     }
 
@@ -256,10 +258,7 @@ impl LlamaCppPlanner {
     }
 
     pub async fn warm(&self) -> Result<(), PlannerError> {
-        let planner = self.clone();
-        tokio::task::spawn_blocking(move || planner.warm_blocking())
-            .await
-            .map_err(|_| PlannerError::Join)?
+        self.warm_async().await
     }
 
     pub async fn plan_stream(
@@ -270,24 +269,11 @@ impl LlamaCppPlanner {
         observation_basis: u64,
         updates: UnboundedSender<ActionUpdate>,
     ) -> Result<PlannerOutput, PlannerError> {
-        let planner = self.clone();
-        let instruction = instruction.to_owned();
-        let target = target.clone();
-        let jpeg_base64 = jpeg_base64.to_owned();
-        tokio::task::spawn_blocking(move || {
-            planner.plan_stream_blocking(
-                &instruction,
-                &target,
-                &jpeg_base64,
-                observation_basis,
-                updates,
-            )
-        })
-        .await
-        .map_err(|_| PlannerError::Join)?
+        self.plan_stream_async(instruction, target, jpeg_base64, observation_basis, updates)
+            .await
     }
 
-    fn warm_blocking(&self) -> Result<(), PlannerError> {
+    async fn warm_async(&self) -> Result<(), PlannerError> {
         let url = format!("{}/v1/chat/completions", self.base_url);
         let body = json!({
             "model": self.model,
@@ -301,12 +287,18 @@ impl LlamaCppPlanner {
                 ]
             }]
         });
-        let mut response = self.agent.post(&url).send_json(&body)?;
-        let _ = response.body_mut().read_to_string()?;
+        let response = self
+            .client
+            .post(&url)
+            .json(&body)
+            .send()
+            .await?
+            .error_for_status()?;
+        let _ = response.bytes().await?;
         Ok(())
     }
 
-    fn plan_stream_blocking(
+    async fn plan_stream_async(
         &self,
         instruction: &str,
         target: &WindowTarget,
@@ -316,35 +308,52 @@ impl LlamaCppPlanner {
     ) -> Result<PlannerOutput, PlannerError> {
         let url = format!("{}/v1/chat/completions", self.base_url);
         let body = self.request_body(instruction, target, jpeg_base64, true);
-        let mut response = self.agent.post(&url).send_json(&body)?;
-        let reader = BufReader::new(response.body_mut().as_reader());
+        let mut response = self
+            .client
+            .post(&url)
+            .json(&body)
+            .send()
+            .await?
+            .error_for_status()?;
         let mut accumulated = String::new();
         let mut final_chunk = None;
         let mut emitter = PartialEmitter::new(observation_basis);
+        let mut buffered = Vec::new();
+        let mut stream_done = false;
 
-        for line in reader.lines() {
-            let line = line?;
-            let Some(payload) = line.strip_prefix("data:").map(str::trim) else {
-                continue;
-            };
-            if payload == "[DONE]" {
+        while let Some(chunk) = response.chunk().await? {
+            buffered.extend_from_slice(&chunk);
+            while let Some(newline) = buffered.iter().position(|byte| *byte == b'\n') {
+                let line = String::from_utf8_lossy(&buffered[..newline])
+                    .trim_end_matches('\r')
+                    .to_owned();
+                buffered.drain(..=newline);
+                if process_llama_sse_line(
+                    &line,
+                    &mut accumulated,
+                    &mut final_chunk,
+                    &mut emitter,
+                    &updates,
+                )? {
+                    stream_done = true;
+                    break;
+                }
+            }
+            if stream_done {
                 break;
             }
-            let chunk: Value = serde_json::from_str(payload)?;
-            if let Some(fragment) = chunk
-                .get("choices")
-                .and_then(Value::as_array)
-                .and_then(|choices| choices.first())
-                .and_then(|choice| choice.get("delta"))
-                .and_then(|delta| delta.get("content"))
-                .and_then(Value::as_str)
-            {
-                accumulated.push_str(fragment);
-                emitter.ingest(&accumulated, &updates);
-            }
-            if chunk.get("usage").is_some() || chunk.get("timings").is_some() {
-                final_chunk = Some(chunk);
-            }
+        }
+        if !stream_done && !buffered.is_empty() {
+            let line = String::from_utf8_lossy(&buffered)
+                .trim_end_matches('\r')
+                .to_owned();
+            let _ = process_llama_sse_line(
+                &line,
+                &mut accumulated,
+                &mut final_chunk,
+                &mut emitter,
+                &updates,
+            )?;
         }
 
         let metrics = final_chunk.unwrap_or_else(|| json!({}));
@@ -460,6 +469,40 @@ impl Planner {
             }
         }
     }
+}
+
+fn process_llama_sse_line(
+    line: &str,
+    accumulated: &mut String,
+    final_chunk: &mut Option<Value>,
+    emitter: &mut PartialEmitter,
+    updates: &UnboundedSender<ActionUpdate>,
+) -> Result<bool, PlannerError> {
+    let Some(payload) = line.strip_prefix("data:").map(str::trim) else {
+        return Ok(false);
+    };
+    if payload.is_empty() {
+        return Ok(false);
+    }
+    if payload == "[DONE]" {
+        return Ok(true);
+    }
+    let chunk: Value = serde_json::from_str(payload)?;
+    if let Some(fragment) = chunk
+        .get("choices")
+        .and_then(Value::as_array)
+        .and_then(|choices| choices.first())
+        .and_then(|choice| choice.get("delta"))
+        .and_then(|delta| delta.get("content"))
+        .and_then(Value::as_str)
+    {
+        accumulated.push_str(fragment);
+        emitter.ingest(accumulated, updates);
+    }
+    if chunk.get("usage").is_some() || chunk.get("timings").is_some() {
+        *final_chunk = Some(chunk);
+    }
+    Ok(false)
 }
 
 fn tiny_png_data_url() -> &'static str {
@@ -734,5 +777,136 @@ mod tests {
     fn bare_grounding_point_is_ready_with_coordinates() {
         let fields = partial_fields(r#"{"x":716,"y":584}"#, "click");
         assert!(action_fields_ready("click", &fields));
+    }
+
+    #[test]
+    fn llama_sse_lines_emit_partial_actions_and_terminal_done() {
+        let (updates, mut receiver) = tokio::sync::mpsc::unbounded_channel();
+        let mut accumulated = String::new();
+        let mut final_chunk = None;
+        let mut emitter = PartialEmitter::new(7);
+
+        let first = r#"data: {"choices":[{"delta":{"content":"{\"x\":710,"}}]}"#;
+        let second = r#"data: {"choices":[{"delta":{"content":"\"y\":580}"}}],"usage":{"completion_tokens":2}}"#;
+        assert!(!process_llama_sse_line(
+            first,
+            &mut accumulated,
+            &mut final_chunk,
+            &mut emitter,
+            &updates
+        )
+        .unwrap());
+        assert!(!process_llama_sse_line(
+            second,
+            &mut accumulated,
+            &mut final_chunk,
+            &mut emitter,
+            &updates
+        )
+        .unwrap());
+        assert!(process_llama_sse_line(
+            "data: [DONE]",
+            &mut accumulated,
+            &mut final_chunk,
+            &mut emitter,
+            &updates
+        )
+        .unwrap());
+
+        assert_eq!(accumulated, r#"{"x":710,"y":580}"#);
+        assert!(final_chunk.is_some());
+        let mut saw_ready = false;
+        while let Ok(update) = receiver.try_recv() {
+            saw_ready |= update.op == ActionUpdateOp::Ready;
+        }
+        assert!(saw_ready);
+    }
+
+    #[tokio::test]
+    async fn aborted_llama_stream_closes_the_http_connection() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let (response_written, response_written_rx) = tokio::sync::oneshot::channel();
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut request = Vec::new();
+            let mut chunk = [0u8; 4096];
+            let mut content_length = None;
+            let mut header_end = None;
+            while header_end.is_none() {
+                let read = socket.read(&mut chunk).await.unwrap();
+                assert!(read > 0, "client closed before sending request headers");
+                request.extend_from_slice(&chunk[..read]);
+                if let Some(pos) = request.windows(4).position(|w| w == b"\r\n\r\n") {
+                    header_end = Some(pos + 4);
+                    let headers = String::from_utf8_lossy(&request[..pos]).to_ascii_lowercase();
+                    content_length = headers
+                        .lines()
+                        .find_map(|line| line.strip_prefix("content-length:"))
+                        .and_then(|value| value.trim().parse::<usize>().ok());
+                }
+            }
+            let content_length = content_length.expect("request omitted content-length");
+            let header_end = header_end.unwrap();
+            while request.len() < header_end + content_length {
+                let read = socket.read(&mut chunk).await.unwrap();
+                assert!(read > 0, "client closed before sending request body");
+                request.extend_from_slice(&chunk[..read]);
+            }
+            socket
+                .write_all(
+                    b"HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ntransfer-encoding: chunked\r\n\r\n",
+                )
+                .await
+                .unwrap();
+            let _ = response_written.send(());
+
+            loop {
+                match tokio::time::timeout(Duration::from_millis(500), socket.read(&mut chunk))
+                    .await
+                {
+                    Ok(Ok(0)) | Ok(Err(_)) => return true,
+                    Ok(Ok(_)) => {}
+                    Err(_) => return false,
+                }
+            }
+        });
+
+        let planner = LlamaCppPlanner::new(format!("http://{address}"), "cancel-probe");
+        let target = WindowTarget {
+            pid: 1,
+            window_id: 1,
+            app_name: "probe".to_owned(),
+            title: "probe".to_owned(),
+            bounds: rt_core::WindowBounds {
+                x: 0.0,
+                y: 0.0,
+                width: 100.0,
+                height: 100.0,
+            },
+            z_index: None,
+            is_on_screen: true,
+            on_current_space: None,
+        };
+        let (updates, _receiver) = tokio::sync::mpsc::unbounded_channel();
+        let planner_task = tokio::spawn(async move {
+            planner
+                .plan_stream("click the target", &target, "AAAA", 1, updates)
+                .await
+        });
+        response_written_rx.await.unwrap();
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        planner_task.abort();
+
+        let closed = tokio::time::timeout(Duration::from_secs(1), server)
+            .await
+            .expect("server task timed out")
+            .expect("server task panicked");
+        assert!(
+            closed,
+            "aborting the planner future did not close the SSE connection"
+        );
     }
 }
