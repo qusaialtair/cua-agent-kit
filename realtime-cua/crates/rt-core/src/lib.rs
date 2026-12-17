@@ -633,16 +633,13 @@ fn is_actionable_role(role: &str) -> bool {
 }
 
 fn role_matches(element_role: &str, role_word: &str) -> bool {
-    let role = element_role
-        .to_ascii_lowercase()
-        .strip_prefix("ax")
-        .unwrap_or(&element_role.to_ascii_lowercase())
-        .to_owned();
+    let lowercase = element_role.to_ascii_lowercase();
+    let role = lowercase.strip_prefix("ax").unwrap_or(&lowercase);
     let word = role_word.to_ascii_lowercase();
     role == word
-        || (word == "button" && matches!(role.as_str(), "button" | "radiobutton" | "popupbutton" | "menubaritem"))
-        || (word == "field" && matches!(role.as_str(), "textfield" | "textarea" | "combobox"))
-        || (word == "item" && matches!(role.as_str(), "menuitem" | "menubaritem" | "row" | "cell"))
+        || (word == "button" && matches!(role, "button" | "radiobutton" | "popupbutton" | "menubaritem"))
+        || (word == "field" && matches!(role, "textfield" | "textarea" | "combobox"))
+        || (word == "item" && matches!(role, "menuitem" | "menubaritem" | "row" | "cell"))
 }
 
 fn has_press_action(element: &AccessibilityElement) -> bool {
@@ -732,6 +729,15 @@ pub fn extract_json_object(text: &str) -> Option<&str> {
 pub fn parse_planned_action(text: &str) -> Result<PlannedAction, PlannerParseError> {
     let json = extract_json_object(text).ok_or(PlannerParseError::MissingJson)?;
     let value: Value = serde_json::from_str(json)?;
+    if value
+        .get("not_found")
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+    {
+        return Ok(PlannedAction::Noop {
+            reason: Some("target not found".to_owned()),
+        });
+    }
     let action = match value_string(&value, "action") {
         Ok(action) => action.to_ascii_lowercase(),
         Err(PlannerParseError::MissingField("action"))
@@ -906,6 +912,12 @@ mod tests {
     fn parses_bare_grounding_point_as_click() {
         let action = parse_planned_action(r#"{"x":716,"y":584}"#).unwrap();
         assert_eq!(action, PlannedAction::Click { x: 0.716, y: 0.584 });
+    }
+
+    #[test]
+    fn parses_grounding_not_found_as_noop() {
+        let action = parse_planned_action(r#"{"not_found":true}"#).unwrap();
+        assert!(matches!(action, PlannedAction::Noop { .. }));
     }
 
     #[test]

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 use rt_core::{frame_region_unchanged, FramePacket, ObservationRing, PlannedAction, WindowTarget};
-use rt_driver::{CuaDriverClient, DriverError, DriverPixelFrame};
+use rt_driver::{CuaDriverClient, DriverError, DriverPixelFrame, REALTIME_CURSOR_SESSION};
 use rt_input::ActiveInputError;
 use rt_safety::{tier1_decision, SafetyDecision};
 use serde_json::json;
@@ -319,6 +319,7 @@ impl<'a> ActionExecutor<'a> {
                         .call_tool(
                             "scroll",
                             json!({
+                                "session": REALTIME_CURSOR_SESSION,
                                 "pid": target.pid,
                                 "window_id": target.window_id,
                                 "x": center_x,

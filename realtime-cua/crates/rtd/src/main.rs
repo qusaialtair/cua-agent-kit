@@ -164,10 +164,10 @@ enum Command {
         #[arg(long)]
         llama_mmproj_path: Option<PathBuf>,
         /// Minimum vision tokens per image for the supervised llama backend
-        #[arg(long, default_value_t = 128)]
+        #[arg(long, default_value_t = 512)]
         llama_image_min_tokens: u32,
         /// Maximum vision tokens per image for the supervised llama backend
-        #[arg(long, default_value_t = 256)]
+        #[arg(long, default_value_t = 512)]
         llama_image_max_tokens: u32,
         /// Click delivery lane for Act mode
         #[arg(long, value_enum, default_value_t = ClickDeliveryArg::DirectForeground)]
@@ -458,6 +458,9 @@ async fn run(
         }
     };
     hud_status(&mut hud, "selecting target window");
+    if let Err(error) = driver.configure_fast_cursor().await {
+        println!("warning: fast agent-cursor configuration unavailable: {error}");
+    }
     let target = choose_target(driver, app, window_id).await?;
     hud_status(&mut hud, "starting continuous capture");
     println!(
@@ -570,7 +573,6 @@ async fn run(
         let frame = ring.latest().context("capture produced no frame")?;
         let basis_generation = frame.sequence;
         hud_status(&mut hud, &format!("planning step {step}"));
-        let planner_started = std::time::Instant::now();
         let contextual_instruction = if action_history.is_empty() {
             instruction.to_owned()
         } else {
@@ -588,6 +590,7 @@ Actions already performed toward this instruction:\n{}\nDo not repeat a complete
 
         let mut encode_ms = 0.0;
         let mut jpeg_len = 0;
+        let mut planner_started = std::time::Instant::now();
         let semantic_turn = if perception_mode != PerceptionMode::Vision {
             match semantic_fast_turn(driver, &target, instruction).await {
                 Ok(turn) => turn,
@@ -660,6 +663,7 @@ Actions already performed toward this instruction:\n{}\nDo not repeat a complete
             encode_ms = encode_started.elapsed().as_secs_f64() * 1000.0;
             jpeg_len = jpeg.len();
             let jpeg_base64 = base64::engine::general_purpose::STANDARD.encode(&jpeg);
+            planner_started = std::time::Instant::now();
             match plan_turn(
                 planner,
                 &contextual_instruction,

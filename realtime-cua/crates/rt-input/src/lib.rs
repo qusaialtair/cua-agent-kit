@@ -245,6 +245,7 @@ mod macos {
 
     const SYNTHETIC_EVENT_TAG: i64 = 0x5254_4355_4149; // "RTCUAI"
     const CURSOR_SETTLE: Duration = Duration::from_millis(30);
+    const BACKGROUND_CLICK_DWELL_MS: u64 = 20;
 
     type SkyLightPostToPid = unsafe extern "C" fn(libc::pid_t, *mut std::ffi::c_void);
     type SkyLightSetWindowLocation = unsafe extern "C" fn(*mut std::ffi::c_void, f64, f64);
@@ -418,7 +419,7 @@ mod macos {
                 y: -1.0,
                 phase: 2,
                 click_state: 1,
-                delay_ms: 100,
+                delay_ms: BACKGROUND_CLICK_DWELL_MS,
             },
             Step {
                 event_type: CGEventType::LeftMouseDown,

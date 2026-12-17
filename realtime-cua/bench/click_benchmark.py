@@ -73,11 +73,24 @@ def reset_fixture(args):
     while time.time()<deadline:
         time.sleep(.15)
         try:
-            if window(args).get('title')=='rt-cua-target':
+            if window(args).get('title','').startswith('rt-cua-target-'):
                 return True
         except Exception:
             pass
     return False
+
+def target_geometry(args):
+    w=window(args)
+    r=call('get_window_state',{'pid':w['pid'],'window_id':args.window_id,'include_accessibility_tree':True,'include_screenshot':False,'tree_format':'elements','max_elements':250})
+    elements=r.get('result',{}).get('structuredContent',{}).get('elements',[])
+    for e in elements:
+        if e.get('label')=='TARGET' or e.get('title')=='TARGET':
+            frame=e.get('frame') or {}
+            cx=frame.get('x',0)+frame.get('w',frame.get('width',0))/2
+            cy=frame.get('y',0)+frame.get('h',frame.get('height',0))/2
+            bounds=w['bounds']
+            return {'frame':frame,'center_norm':[(cx-bounds['x'])/bounds['width'],(cy-bounds['y'])/bounds['height']]}
+    return None
 
 def clicked(args):
     deadline=time.time()+1.5
@@ -112,9 +125,10 @@ def main():
     ap.add_argument('--model-path')
     ap.add_argument('--mmproj-path')
     ap.add_argument('--llama-url',default='http://127.0.0.1:11500')
-    ap.add_argument('--image-min',type=int,default=128)
-    ap.add_argument('--image-max',type=int,default=256)
+    ap.add_argument('--image-min',type=int,default=512)
+    ap.add_argument('--image-max',type=int,default=512)
     ap.add_argument('--json-out')
+    ap.add_argument('--annotate-target',action='store_true',help='read the controlled TARGET geometry before launch for accuracy analysis (this pre-warms the AX path)')
     args=ap.parse_args()
     if not RTD.exists(): raise SystemExit(f'{RTD} does not exist; run cargo build --release --workspace')
     server=ensure_server(args) if args.perception_mode=='vision' else None
@@ -123,6 +137,7 @@ def main():
         for i in range(1,args.iterations+args.warmups+1):
             if not reset_fixture(args):
                 raise RuntimeError('controlled fixture did not reset to rt-cua-target')
+            target_info=target_geometry(args) if args.annotate_target else None
             started=time.time()
             cmd=[str(RTD),'run','Click the red TARGET button once.','--app',args.app,'--window-id',str(args.window_id),'--max-steps','1','--click-delivery',args.click_delivery,'--capture-width',str(args.capture_width),'--perception-mode',args.perception_mode,'--model',args.model,'--llama-url',args.llama_url,'--llama-image-min-tokens',str(args.image_min),'--llama-image-max-tokens',str(args.image_max)]
             if args.model_path:
@@ -143,14 +158,14 @@ def main():
             planner_action_value=planner_action.group(1) if planner_action else None
             execution_value=execution.group(1) if execution else None
             if not step:
-                row={'iteration':i,'encode_ms':None,'planner_ms':None,'dispatch_ms':None,'perceive_to_click_ms':None,'server_total_ms':None,'eval_tokens':None,'verified_effect':verified,'process_wall_ms':wall,'planner_raw':planner_raw_value,'planner_action':planner_action_value,'execution':execution_value,'error':'no planner step parsed','output_tail':out[-1200:]}
+                row={'iteration':i,'encode_ms':None,'planner_ms':None,'dispatch_ms':None,'perceive_to_click_ms':None,'server_total_ms':None,'eval_tokens':None,'verified_effect':verified,'process_wall_ms':wall,'planner_raw':planner_raw_value,'planner_action':planner_action_value,'execution':execution_value,'target':target_info,'error':'no planner step parsed','output_tail':out[-1200:]}
                 rows.append(row)
                 print(('warmup' if i<=args.warmups else 'sample')+f' {i}: no planner step parsed, verified={verified}')
                 continue
             encode_ms=float(step.group(1)); planner_ms=float(step.group(2))
             dispatch_ms=float(dispatch.group(1)) if dispatch else None
             perceive_ms=encode_ms+planner_ms+dispatch_ms if dispatch_ms is not None else None
-            row={'iteration':i,'encode_ms':encode_ms,'planner_ms':planner_ms,'dispatch_ms':dispatch_ms,'perceive_to_click_ms':perceive_ms,'server_total_ms':float(final.group(1)) if final else None,'eval_tokens':int(final.group(2)) if final else None,'verified_effect':verified,'process_wall_ms':wall,'planner_raw':planner_raw_value,'planner_action':planner_action_value,'execution':execution_value,'error':None if dispatch else 'no dispatch parsed'}
+            row={'iteration':i,'encode_ms':encode_ms,'planner_ms':planner_ms,'dispatch_ms':dispatch_ms,'perceive_to_click_ms':perceive_ms,'server_total_ms':float(final.group(1)) if final else None,'eval_tokens':int(final.group(2)) if final else None,'verified_effect':verified,'process_wall_ms':wall,'planner_raw':planner_raw_value,'planner_action':planner_action_value,'execution':execution_value,'target':target_info,'error':None if dispatch else 'no dispatch parsed'}
             rows.append(row)
             label='warmup' if i<=args.warmups else 'sample'
             if perceive_ms is None:

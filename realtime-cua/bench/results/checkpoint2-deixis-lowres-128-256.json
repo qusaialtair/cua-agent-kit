@@ -1,0 +1,225 @@
+{
+  "config": {
+    "app": "Safari",
+    "window_id": 1690,
+    "iterations": 5,
+    "warmups": 1,
+    "click_delivery": "direct-background",
+    "capture_width": 1024,
+    "perception_mode": "vision",
+    "model": "deixis-0.8b",
+    "model_path": "/Users/qusaialtair/Downloads/cua+/models/deixis-0.8b/Deixis-0.8B-Q4_K_M.gguf",
+    "mmproj_path": "/Users/qusaialtair/Downloads/cua+/models/deixis-0.8b/mmproj-Deixis-0.8B-Q8_0.gguf",
+    "llama_url": "http://127.0.0.1:11500",
+    "image_min": 128,
+    "image_max": 256,
+    "json_out": "/tmp/rt-current-deixis.json",
+    "annotate_target": true
+  },
+  "samples": [
+    {
+      "iteration": 1,
+      "encode_ms": 10.4,
+      "planner_ms": 712.6,
+      "dispatch_ms": 59.395,
+      "perceive_to_click_ms": 782.395,
+      "server_total_ms": 705.13,
+      "eval_tokens": 17,
+      "verified_effect": true,
+      "process_wall_ms": 1569.8041915893555,
+      "planner_raw": "{\"action\":\"click\",\"x\":500.0,\"y\":500.0}",
+      "planner_action": "Click { x: 0.5, y: 0.5 }",
+      "execution": "Executed \u2014 clicked normalized (0.500,0.500) at screen logical (427.5,548.5) through DirectBackground (dispatch Some(59.395) ms)",
+      "target": {
+        "frame": {
+          "h": 169.0,
+          "w": 274.0,
+          "x": 359.0,
+          "y": 444.0
+        },
+        "center_norm": [
+          0.5801169590643275,
+          0.480411361410382
+        ]
+      },
+      "error": null
+    },
+    {
+      "iteration": 2,
+      "encode_ms": 12.1,
+      "planner_ms": 707.6,
+      "dispatch_ms": 55.427375,
+      "perceive_to_click_ms": 775.127375,
+      "server_total_ms": 700.3679999999999,
+      "eval_tokens": 17,
+      "verified_effect": true,
+      "process_wall_ms": 1344.252109527588,
+      "planner_raw": "{\"action\":\"click\",\"x\":499.0,\"y\":754.0}",
+      "planner_action": "Click { x: 0.499, y: 0.754 }",
+      "execution": "Executed \u2014 clicked normalized (0.499,0.754) at screen logical (426.6,807.8) through DirectBackground (dispatch Some(55.427375) ms)",
+      "target": {
+        "frame": {
+          "h": 169.0,
+          "w": 274.0,
+          "x": 222.0,
+          "y": 714.0
+        },
+        "center_norm": [
+          0.4198830409356725,
+          0.7448579823702253
+        ]
+      },
+      "error": null
+    },
+    {
+      "iteration": 3,
+      "encode_ms": 11.1,
+      "planner_ms": 703.3,
+      "dispatch_ms": 61.214625000000005,
+      "perceive_to_click_ms": 775.6146249999999,
+      "server_total_ms": 694.957,
+      "eval_tokens": 17,
+      "verified_effect": false,
+      "process_wall_ms": 1343.5699939727783,
+      "planner_raw": "{\"action\":\"click\",\"x\":500.0,\"y\":590.0}",
+      "planner_action": "Click { x: 0.5, y: 0.59 }",
+      "execution": "Executed \u2014 clicked normalized (0.500,0.590) at screen logical (427.5,640.4) through DirectBackground (dispatch Some(61.214625000000005) ms)",
+      "target": {
+        "frame": {
+          "h": 168.0,
+          "w": 274.0,
+          "x": 85.0,
+          "y": 556.0
+        },
+        "center_norm": [
+          0.2596491228070175,
+          0.5896180215475024
+        ]
+      },
+      "error": null
+    },
+    {
+      "iteration": 4,
+      "encode_ms": 14.0,
+      "planner_ms": 721.1,
+      "dispatch_ms": 58.108624999999996,
+      "perceive_to_click_ms": 793.208625,
+      "server_total_ms": 709.808,
+      "eval_tokens": 17,
+      "verified_effect": false,
+      "process_wall_ms": 1381.453037261963,
+      "planner_raw": "{\"action\":\"click\",\"x\":500.0,\"y\":500.0}",
+      "planner_action": "Click { x: 0.5, y: 0.5 }",
+      "execution": "Executed \u2014 clicked normalized (0.500,0.500) at screen logical (427.5,548.5) through DirectBackground (dispatch Some(58.108624999999996) ms)",
+      "target": {
+        "frame": {
+          "h": 169.0,
+          "w": 275.0,
+          "x": 401.0,
+          "y": 397.0
+        },
+        "center_norm": [
+          0.6298245614035087,
+          0.43437806072477964
+        ]
+      },
+      "error": null
+    },
+    {
+      "iteration": 5,
+      "encode_ms": 14.0,
+      "planner_ms": 721.2,
+      "dispatch_ms": 61.209292,
+      "perceive_to_click_ms": 796.409292,
+      "server_total_ms": 709.462,
+      "eval_tokens": 17,
+      "verified_effect": true,
+      "process_wall_ms": 1387.0959281921387,
+      "planner_raw": "{\"action\":\"click\",\"x\":499.0,\"y\":712.0}",
+      "planner_action": "Click { x: 0.499, y: 0.712 }",
+      "execution": "Executed \u2014 clicked normalized (0.499,0.712) at screen logical (426.6,765.0) through DirectBackground (dispatch Some(61.209292) ms)",
+      "target": {
+        "frame": {
+          "h": 169.0,
+          "w": 274.0,
+          "x": 265.0,
+          "y": 667.0
+        },
+        "center_norm": [
+          0.47017543859649125,
+          0.698824681684623
+        ]
+      },
+      "error": null
+    },
+    {
+      "iteration": 6,
+      "encode_ms": 16.3,
+      "planner_ms": 714.7,
+      "dispatch_ms": 66.262917,
+      "perceive_to_click_ms": 797.262917,
+      "server_total_ms": 709.4390000000001,
+      "eval_tokens": 17,
+      "verified_effect": false,
+      "process_wall_ms": 1312.403917312622,
+      "planner_raw": "{\"action\":\"click\",\"x\":499.0,\"y\":554.0}",
+      "planner_action": "Click { x: 0.499, y: 0.554 }",
+      "execution": "Executed \u2014 clicked normalized (0.499,0.554) at screen logical (426.6,603.6) through DirectBackground (dispatch Some(66.262917) ms)",
+      "target": {
+        "frame": {
+          "h": 169.0,
+          "w": 274.0,
+          "x": 128.0,
+          "y": 509.0
+        },
+        "center_norm": [
+          0.30994152046783624,
+          0.5440744368266406
+        ]
+      },
+      "error": null
+    }
+  ],
+  "verified_count": 2,
+  "no_dispatch_count": 0,
+  "perceive_to_click_ms": {
+    "count": 5,
+    "mean": 787.5,
+    "p50": 793.2,
+    "p95": 797.1,
+    "min": 775.1,
+    "max": 797.3
+  },
+  "encode_ms": {
+    "count": 5,
+    "mean": 13.5,
+    "p50": 14.0,
+    "p95": 15.8,
+    "min": 11.1,
+    "max": 16.3
+  },
+  "planner_ms": {
+    "count": 5,
+    "mean": 713.6,
+    "p50": 714.7,
+    "p95": 721.2,
+    "min": 703.3,
+    "max": 721.2
+  },
+  "dispatch_ms": {
+    "count": 5,
+    "mean": 60.4,
+    "p50": 61.2,
+    "p95": 65.3,
+    "min": 55.4,
+    "max": 66.3
+  },
+  "eval_tokens": {
+    "count": 5,
+    "mean": 17.0,
+    "p50": 17.0,
+    "p95": 17.0,
+    "min": 17.0,
+    "max": 17.0
+  }
+}

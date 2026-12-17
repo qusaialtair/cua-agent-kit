@@ -88,6 +88,8 @@ struct Connection {
     writer: OwnedWriteHalf,
 }
 
+pub const REALTIME_CURSOR_SESSION: &str = "rt-cua-realtime";
+
 pub struct CuaDriverClient {
     connection: Mutex<Connection>,
 }
@@ -117,6 +119,20 @@ impl CuaDriverClient {
 
     pub async fn list_tools(&self) -> Result<Value, DriverError> {
         self.request("list", None, None).await
+    }
+
+    pub async fn configure_fast_cursor(&self) -> Result<ToolOutcome, DriverError> {
+        self.call_tool(
+            "set_agent_cursor_motion",
+            json!({
+                "session": REALTIME_CURSOR_SESSION,
+                "timing": "fixed",
+                "glide_duration_ms": 10,
+                "dwell_after_click_ms": 0
+            }),
+        )
+        .await?
+        .ensure_success("set_agent_cursor_motion")
     }
 
     pub async fn call_tool(&self, name: &str, args: Value) -> Result<ToolOutcome, DriverError> {
@@ -314,6 +330,7 @@ impl CuaDriverClient {
         self.call_tool(
             "click",
             json!({
+                "session": REALTIME_CURSOR_SESSION,
                 "pid": target.pid,
                 "window_id": target.window_id,
                 "element_token": element_token,
@@ -333,6 +350,7 @@ impl CuaDriverClient {
         self.call_tool(
             "type_text",
             json!({
+                "session": REALTIME_CURSOR_SESSION,
                 "pid": target.pid,
                 "window_id": target.window_id,
                 "text": text,
@@ -351,6 +369,7 @@ impl CuaDriverClient {
         self.call_tool(
             "press_key",
             json!({
+                "session": REALTIME_CURSOR_SESSION,
                 "pid": target.pid,
                 "window_id": target.window_id,
                 "key": key,

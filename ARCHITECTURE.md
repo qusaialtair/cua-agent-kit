@@ -1300,3 +1300,17 @@ Checkpoint 1 is complete when the user approves:
 4. the first planner backend strategy, even if the initial answer is “pseudo-streaming local/mock planner for the vertical slice.”
 
 The recommended next step is approval of this architecture, followed by a macOS-first vertical slice that proves the continuous observation → ready action → freshness gate → input dispatch → abort loop before investing in full feature parity.
+
+---
+
+## 20. Checkpoint 2 implementation evidence
+
+The macOS vertical slice now exists under `realtime-cua/` and has a dedicated evidence document at `realtime-cua/CHECKPOINT2.md`. The most important architecture-validating results are:
+
+- the accessibility/semantic route verified every controlled randomized-target click in the latest runs, with warm pipeline latency around tens of milliseconds rather than seconds;
+- Deixis-0.8B is viable as a local visual grounding fallback only at an accuracy-preserving image-token budget (currently about 512 tokens on this setup), where the controlled fixture verified 5/5 clicks at roughly 1.15 s mean end-to-end;
+- low image-token budgets are not a safe optimization: they produce center-biased or wrong coordinates even when they sometimes hit the large controlled target;
+- Cua Driver's default agent-cursor animation can dominate semantic click latency, so realtime execution needs a dedicated fast cursor session/profile;
+- double-Esc abort, physical-input epoch detection, repeated-action double-fire protection, and single-click post-action completion were validated on the live macOS slice.
+
+These results reinforce the central design: semantic targeting must be the first rung, with vision used as a fallback rather than the universal perception mechanism. They also expose the next required benchmark upgrade: true spontaneous-target timing while the agent is already running, rather than post-reset pipeline timing.

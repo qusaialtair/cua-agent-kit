@@ -9,6 +9,7 @@ button{position:absolute;left:58%;top:44%;width:32%;height:18%;border:0;border-r
 <script>
 const nonce=(Number(localStorage.getItem('rt-cua-nonce')||'0')+1);
 localStorage.setItem('rt-cua-nonce',String(nonce));
+document.title='rt-cua-target-'+nonce;
 document.getElementById('nonce').textContent='fixture generation '+nonce;
 const target=document.getElementById('target');
 target.style.left=(8+(nonce*37)%53)+'%';
