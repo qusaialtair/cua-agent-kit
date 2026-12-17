@@ -138,17 +138,30 @@ def main():
             planner_raw=re.search(r'^planner raw: (.*)$',out,re.MULTILINE)
             planner_action=re.search(r'^planner action: (.*)$',out,re.MULTILINE)
             execution=re.search(r'^execution: (.*)$',out,re.MULTILINE)
-            if not (step and dispatch):
-                raise RuntimeError('could not parse rtd output:\n'+out)
             verified=clicked(args)
-            row={'iteration':i,'encode_ms':float(step.group(1)),'planner_ms':float(step.group(2)),'dispatch_ms':float(dispatch.group(1)),'vision_to_click_ms':float(step.group(1))+float(step.group(2))+float(dispatch.group(1)),'server_total_ms':float(final.group(1)) if final else None,'eval_tokens':int(final.group(2)) if final else None,'verified_effect':verified,'process_wall_ms':wall,'planner_raw':planner_raw.group(1) if planner_raw else None,'planner_action':planner_action.group(1) if planner_action else None,'execution':execution.group(1) if execution else None}
+            planner_raw_value=planner_raw.group(1) if planner_raw else None
+            planner_action_value=planner_action.group(1) if planner_action else None
+            execution_value=execution.group(1) if execution else None
+            if not step:
+                row={'iteration':i,'encode_ms':None,'planner_ms':None,'dispatch_ms':None,'perceive_to_click_ms':None,'server_total_ms':None,'eval_tokens':None,'verified_effect':verified,'process_wall_ms':wall,'planner_raw':planner_raw_value,'planner_action':planner_action_value,'execution':execution_value,'error':'no planner step parsed','output_tail':out[-1200:]}
+                rows.append(row)
+                print(('warmup' if i<=args.warmups else 'sample')+f' {i}: no planner step parsed, verified={verified}')
+                continue
+            encode_ms=float(step.group(1)); planner_ms=float(step.group(2))
+            dispatch_ms=float(dispatch.group(1)) if dispatch else None
+            perceive_ms=encode_ms+planner_ms+dispatch_ms if dispatch_ms is not None else None
+            row={'iteration':i,'encode_ms':encode_ms,'planner_ms':planner_ms,'dispatch_ms':dispatch_ms,'perceive_to_click_ms':perceive_ms,'server_total_ms':float(final.group(1)) if final else None,'eval_tokens':int(final.group(2)) if final else None,'verified_effect':verified,'process_wall_ms':wall,'planner_raw':planner_raw_value,'planner_action':planner_action_value,'execution':execution_value,'error':None if dispatch else 'no dispatch parsed'}
             rows.append(row)
-            print(('warmup' if i<=args.warmups else 'sample')+f" {i}: vision-to-click {row['vision_to_click_ms']:.1f} ms (encode {row['encode_ms']:.1f}, planner {row['planner_ms']:.1f}, dispatch {row['dispatch_ms']:.1f}), verified={verified}")
+            label='warmup' if i<=args.warmups else 'sample'
+            if perceive_ms is None:
+                print(f'{label} {i}: planner {planner_ms:.1f} ms, no dispatch, verified={verified}')
+            else:
+                print(f"{label} {i}: perceive-to-click {perceive_ms:.1f} ms (encode {encode_ms:.1f}, planner {planner_ms:.1f}, dispatch {dispatch_ms:.1f}), verified={verified}")
     finally:
         if server is not None:
             server.terminate()
     samples=rows[args.warmups:]
-    result={'config':vars(args),'samples':rows,'verified_count':sum(1 for r in samples if r['verified_effect']),'vision_to_click_ms':stats([r['vision_to_click_ms'] for r in samples]),'encode_ms':stats([r['encode_ms'] for r in samples]),'planner_ms':stats([r['planner_ms'] for r in samples]),'dispatch_ms':stats([r['dispatch_ms'] for r in samples]),'eval_tokens':stats([float(r['eval_tokens']) for r in samples if r['eval_tokens'] is not None])}
+    result={'config':vars(args),'samples':rows,'verified_count':sum(1 for r in samples if r['verified_effect']),'no_dispatch_count':sum(1 for r in samples if r.get('error')),'perceive_to_click_ms':stats([r['perceive_to_click_ms'] for r in samples if r['perceive_to_click_ms'] is not None]),'encode_ms':stats([r['encode_ms'] for r in samples if r['encode_ms'] is not None]),'planner_ms':stats([r['planner_ms'] for r in samples if r['planner_ms'] is not None]),'dispatch_ms':stats([r['dispatch_ms'] for r in samples if r['dispatch_ms'] is not None]),'eval_tokens':stats([float(r['eval_tokens']) for r in samples if r['eval_tokens'] is not None])}
     print(json.dumps(result,indent=2))
     if args.json_out:
         Path(args.json_out).write_text(json.dumps(result,indent=2))

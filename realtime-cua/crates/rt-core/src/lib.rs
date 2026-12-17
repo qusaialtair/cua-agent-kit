@@ -310,6 +310,33 @@ pub fn frame_digest_chunks<'a>(chunks: impl IntoIterator<Item = &'a [u8]>) -> u6
     hash ^ len
 }
 
+pub fn is_single_click_instruction(instruction: &str) -> bool {
+    if semantic_click_candidates(instruction).is_empty() {
+        return false;
+    }
+    let lower = instruction.to_ascii_lowercase();
+    ![
+        " and then ",
+        " and ",
+        " then ",
+        ", ",
+        "; ",
+        " after that",
+        " next ",
+        " type ",
+        " enter ",
+        " press ",
+        " scroll ",
+        " swipe ",
+        " drag ",
+        " navigate ",
+        " open ",
+        " wait ",
+    ]
+    .iter()
+    .any(|token| lower.contains(token))
+}
+
 pub fn semantic_click_candidates(instruction: &str) -> Vec<SemanticCandidate> {
     let mut candidates = Vec::new();
     for (open, close) in [('"', '"'), ('\'', '\''), ('“', '”')] {
@@ -824,6 +851,15 @@ mod tests {
         assert!(candidates
             .iter()
             .any(|candidate| candidate.text == "TARGET"));
+    }
+
+    #[test]
+    fn single_click_instruction_is_conservative() {
+        assert!(is_single_click_instruction("Click the red TARGET button once."));
+        assert!(is_single_click_instruction("Click the Save button."));
+        assert!(!is_single_click_instruction("Click Save, then type the filename"));
+        assert!(!is_single_click_instruction("Click Save and close the dialog"));
+        assert!(!is_single_click_instruction("Type hello"));
     }
 
     #[test]

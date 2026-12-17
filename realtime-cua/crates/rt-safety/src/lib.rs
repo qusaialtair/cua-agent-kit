@@ -148,4 +148,17 @@ mod tests {
         let action = PlannedAction::Click { x: 0.5, y: 0.5 };
         assert!(tier1_decision(&action, &target()).is_allow());
     }
+
+    #[test]
+    fn destructive_semantic_press_requires_confirmation() {
+        let action = PlannedAction::ElementPress {
+            element_token: "s00000001:1".into(),
+            label: "Delete".into(),
+            ui_tree_revision: 1,
+        };
+        assert!(matches!(
+            tier1_decision(&action, &target()),
+            SafetyDecision::Confirm { .. }
+        ));
+    }
 }

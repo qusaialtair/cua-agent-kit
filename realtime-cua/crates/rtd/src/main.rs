@@ -105,6 +105,12 @@ enum Command {
         #[arg(long, default_value_t = 3)]
         seconds: u64,
     },
+    /// Probe passive physical-input and double-Esc detection.
+    InputMonitorProbe {
+        /// Probe duration in seconds
+        #[arg(long, default_value_t = 5)]
+        seconds: u64,
+    },
     /// Probe direct low-latency input injection against a controlled target.
     InputProbe {
         /// Application exact name
@@ -202,6 +208,7 @@ async fn main() -> anyhow::Result<()> {
             window_id,
             seconds,
         } => capture_probe(&driver, app.as_deref(), window_id, seconds).await,
+        Command::InputMonitorProbe { seconds } => input_monitor_probe(seconds).await,
         Command::InputProbe {
             app,
             window_id,
@@ -381,6 +388,48 @@ async fn capture_probe(
     Ok(())
 }
 
+async fn wait_for_visual_change(
+    ring: &ObservationRing,
+    before: &rt_core::FramePacket,
+    timeout: Duration,
+) -> bool {
+    let deadline = std::time::Instant::now() + timeout;
+    loop {
+        if let Some(after) = ring.latest() {
+            if after.sequence > before.sequence && after.digest != before.digest {
+                return true;
+            }
+        }
+        if std::time::Instant::now() >= deadline {
+            return false;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+async fn input_monitor_probe(seconds: u64) -> anyhow::Result<()> {
+    let monitor = start_input_monitor()?;
+    let state = monitor.state();
+    let mut last = state.snapshot();
+    println!(
+        "input monitor live: physical_epoch={} abort_epoch={}",
+        last.physical_epoch, last.abort_epoch
+    );
+    let deadline = std::time::Instant::now() + Duration::from_secs(seconds);
+    while std::time::Instant::now() < deadline {
+        let snapshot = state.snapshot();
+        if snapshot != last {
+            println!(
+                "event kind={:?} physical_epoch={} abort_epoch={}",
+                snapshot.last_kind, snapshot.physical_epoch, snapshot.abort_epoch
+            );
+            last = snapshot;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    Ok(())
+}
+
 async fn run(
     driver: &CuaDriverClient,
     instruction: &str,
@@ -539,34 +588,9 @@ Actions already performed toward this instruction:\n{}\nDo not repeat a complete
 
         let mut encode_ms = 0.0;
         let mut jpeg_len = 0;
-        let semantic_turn = if perception_mode != PerceptionMode::Vision
-            && !rt_core::semantic_click_candidates(instruction).is_empty()
-        {
-            match driver.accessibility_snapshot(&target, None, 250).await {
-                Ok(snapshot) => find_semantic_click_match(instruction, &snapshot.elements).map(
-                    |semantic| {
-                        let action = PlannedAction::ElementPress {
-                            element_token: semantic.element_token.clone(),
-                            label: semantic.label.clone(),
-                            ui_tree_revision: snapshot.ui_tree_revision,
-                        };
-                        PlannerTurn {
-                            action,
-                            raw_content: serde_json::json!({
-                                "perception": "accessibility",
-                                "candidate": semantic.candidate,
-                                "label": semantic.label,
-                                "element_index": semantic.element_index,
-                                "score": semantic.score,
-                                "snapshot_id": snapshot.snapshot_id,
-                                "truncated": snapshot.truncated
-                            })
-                            .to_string(),
-                            final_output: None,
-                            planner_task: None,
-                        }
-                    },
-                ),
+        let semantic_turn = if perception_mode != PerceptionMode::Vision {
+            match semantic_fast_turn(driver, &target, instruction).await {
+                Ok(turn) => turn,
                 Err(error) => {
                     println!("accessibility fast path unavailable: {error}");
                     None
@@ -697,6 +721,7 @@ Actions already performed toward this instruction:\n{}\nDo not repeat a complete
         }
 
         hud_status(&mut hud, &format!("dispatching step {step}"));
+        let pre_execution_frame = ring.latest();
         let report = executor
             .execute(
                 &turn.action,
@@ -748,6 +773,41 @@ Actions already performed toward this instruction:\n{}\nDo not repeat a complete
                 output.total_duration_ms, output.eval_count
             );
         }
+        if report.status == ExecutionStatus::Executed
+            && step < max_steps
+            && rt_core::is_single_click_instruction(instruction)
+        {
+            let completed = match turn.action {
+                PlannedAction::ElementPress { .. } => {
+                    println!(
+                        "post-action evidence: accessibility press was performed; single-click instruction complete"
+                    );
+                    true
+                }
+                PlannedAction::Click { .. } => {
+                    if let Some(before) = pre_execution_frame.as_ref() {
+                        let changed = wait_for_visual_change(&ring, before, Duration::from_millis(400)).await;
+                        if changed {
+                            println!(
+                                "post-action evidence: visual change observed; single-click instruction complete"
+                            );
+                        } else {
+                            println!(
+                                "post-action evidence: no conclusive visual change within 400 ms"
+                            );
+                        }
+                        changed
+                    } else {
+                        false
+                    }
+                }
+                _ => false,
+            };
+            if completed {
+                terminal = true;
+                break;
+            }
+        }
         match report.status {
             ExecutionStatus::Done
             | ExecutionStatus::ConfirmationRequired
@@ -773,6 +833,57 @@ Actions already performed toward this instruction:\n{}\nDo not repeat a complete
     session.stop();
     println!("capture stopped; frames remained memory-only");
     Ok(())
+}
+
+async fn semantic_fast_turn(
+    driver: &CuaDriverClient,
+    target: &rt_core::WindowTarget,
+    instruction: &str,
+) -> anyhow::Result<Option<PlannerTurn>> {
+    let candidates = rt_core::semantic_click_candidates(instruction);
+    if candidates.is_empty() {
+        return Ok(None);
+    }
+    let snapshot = driver.accessibility_snapshot(target, None, 250).await?;
+    let mut selected_snapshot = snapshot;
+    let mut selected = find_semantic_click_match(instruction, &selected_snapshot.elements);
+    if selected_snapshot.truncated {
+        selected = None;
+        for candidate in candidates.iter().take(3) {
+            let query = candidate.text.replace('|', " ");
+            let queried = driver
+                .accessibility_snapshot(target, Some(&query), 250)
+                .await?;
+            if let Some(found) = find_semantic_click_match(instruction, &queried.elements) {
+                selected_snapshot = queried;
+                selected = Some(found);
+                break;
+            }
+        }
+    }
+    let Some(semantic) = selected else {
+        return Ok(None);
+    };
+    let action = PlannedAction::ElementPress {
+        element_token: semantic.element_token.clone(),
+        label: semantic.label.clone(),
+        ui_tree_revision: selected_snapshot.ui_tree_revision,
+    };
+    Ok(Some(PlannerTurn {
+        action,
+        raw_content: serde_json::json!({
+            "perception": "accessibility",
+            "candidate": semantic.candidate,
+            "label": semantic.label,
+            "element_index": semantic.element_index,
+            "score": semantic.score,
+            "snapshot_id": selected_snapshot.snapshot_id,
+            "truncated": selected_snapshot.truncated
+        })
+        .to_string(),
+        final_output: None,
+        planner_task: None,
+    }))
 }
 
 fn planner_backend_is_healthy(base_url: &str) -> bool {
