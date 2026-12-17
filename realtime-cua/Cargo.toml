@@ -1,0 +1,40 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/rt-core",
+    "crates/rt-driver",
+    "crates/rt-capture",
+    "crates/rt-safety",
+    "crates/rt-model",
+    "crates/rt-executor",
+    "crates/rt-input",
+    "crates/rt-bench",
+    "crates/rtd",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[workspace.dependencies]
+rt-core = { path = "crates/rt-core" }
+rt-driver = { path = "crates/rt-driver" }
+rt-capture = { path = "crates/rt-capture" }
+rt-safety = { path = "crates/rt-safety" }
+rt-model = { path = "crates/rt-model" }
+rt-executor = { path = "crates/rt-executor" }
+rt-input = { path = "crates/rt-input" }
+rt-bench = { path = "crates/rt-bench" }
+
+tokio = { version = "1", features = ["full"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+anyhow = "1"
+thiserror = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+base64 = "0.22"
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
+ureq = { version = "3", default-features = false, features = ["json"] }
+clap = { version = "4", features = ["derive"] }

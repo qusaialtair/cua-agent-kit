@@ -1,0 +1,21 @@
+[package]
+name = "rtd"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+rt-core.workspace = true
+rt-driver.workspace = true
+rt-capture.workspace = true
+rt-model.workspace = true
+rt-executor.workspace = true
+rt-input.workspace = true
+rt-bench.workspace = true
+tokio.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+base64.workspace = true
+clap.workspace = true
