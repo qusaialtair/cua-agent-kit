@@ -27,6 +27,7 @@ use rt_model::{
 };
 use std::io::Write;
 use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::task::JoinHandle;
@@ -1391,7 +1392,14 @@ async fn run(
     };
     let input_state = Some(control_state);
     let (hud_event_sender, mut hud_events) = tokio::sync::mpsc::unbounded_channel();
-    hud = match HudClient::spawn(input_state.clone(), hud_event_sender) {
+    let (steering_sender, mut steering_events) = tokio::sync::mpsc::unbounded_channel();
+    let hud_editing = Arc::new(AtomicBool::new(false));
+    hud = match HudClient::spawn(
+        input_state.clone(),
+        hud_event_sender,
+        steering_sender,
+        Arc::clone(&hud_editing),
+    ) {
         Ok(hud) => Some(hud),
         Err(error) => {
             println!("warning: HUD unavailable ({error}); continuing with terminal status only");
@@ -1644,11 +1652,40 @@ async fn run(
     let mut explicit_click_wait_started: Option<std::time::Instant> = None;
     let mut terminal = false;
     let mut input_baseline = input_state.as_ref().map(|state| state.snapshot());
+    let mut current_instruction = instruction.to_owned();
     let mut counted_steps = 0usize;
     let mut turn_number = 0usize;
     while counted_steps < max_steps {
         turn_number += 1;
         let step = turn_number;
+        while let Ok(steering) = steering_events.try_recv() {
+            if apply_steering_instruction(
+                &mut current_instruction,
+                steering.clone(),
+                &mut explicit_plan,
+                &mut explicit_click_wait_started,
+                &mut last_executed_action,
+                &mut last_vision_digest,
+                &mut last_ocr_digest,
+                &mut vision_roi_rejected,
+                &mut action_history,
+            ) {
+                if let Some(state) = &input_state {
+                    input_baseline = Some(state.snapshot());
+                }
+                primed_ocr_turn = None;
+                println!("mid-flight steering accepted: {steering}");
+                hud_status(&mut hud, &format!("steering: {steering}"));
+                telemetry.event(
+                    "mid_flight_steering",
+                    serde_json::json!({
+                        "step": step,
+                        "instruction_len": steering.chars().count(),
+                        "explicit_steps": explicit_plan.as_ref().map(|plan| plan.steps.len()),
+                    }),
+                );
+            }
+        }
         let frame = ring.latest().context("capture produced no frame")?;
         let basis_generation = frame.sequence;
         hud_status(&mut hud, &format!("planning turn {step}"));
@@ -1701,7 +1738,9 @@ async fn run(
             plan.current_click_target()
                 .map(|target| format!("click the {target}"))
         });
-        let scan_instruction = scan_instruction_owned.as_deref().unwrap_or(instruction);
+        let scan_instruction = scan_instruction_owned
+            .as_deref()
+            .unwrap_or(&current_instruction);
         let (semantic_turn, accessibility_snapshot) = if preplanned_turn.is_some() {
             (preplanned_turn, None)
         } else if perception_mode != PerceptionMode::Vision {
@@ -1731,7 +1770,7 @@ async fn run(
                 if primed.is_some() {
                     primed
                 } else if last_ocr_digest != Some(frame.digest) {
-                    match ocr_fast_turn(instruction, &ring, &frame).await {
+                    match ocr_fast_turn(&current_instruction, &ring, &frame).await {
                         Ok(ocr) => {
                             last_ocr_digest = Some(frame.digest);
                             ocr
@@ -1994,7 +2033,7 @@ async fn run(
             planner_started = std::time::Instant::now();
             match plan_turn(
                 planner,
-                instruction,
+                &current_instruction,
                 &action_history_text,
                 &target,
                 &jpeg_base64,
@@ -2003,6 +2042,8 @@ async fn run(
                 frame.clone(),
                 input_state.clone(),
                 input_baseline,
+                Arc::clone(&hud_editing),
+                &mut steering_events,
             )
             .await?
             {
@@ -2028,6 +2069,36 @@ async fn run(
                     println!(
                         "visual observation changed while the planner was in flight; cancelled the stale request and replanning"
                     );
+                    continue;
+                }
+                PlannerTurnOutcome::Steered(steering) => {
+                    if apply_steering_instruction(
+                        &mut current_instruction,
+                        steering.clone(),
+                        &mut explicit_plan,
+                        &mut explicit_click_wait_started,
+                        &mut last_executed_action,
+                        &mut last_vision_digest,
+                        &mut last_ocr_digest,
+                        &mut vision_roi_rejected,
+                        &mut action_history,
+                    ) {
+                        if let Some(state) = &input_state {
+                            input_baseline = Some(state.snapshot());
+                        }
+                        primed_ocr_turn = None;
+                        println!("mid-flight steering accepted: {steering}");
+                        hud_status(&mut hud, &format!("steering: {steering}"));
+                        telemetry.event(
+                            "mid_flight_steering",
+                            serde_json::json!({
+                                "step": step,
+                                "instruction_len": steering.chars().count(),
+                                "explicit_steps": explicit_plan.as_ref().map(|plan| plan.steps.len()),
+                                "cancelled_in_flight_planner": true,
+                            }),
+                        );
+                    }
                     continue;
                 }
                 PlannerTurnOutcome::Turn(turn) => turn,
@@ -2110,7 +2181,10 @@ async fn run(
         }
 
         if let (Some(state), Some(baseline)) = (&input_state, input_baseline) {
-            if let Some(interrupt) = control_interrupt(state, baseline) {
+            let suppress_physical = hud_editing.load(std::sync::atomic::Ordering::Relaxed);
+            if let Some(interrupt) =
+                control_interrupt_with_suppression(state, baseline, suppress_physical)
+            {
                 hud_status(&mut hud, &format!("stopped: {interrupt}"));
                 println!("stopped before dispatch: {interrupt}");
                 terminal = true;
@@ -2285,7 +2359,7 @@ async fn run(
         if report.status == ExecutionStatus::Executed
             && counted_steps < max_steps
             && explicit_plan.is_none()
-            && rt_core::is_single_click_instruction(instruction)
+            && rt_core::is_single_click_instruction(&current_instruction)
         {
             let completed = match turn.action {
                 PlannedAction::ElementPress { .. } => {
@@ -2959,6 +3033,32 @@ impl ExplicitPlanRuntime {
     }
 }
 
+fn apply_steering_instruction(
+    current_instruction: &mut String,
+    steering: String,
+    explicit_plan: &mut Option<ExplicitPlanRuntime>,
+    explicit_click_wait_started: &mut Option<std::time::Instant>,
+    last_executed_action: &mut Option<PlannedAction>,
+    last_vision_digest: &mut Option<u64>,
+    last_ocr_digest: &mut Option<u64>,
+    vision_roi_rejected: &mut bool,
+    action_history: &mut Vec<String>,
+) -> bool {
+    let steering = steering.trim().to_owned();
+    if steering.is_empty() {
+        return false;
+    }
+    *current_instruction = steering.clone();
+    *explicit_plan = parse_explicit_plan(&steering).map(ExplicitPlanRuntime::new);
+    *explicit_click_wait_started = None;
+    *last_executed_action = None;
+    *last_vision_digest = None;
+    *last_ocr_digest = None;
+    *vision_roi_rejected = false;
+    action_history.push(format!("user steering: {steering}"));
+    true
+}
+
 struct AccessibilityFastScan {
     snapshot: rt_core::AccessibilitySnapshot,
     turn: Option<PlannerTurn>,
@@ -3613,6 +3713,7 @@ enum PlannerTurnOutcome {
     Turn(PlannerTurn),
     Interrupted(ControlInterrupt),
     ObservationStale,
+    Steered(String),
 }
 
 async fn plan_turn(
@@ -3626,6 +3727,8 @@ async fn plan_turn(
     basis_frame: rt_core::FramePacket,
     input_state: Option<Arc<InputMonitorState>>,
     input_baseline: Option<rt_input::InputSnapshot>,
+    hud_editing: Arc<AtomicBool>,
+    steering_events: &mut tokio::sync::mpsc::UnboundedReceiver<String>,
 ) -> anyhow::Result<PlannerTurnOutcome> {
     let (updates_tx, mut updates_rx) = tokio::sync::mpsc::unbounded_channel();
     let planner = planner.clone();
@@ -3647,7 +3750,7 @@ async fn plan_turn(
     });
     let interrupt_future = async move {
         if let (Some(state), Some(baseline)) = (input_state, input_baseline) {
-            wait_for_control_interrupt(state, baseline).await
+            wait_for_control_interrupt_with_suppression(state, baseline, Some(hud_editing)).await
         } else {
             std::future::pending().await
         }
@@ -3667,6 +3770,7 @@ async fn plan_turn(
     };
     tokio::pin!(visual_change_future);
     let mut updates_closed = false;
+    let mut steering_closed = false;
     loop {
         tokio::select! {
             result = &mut planner_task => {
@@ -3699,6 +3803,17 @@ async fn plan_turn(
                     }
                     Some(_) => {}
                     None => updates_closed = true,
+                }
+            }
+            steering = steering_events.recv(), if !steering_closed => {
+                match steering {
+                    Some(text) if !text.trim().is_empty() => {
+                        planner_task.abort();
+                        let _ = planner_task.await;
+                        return Ok(PlannerTurnOutcome::Steered(text.trim().to_owned()));
+                    }
+                    Some(_) => {}
+                    None => steering_closed = true,
                 }
             }
             interrupt = &mut interrupt_future => {
@@ -3778,6 +3893,8 @@ impl HudClient {
     fn spawn(
         stop_state: Option<Arc<InputMonitorState>>,
         events: tokio::sync::mpsc::UnboundedSender<HudEvent>,
+        steering_events: tokio::sync::mpsc::UnboundedSender<String>,
+        editing_state: Arc<AtomicBool>,
     ) -> anyhow::Result<Self> {
         let executable = std::env::current_exe()?
             .parent()
@@ -3809,9 +3926,24 @@ impl HudClient {
                             Ok("confirm") => {
                                 let _ = events.send(HudEvent::Confirm);
                             }
+                            Ok("editing begin") => {
+                                editing_state.store(true, std::sync::atomic::Ordering::Relaxed);
+                            }
+                            Ok("editing end") => {
+                                editing_state.store(false, std::sync::atomic::Ordering::Relaxed);
+                            }
+                            Ok(text) => {
+                                if let Some(instruction) = text.strip_prefix("steer ") {
+                                    let instruction = instruction.trim().to_owned();
+                                    if !instruction.is_empty() {
+                                        let _ = steering_events.send(instruction);
+                                    }
+                                }
+                            }
                             _ => {}
                         }
                     }
+                    editing_state.store(false, std::sync::atomic::Ordering::Relaxed);
                 })?;
         }
         let stdin = child
@@ -3885,6 +4017,14 @@ fn control_interrupt(
     state: &InputMonitorState,
     baseline: rt_input::InputSnapshot,
 ) -> Option<ControlInterrupt> {
+    control_interrupt_with_suppression(state, baseline, false)
+}
+
+fn control_interrupt_with_suppression(
+    state: &InputMonitorState,
+    baseline: rt_input::InputSnapshot,
+    suppress_physical: bool,
+) -> Option<ControlInterrupt> {
     let snapshot = state.snapshot();
     if snapshot.abort_epoch != baseline.abort_epoch {
         if snapshot.last_kind == rt_input::InputEventKind::HudStop {
@@ -3892,19 +4032,31 @@ fn control_interrupt(
         } else {
             Some(ControlInterrupt::Abort)
         }
-    } else if snapshot.physical_epoch != baseline.physical_epoch {
+    } else if !suppress_physical && snapshot.physical_epoch != baseline.physical_epoch {
         Some(ControlInterrupt::HumanInput)
     } else {
         None
     }
 }
 
-async fn wait_for_control_interrupt(
+async fn wait_for_control_interrupt_with_suppression(
     state: Arc<InputMonitorState>,
     baseline: rt_input::InputSnapshot,
+    suppress_physical: Option<Arc<AtomicBool>>,
 ) -> ControlInterrupt {
+    let mut baseline = baseline;
     loop {
-        if let Some(interrupt) = control_interrupt(&state, baseline) {
+        let suppress = suppress_physical
+            .as_ref()
+            .is_some_and(|flag| flag.load(std::sync::atomic::Ordering::Relaxed));
+        if suppress {
+            // Control-panel typing is intentional agent input, not unrelated
+            // user takeover. Keep the physical epoch aligned while editing so
+            // leaving the field does not surface the already-consumed keys as
+            // a delayed interruption.
+            baseline.physical_epoch = state.snapshot().physical_epoch;
+        }
+        if let Some(interrupt) = control_interrupt_with_suppression(&state, baseline, suppress) {
             return interrupt;
         }
         tokio::time::sleep(Duration::from_millis(5)).await;

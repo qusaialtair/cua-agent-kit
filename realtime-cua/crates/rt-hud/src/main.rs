@@ -27,8 +27,8 @@ mod macos {
     use std::io::BufRead;
     use std::sync::{Arc, Mutex};
 
-    const WIDTH: f64 = 560.0;
-    const HEIGHT: f64 = 50.0;
+    const WIDTH: f64 = 680.0;
+    const HEIGHT: f64 = 64.0;
     // NSWindowStyleMaskNonactivatingPanel.
     const NONACTIVATING_PANEL: u64 = 1 << 7;
     // NSBackingStoreBuffered.
@@ -62,6 +62,42 @@ mod macos {
                 use std::io::Write;
                 println!("confirm");
                 let _ = std::io::stdout().flush();
+            }
+
+            #[method(controlTextDidBeginEditing:)]
+            fn control_text_did_begin_editing(&self, _notification: *mut AnyObject) {
+                use std::io::Write;
+                println!("editing begin");
+                let _ = std::io::stdout().flush();
+            }
+
+            #[method(controlTextDidEndEditing:)]
+            fn control_text_did_end_editing(&self, _notification: *mut AnyObject) {
+                use std::io::Write;
+                println!("editing end");
+                let _ = std::io::stdout().flush();
+            }
+
+            #[method(submit:)]
+            fn submit(&self, sender: *mut AnyObject) {
+                use std::io::Write;
+                unsafe {
+                    let value: *mut AnyObject = msg_send![sender, stringValue];
+                    let bytes: *const std::ffi::c_char = msg_send![value, UTF8String];
+                    if bytes.is_null() {
+                        return;
+                    }
+                    let text = std::ffi::CStr::from_ptr(bytes)
+                        .to_string_lossy()
+                        .trim()
+                        .replace(['\n', '\r', '\t'], " ");
+                    if !text.is_empty() {
+                        println!("steer {text}");
+                        let _ = std::io::stdout().flush();
+                        let empty = ns_string("");
+                        let _: () = msg_send![sender, setStringValue: empty];
+                    }
+                }
             }
         }
     );
@@ -167,6 +203,7 @@ mod macos {
         let _: () = msg_send![window, setCollectionBehavior: COLLECTION_BEHAVIOR];
         let _: () = msg_send![window, setReleasedWhenClosed: false];
         let _: () = msg_send![window, setHidesOnDeactivate: false];
+        let _: () = msg_send![window, setBecomesKeyOnlyIfNeeded: true];
 
         let content: *mut AnyObject = msg_send![window, contentView];
         let _: () = msg_send![content, setWantsLayer: true];
@@ -177,22 +214,33 @@ mod macos {
         }
 
         let label_frame = NSRect {
-            origin: NSPoint { x: 18.0, y: 13.0 },
+            origin: NSPoint { x: 18.0, y: 41.0 },
             size: NSSize {
-                width: WIDTH - 182.0,
-                height: 24.0,
+                width: WIDTH - 202.0,
+                height: 16.0,
             },
         };
         let label = label("Realtime CUA starting…", label_frame);
         let _: () = msg_send![content, addSubview: label];
 
         let responder: *mut AnyObject = msg_send![HudResponder::class(), new];
+        let input = input_field(
+            NSRect {
+                origin: NSPoint { x: 18.0, y: 8.0 },
+                size: NSSize {
+                    width: WIDTH - 202.0,
+                    height: 25.0,
+                },
+            },
+            responder,
+        );
+        let _: () = msg_send![content, addSubview: input];
         let confirm = button(
             "Allow",
             NSRect {
                 origin: NSPoint {
                     x: WIDTH - 142.0,
-                    y: 10.0,
+                    y: 18.0,
                 },
                 size: NSSize {
                     width: 64.0,
@@ -208,7 +256,7 @@ mod macos {
             NSRect {
                 origin: NSPoint {
                     x: WIDTH - 74.0,
-                    y: 10.0,
+                    y: 18.0,
                 },
                 size: NSSize {
                     width: 58.0,
@@ -257,6 +305,34 @@ mod macos {
         Ok(())
     }
 
+    unsafe fn input_field(frame: NSRect, target: *mut AnyObject) -> *mut AnyObject {
+        let allocated: *mut AnyObject = msg_send![class!(NSTextField), alloc];
+        let field: *mut AnyObject = msg_send![allocated, initWithFrame: frame];
+        let _: () = msg_send![field, setEditable: true];
+        let _: () = msg_send![field, setSelectable: true];
+        let _: () = msg_send![field, setBordered: false];
+        let _: () = msg_send![field, setBezeled: true];
+        let _: () = msg_send![field, setDrawsBackground: true];
+        let background: *mut AnyObject = msg_send![class!(NSColor),
+            colorWithCalibratedRed: 0.09f64
+            green: 0.11f64
+            blue: 0.15f64
+            alpha: 0.95f64
+        ];
+        let _: () = msg_send![field, setBackgroundColor: background];
+        let color: *mut AnyObject = msg_send![class!(NSColor), whiteColor];
+        let _: () = msg_send![field, setTextColor: color];
+        let font: *mut AnyObject = msg_send![class!(NSFont), systemFontOfSize: 13.0f64];
+        if !font.is_null() {
+            let _: () = msg_send![field, setFont: font];
+        }
+        let _: () = msg_send![field, setPlaceholderString: ns_string("type steering…")];
+        let _: () = msg_send![field, setTarget: target];
+        let _: () = msg_send![field, setAction: sel!(submit:)];
+        let _: () = msg_send![field, setDelegate: target];
+        field
+    }
+
     unsafe fn button(
         title: &str,
         frame: NSRect,
@@ -296,9 +372,9 @@ mod macos {
         let _: () = msg_send![label, setUsesSingleLineMode: true];
         let _: () = msg_send![label, setAlignment: 1i64]; // centre
         let font: *mut AnyObject =
-            msg_send![class!(NSFont), systemFontOfSize: 14.0f64 weight: 0.5f64];
+            msg_send![class!(NSFont), systemFontOfSize: 11.0f64 weight: 0.5f64];
         if font.is_null() {
-            let fallback: *mut AnyObject = msg_send![class!(NSFont), systemFontOfSize: 14.0f64];
+            let fallback: *mut AnyObject = msg_send![class!(NSFont), systemFontOfSize: 11.0f64];
             let _: () = msg_send![label, setFont: fallback];
         } else {
             let _: () = msg_send![label, setFont: font];

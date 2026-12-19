@@ -232,6 +232,12 @@ The panel now has visible **Allow** and **Stop** buttons. Both write one-word co
 
 Caveat: the Stop and Allow controls were validated through accessibility activation, not physical mouse clicks. The accessibility hierarchy exposes both buttons at the expected panel location and activation reaches the control paths; human hardware clicks should still be manually smoke-tested.
 
+## Experimental typed-steering plumbing
+
+The HUD now contains a bottom steering text field. Submitting non-empty text emits a `steer <text>` control line over the helper stdout pipe; the field also emits editing begin/end notifications. `rtd` reads those events, treats steering as a replacement instruction, invalidates the prior explicit-plan runtime and perception digests, records the steering event in telemetry/action history, and races steering against in-flight planner inference so a stale llama request can be connection-cancelled. HUD editing is deliberately excluded from the physical-input takeover detector, and the editing suppression state is reset if the HUD control stream closes.
+
+This is plumbing, not completed steering semantics. It has passed `cargo check -p rtd -p rt-hud`, but it has **not** yet passed end-to-end controlled validation. In particular, the implementation still needs proof for steering before dispatch, steering during explicit-plan execution/type verification, steering during a tier-2 confirmation countdown, and the exact focus/editing race with physical-input monitoring. Do not treat this as a validated Skydive-parity steering feature yet.
+
 ## Architectural conclusions
 
 1. **Semantic-first is the main latency win.** When the target is exposed through accessibility, even the small spontaneous target is clicked in roughly **94 ms** mean true appearance-to-click time. This is the clearest evidence for the Cua+ ladder: native semantics before pixels.
@@ -249,7 +255,7 @@ Caveat: the Stop and Allow controls were validated through accessibility activat
 - No voice, VAD, push-to-talk, or intent debounce.
 - No Guide-mode click-through annotation overlay.
 - No independent tier-2 reasoning safety monitor; deterministic human confirmation with countdown/re-verification now exists.
-- No mid-flight typed/voice steering.
+- No validated mid-flight typed/voice steering yet; experimental typed-steering plumbing exists, but controlled end-to-end proof is still missing.
 - No multi-step planner model capable of reliable `done`/type/scroll reasoning; Deixis is a grounder, not a full task planner.
 - No 100-trial acceptance run yet.
 - No Windows implementation yet.
@@ -259,4 +265,4 @@ Caveat: the Stop and Allow controls were validated through accessibility activat
 1. Harden OCR/ROI evaluation: simultaneous distractors, OCR-role correlation, stale-frame adversarial cases, statistical asymmetric-crop accuracy, and no center-biased success credit.
 2. Validate `turbo`/`fast` input profiles across native AppKit, Chromium/Electron, canvas, and press-and-hold surfaces before changing the default away from `reliable`.
 3. Add a real planner/grounder separation: a small decision planner for action type and completion, with Deixis only for click coordinates.
-4. Then proceed to voice/VAD, Guide overlay, mid-flight steering, and the optional independent reasoning safety monitor.
+4. Finish and validate typed mid-flight steering, then proceed to voice/VAD, Guide overlay, and the optional independent reasoning safety monitor.
