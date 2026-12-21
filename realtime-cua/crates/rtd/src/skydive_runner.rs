@@ -18,7 +18,7 @@ use rt_core::{
     ObservationRing, OverlayCommand,
 };
 use rt_input::{DesktopInput, InputMonitorState};
-use rt_model::qwen4_stream::{Qwen4Config, Qwen4StreamPlanner};
+use rt_model::qwen4_stream::{Qwen4Config, Qwen4SessionHistory, Qwen4StreamPlanner};
 use rt_orchestrator::{
     run_executor_actor, spawn_abort_watchdog, ActionAssembler, BodyEventSink, OverlaySink,
     SessionConfig,
@@ -50,6 +50,123 @@ fn unix_ms() -> u64 {
         .unwrap_or(0)
 }
 
+#[derive(Clone, Debug)]
+struct ActiveGoal {
+    intent_epoch: u64,
+    instruction: String,
+    steps_completed: u32,
+    max_steps: u32,
+    consecutive_nacks: u32,
+    waiting_for_post_action_frame: bool,
+    last_dispatched_obs: u64,
+}
+
+#[derive(Debug)]
+enum PlanEvent {
+    TurnCompleted {
+        intent_epoch: u64,
+        user_text: String,
+        image_data_url: Option<String>,
+        assistant_text: String,
+        terminal: bool,
+    },
+}
+
+#[allow(clippy::too_many_arguments)]
+fn spawn_plan_turn(
+    planner: Qwen4StreamPlanner,
+    out_tx: mpsc::Sender<BrainToBody>,
+    plan_tx: mpsc::UnboundedSender<PlanEvent>,
+    instruction: String,
+    history_text: String,
+    session_history: Qwen4SessionHistory,
+    img: Option<String>,
+    guide_mode: bool,
+    obs: u64,
+    intent_epoch: u64,
+    seq: u64,
+    reasoning_override: Option<&'static str>,
+) -> tokio::task::JoinHandle<()> {
+    let user_text = Qwen4StreamPlanner::format_user_text(&instruction, &history_text, "", guide_mode);
+    tokio::spawn(async move {
+        let (upd_tx, mut upd_rx) = mpsc::unbounded_channel::<ActionUpdate>();
+        let forwarder = tokio::spawn(async move {
+            let policy = SafetyPolicy::default();
+            let dummy_target = rt_core::WindowTarget {
+                pid: 0,
+                window_id: 0,
+                app_name: String::new(),
+                title: String::new(),
+                bounds: rt_core::WindowBounds {
+                    x: 0.0,
+                    y: 0.0,
+                    width: 1280.0,
+                    height: 720.0,
+                },
+                z_index: None,
+                is_on_screen: true,
+                on_current_space: Some(true),
+            };
+            let mut saw_terminal = false;
+            while let Some(update) = upd_rx.recv().await {
+                if update.op == ActionUpdateOp::Ready {
+                    if let Ok(cmd) = serde_json::from_value::<DesktopCommand>(update.fields.clone()) {
+                        if matches!(
+                            cmd,
+                            DesktopCommand::Done { .. } | DesktopCommand::Infeasible { .. }
+                        ) {
+                            saw_terminal = true;
+                        }
+                        let verdict = tier1_command_decision(&cmd, &dummy_target, &policy);
+                        if let SafetyDecision::Deny { reason } = verdict.decision {
+                            tracing::warn!(command_id = %update.command_id, %reason, "brain-side Tier-1 safety denied command");
+                            continue;
+                        }
+                    }
+                    let _ = out_tx
+                        .send(BrainToBody::Commands {
+                            batch_seq: seq,
+                            observation_epoch: obs,
+                            intent_epoch,
+                            updates: vec![update],
+                        })
+                        .await;
+                }
+            }
+            saw_terminal
+        });
+
+        let assistant_text = match planner
+            .plan_stream_with_history(
+                &instruction,
+                &history_text,
+                "",
+                img.as_deref(),
+                guide_mode,
+                obs,
+                Some(&session_history),
+                reasoning_override,
+                upd_tx,
+            )
+            .await
+        {
+            Ok(output) => output.raw_text,
+            Err(err) => {
+                tracing::warn!(%err, "qwen4 stream planner error");
+                String::new()
+            }
+        };
+        let terminal = forwarder.await.unwrap_or(false);
+        let _ = plan_tx.send(PlanEvent::TurnCompleted {
+            intent_epoch,
+            user_text,
+            image_data_url: img,
+            assistant_text,
+            terminal,
+        });
+    })
+}
+
 /// Runs the Fat Brain server (typically on the RTX 5080 PC).
 pub async fn run_brain(args: BrainArgs) -> anyhow::Result<()> {
     let bind_addr = args.bind_addr();
@@ -78,8 +195,11 @@ pub async fn run_brain(args: BrainArgs) -> anyhow::Result<()> {
         let mut batch_seq: u64 = 0;
         let mut guide_mode = false;
         let mut history: Vec<String> = Vec::new();
+        let mut session_history = Qwen4SessionHistory::default();
+        let mut active_goal: Option<ActiveGoal> = None;
         let mut inflight_plan: Option<tokio::task::JoinHandle<()>> = None;
         let (out_tx, mut out_rx) = mpsc::channel::<BrainToBody>(64);
+        let (plan_tx, mut plan_rx) = mpsc::unbounded_channel::<PlanEvent>();
 
         loop {
             tokio::select! {
@@ -89,12 +209,76 @@ pub async fn run_brain(args: BrainArgs) -> anyhow::Result<()> {
                         break;
                     }
                 }
+                Some(plan_ev) = plan_rx.recv() => {
+                    match plan_ev {
+                        PlanEvent::TurnCompleted { intent_epoch, user_text, image_data_url, assistant_text, terminal } => {
+                            inflight_plan = None;
+                            if !assistant_text.trim().is_empty() {
+                                session_history.push_turn(user_text, image_data_url, assistant_text);
+                            }
+                            if let Some(goal) = active_goal.as_mut() {
+                                if goal.intent_epoch == intent_epoch {
+                                    if terminal || goal.steps_completed >= goal.max_steps {
+                                        active_goal = None;
+                                    } else if goal.waiting_for_post_action_frame && latest_obs_epoch > goal.last_dispatched_obs {
+                                        goal.waiting_for_post_action_frame = false;
+                                        goal.last_dispatched_obs = latest_obs_epoch;
+                                        batch_seq += 1;
+                                        let effort = if goal.consecutive_nacks >= 2 { Some("medium") } else { None };
+                                        inflight_plan = Some(spawn_plan_turn(
+                                            planner.clone(),
+                                            out_tx.clone(),
+                                            plan_tx.clone(),
+                                            goal.instruction.clone(),
+                                            history.join("\n"),
+                                            session_history.clone(),
+                                            latest_frame_data_url.clone(),
+                                            guide_mode,
+                                            latest_obs_epoch,
+                                            goal.intent_epoch,
+                                            batch_seq,
+                                            effort,
+                                        ));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 incoming = conn.recv() => {
                     match incoming {
                         Ok(Some(IncomingBodyPacket::Binary(frame))) => {
                             latest_obs_epoch = frame.observation_epoch;
                             let b64 = base64::engine::general_purpose::STANDARD.encode(&frame.payload);
                             latest_frame_data_url = Some(format!("data:image/jpeg;base64,{b64}"));
+
+                            if inflight_plan.is_none() {
+                                if let Some(goal) = active_goal.as_mut() {
+                                    if goal.waiting_for_post_action_frame
+                                        && latest_obs_epoch > goal.last_dispatched_obs
+                                        && goal.steps_completed < goal.max_steps
+                                    {
+                                        goal.waiting_for_post_action_frame = false;
+                                        goal.last_dispatched_obs = latest_obs_epoch;
+                                        batch_seq += 1;
+                                        let effort = if goal.consecutive_nacks >= 2 { Some("medium") } else { None };
+                                        inflight_plan = Some(spawn_plan_turn(
+                                            planner.clone(),
+                                            out_tx.clone(),
+                                            plan_tx.clone(),
+                                            goal.instruction.clone(),
+                                            history.join("\n"),
+                                            session_history.clone(),
+                                            latest_frame_data_url.clone(),
+                                            guide_mode,
+                                            latest_obs_epoch,
+                                            goal.intent_epoch,
+                                            batch_seq,
+                                            effort,
+                                        ));
+                                    }
+                                }
+                            }
                         }
                         Ok(Some(IncomingBodyPacket::Control(ctrl))) => {
                             match ctrl {
@@ -109,6 +293,7 @@ pub async fn run_brain(args: BrainArgs) -> anyhow::Result<()> {
                                 }
                                 BodyToBrain::StopRequested { reason } => {
                                     tracing::info!(%reason, "stop requested by body; aborting in-flight plan");
+                                    active_goal = None;
                                     if let Some(handle) = inflight_plan.take() {
                                         handle.abort();
                                     }
@@ -136,11 +321,67 @@ pub async fn run_brain(args: BrainArgs) -> anyhow::Result<()> {
                                 BodyToBrain::InputNack { batch_seq: nacked, reason, current_observation_epoch, .. } => {
                                     latest_obs_epoch = current_observation_epoch;
                                     tracing::debug!(nacked, %reason, latest_obs_epoch, "input nacked by body");
+                                    if let Some(goal) = active_goal.as_mut() {
+                                        goal.consecutive_nacks += 1;
+                                        if let Some(handle) = inflight_plan.take() {
+                                            handle.abort();
+                                        }
+                                        if goal.steps_completed < goal.max_steps {
+                                            goal.waiting_for_post_action_frame = false;
+                                            goal.last_dispatched_obs = latest_obs_epoch;
+                                            batch_seq += 1;
+                                            let effort = if goal.consecutive_nacks >= 2 { Some("medium") } else { None };
+                                            inflight_plan = Some(spawn_plan_turn(
+                                                planner.clone(),
+                                                out_tx.clone(),
+                                                plan_tx.clone(),
+                                                goal.instruction.clone(),
+                                                history.join("\n"),
+                                                session_history.clone(),
+                                                latest_frame_data_url.clone(),
+                                                guide_mode,
+                                                latest_obs_epoch,
+                                                goal.intent_epoch,
+                                                batch_seq,
+                                                effort,
+                                            ));
+                                        }
+                                    }
                                 }
                                 BodyToBrain::CommandResult { command_id, status, elapsed_ms, .. } => {
                                     history.push(format!("{command_id}:{status} ({elapsed_ms:.1}ms)"));
                                     if history.len() > 16 {
                                         history.remove(0);
+                                    }
+                                    if let Some(goal) = active_goal.as_mut() {
+                                        goal.steps_completed += 1;
+                                        if status == "ok" {
+                                            goal.consecutive_nacks = 0;
+                                        }
+                                        goal.waiting_for_post_action_frame = true;
+                                        if inflight_plan.is_none()
+                                            && latest_obs_epoch > goal.last_dispatched_obs
+                                            && goal.steps_completed < goal.max_steps
+                                        {
+                                            goal.waiting_for_post_action_frame = false;
+                                            goal.last_dispatched_obs = latest_obs_epoch;
+                                            batch_seq += 1;
+                                            let effort = if goal.consecutive_nacks >= 2 { Some("medium") } else { None };
+                                            inflight_plan = Some(spawn_plan_turn(
+                                                planner.clone(),
+                                                out_tx.clone(),
+                                                plan_tx.clone(),
+                                                goal.instruction.clone(),
+                                                history.join("\n"),
+                                                session_history.clone(),
+                                                latest_frame_data_url.clone(),
+                                                guide_mode,
+                                                latest_obs_epoch,
+                                                goal.intent_epoch,
+                                                batch_seq,
+                                                effort,
+                                            ));
+                                        }
                                     }
                                 }
                                 BodyToBrain::UserIntent { intent_epoch, source, text } => {
@@ -154,6 +395,7 @@ pub async fn run_brain(args: BrainArgs) -> anyhow::Result<()> {
                                         batch_seq += 1;
                                         match reflex {
                                             ReflexCommand::Stop => {
+                                                active_goal = None;
                                                 let _ = out_tx.send(BrainToBody::Commands {
                                                     batch_seq,
                                                     observation_epoch: latest_obs_epoch,
@@ -203,63 +445,30 @@ pub async fn run_brain(args: BrainArgs) -> anyhow::Result<()> {
                                     if let Some(handle) = inflight_plan.take() {
                                         handle.abort();
                                     }
-
-                                    let planner_clone = planner.clone();
-                                    let out_tx_clone = out_tx.clone();
-                                    let img = latest_frame_data_url.clone();
-                                    let obs = latest_obs_epoch;
-                                    let hist = history.join("\n");
                                     batch_seq += 1;
-                                    let seq = batch_seq;
-
-                                    inflight_plan = Some(tokio::spawn(async move {
-                                        let (upd_tx, mut upd_rx) = mpsc::unbounded_channel::<ActionUpdate>();
-                                        let forwarder = tokio::spawn(async move {
-                                            let policy = SafetyPolicy::default();
-                                            let dummy_target = rt_core::WindowTarget {
-                                                pid: 0,
-                                                window_id: 0,
-                                                app_name: String::new(),
-                                                title: String::new(),
-                                                bounds: rt_core::WindowBounds { x: 0.0, y: 0.0, width: 1280.0, height: 720.0 },
-                                                z_index: None,
-                                                is_on_screen: true,
-                                                on_current_space: Some(true),
-                                            };
-                                            while let Some(update) = upd_rx.recv().await {
-                                                if update.op == ActionUpdateOp::Ready {
-                                                    if let Ok(cmd) = serde_json::from_value::<DesktopCommand>(update.fields.clone()) {
-                                                        let verdict = tier1_command_decision(&cmd, &dummy_target, &policy);
-                                                        if let SafetyDecision::Deny { reason } = verdict.decision {
-                                                            tracing::warn!(command_id = %update.command_id, %reason, "brain-side Tier-1 safety denied command");
-                                                            continue;
-                                                        }
-                                                    }
-                                                    let _ = out_tx_clone.send(BrainToBody::Commands {
-                                                        batch_seq: seq,
-                                                        observation_epoch: obs,
-                                                        intent_epoch,
-                                                        updates: vec![update],
-                                                    }).await;
-                                                }
-                                            }
-                                        });
-                                        if let Err(err) = planner_clone
-                                            .plan_stream(
-                                                &text,
-                                                &hist,
-                                                "",
-                                                img.as_deref(),
-                                                guide_mode,
-                                                obs,
-                                                upd_tx,
-                                            )
-                                            .await
-                                        {
-                                            tracing::warn!(%err, "qwen4 stream planner error");
-                                        }
-                                        let _ = forwarder.await;
-                                    }));
+                                    active_goal = Some(ActiveGoal {
+                                        intent_epoch,
+                                        instruction: text.clone(),
+                                        steps_completed: 0,
+                                        max_steps: 25,
+                                        consecutive_nacks: 0,
+                                        waiting_for_post_action_frame: false,
+                                        last_dispatched_obs: latest_obs_epoch,
+                                    });
+                                    inflight_plan = Some(spawn_plan_turn(
+                                        planner.clone(),
+                                        out_tx.clone(),
+                                        plan_tx.clone(),
+                                        text,
+                                        history.join("\n"),
+                                        session_history.clone(),
+                                        latest_frame_data_url.clone(),
+                                        guide_mode,
+                                        latest_obs_epoch,
+                                        intent_epoch,
+                                        batch_seq,
+                                        None,
+                                    ));
                                 }
                             }
                         }
