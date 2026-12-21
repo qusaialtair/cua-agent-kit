@@ -10,6 +10,10 @@ members = [
     "crates/rt-input",
     "crates/rt-bench",
     "crates/rt-hud",
+    "crates/rt-orchestrator",
+    "crates/rt-transport",
+    "crates/rt-overlay",
+    "crates/rt-voice",
     "crates/rtd",
 ]
 
@@ -27,6 +31,10 @@ rt-model = { path = "crates/rt-model" }
 rt-executor = { path = "crates/rt-executor" }
 rt-input = { path = "crates/rt-input" }
 rt-bench = { path = "crates/rt-bench" }
+rt-orchestrator = { path = "crates/rt-orchestrator" }
+rt-transport = { path = "crates/rt-transport" }
+rt-overlay = { path = "crates/rt-overlay" }
+rt-voice = { path = "crates/rt-voice" }
 
 tokio = { version = "1", features = ["full"] }
 serde = { version = "1", features = ["derive"] }
@@ -39,3 +47,4 @@ base64 = "0.22"
 image = { version = "0.25", default-features = false, features = ["jpeg"] }
 ureq = { version = "3", default-features = false, features = ["json"] }
 clap = { version = "4", features = ["derive"] }
+futures-util = "0.3"
