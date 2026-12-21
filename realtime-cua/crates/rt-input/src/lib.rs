@@ -223,7 +223,16 @@ pub enum InputMonitorError {
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-pub struct InputMonitor;
+pub struct InputMonitor {
+    state: std::sync::Arc<InputMonitorState>,
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+impl InputMonitor {
+    pub fn state(&self) -> std::sync::Arc<InputMonitorState> {
+        std::sync::Arc::clone(&self.state)
+    }
+}
 
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 pub fn start_input_monitor() -> Result<InputMonitor, InputMonitorError> {
@@ -268,5 +277,103 @@ mod control_state_tests {
         let after_unsuppressed = state.snapshot();
         assert_eq!(after_unsuppressed.abort_epoch, baseline.abort_epoch + 1);
         assert_eq!(after_unsuppressed.last_kind, InputEventKind::DoubleEscape);
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn skylight_post_available() -> bool {
+    false
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn post_left_click_foreground(_x: f64, _y: f64) -> Result<(), ActiveInputError> {
+    Err(ActiveInputError::Unsupported)
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn post_left_click_background(_pid: i32, _x: f64, _y: f64, _wid: u32, _wx: f64, _wy: f64) -> Result<(), ActiveInputError> {
+    Err(ActiveInputError::Unsupported)
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn post_left_click_background_with_profile(
+    _pid: i32,
+    _x: f64,
+    _y: f64,
+    _wid: u32,
+    _wx: f64,
+    _wy: f64,
+    _profile: BackgroundClickProfile,
+) -> Result<(), ActiveInputError> {
+    Err(ActiveInputError::Unsupported)
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn post_type_text_foreground(_text: &str) -> Result<(), ActiveInputError> {
+    Err(ActiveInputError::Unsupported)
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn post_type_text_background(_pid: i32, _wid: u32, _text: &str) -> Result<(), ActiveInputError> {
+    Err(ActiveInputError::Unsupported)
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn post_key_foreground(_key: &str) -> Result<(), ActiveInputError> {
+    Err(ActiveInputError::Unsupported)
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn post_key_background(_pid: i32, _wid: u32, _key: &str) -> Result<(), ActiveInputError> {
+    Err(ActiveInputError::Unsupported)
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn post_scroll_foreground(_dx: i32, _dy: i32) -> Result<(), ActiveInputError> {
+    Err(ActiveInputError::Unsupported)
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+#[derive(Default)]
+pub struct NoopInput;
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+impl NoopInput {
+    pub fn new() -> Self {
+        Self
+    }
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+impl DesktopInput for NoopInput {
+    fn move_cursor(&self, _x: f64, _y: f64, _speed: ActionSpeed) -> Result<(), ActiveInputError> {
+        Err(ActiveInputError::Unsupported)
+    }
+    fn click(&self, _x: f64, _y: f64, _b: MouseButton, _c: u8, _s: ActionSpeed) -> Result<(), ActiveInputError> {
+        Err(ActiveInputError::Unsupported)
+    }
+    fn drag(&self, _fx: f64, _fy: f64, _tx: f64, _ty: f64, _b: MouseButton, _s: ActionSpeed) -> Result<(), ActiveInputError> {
+        Err(ActiveInputError::Unsupported)
+    }
+    fn scroll(&self, _dx: i32, _dy: i32) -> Result<(), ActiveInputError> {
+        Err(ActiveInputError::Unsupported)
+    }
+    fn key_press(&self, _key: &str) -> Result<(), ActiveInputError> {
+        Err(ActiveInputError::Unsupported)
+    }
+    fn key_hold(&self, _key: &str, _down: bool) -> Result<(), ActiveInputError> {
+        Err(ActiveInputError::Unsupported)
+    }
+    fn hotkey(&self, _m: &[Modifier], _key: &str) -> Result<(), ActiveInputError> {
+        Err(ActiveInputError::Unsupported)
+    }
+    fn type_text(&self, _text: &str) -> Result<(), ActiveInputError> {
+        Err(ActiveInputError::Unsupported)
+    }
+    fn release_all(&self) -> Result<(), ActiveInputError> {
+        Ok(())
+    }
+    fn held_modifiers(&self) -> Vec<Modifier> {
+        Vec::new()
     }
 }

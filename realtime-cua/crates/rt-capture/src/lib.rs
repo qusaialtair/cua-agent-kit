@@ -591,7 +591,25 @@ pub mod windows;
 pub use windows::{start_capture, start_window_stream, CaptureSession};
 
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-pub struct CaptureSession;
+pub struct CaptureSession {
+    pub geometry: rt_core::CaptureGeometry,
+    alive: std::sync::Arc<std::sync::atomic::AtomicBool>,
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+impl CaptureSession {
+    pub fn is_alive(&self) -> bool {
+        self.alive.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    pub fn alive_state(&self) -> std::sync::Arc<std::sync::atomic::AtomicBool> {
+        std::sync::Arc::clone(&self.alive)
+    }
+
+    pub fn stop(self) {
+        self.alive.store(false, std::sync::atomic::Ordering::Relaxed);
+    }
+}
 
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 pub fn start_window_stream(

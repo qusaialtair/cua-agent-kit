@@ -35,3 +35,34 @@ pub fn platform_overlay() -> macos::MacosOverlayHost {
 pub fn platform_overlay() -> windows::WindowsOverlayHost {
     windows::WindowsOverlayHost::new()
 }
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+#[derive(Default)]
+pub struct NoopOverlayHost {
+    scene: std::sync::Arc<std::sync::Mutex<OverlayScene>>,
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+impl NoopOverlayHost {
+    pub fn new() -> Self {
+        Self::default()
+    }
+    pub fn snapshot(&self) -> OverlayScene {
+        self.scene.lock().unwrap().clone()
+    }
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+impl OverlayBackend for NoopOverlayHost {
+    fn apply(&self, cmd: OverlayCommand) {
+        self.scene.lock().unwrap().apply(cmd);
+    }
+    fn clear(&self) {
+        self.scene.lock().unwrap().apply(OverlayCommand::ClearAll);
+    }
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+pub fn platform_overlay() -> NoopOverlayHost {
+    NoopOverlayHost::new()
+}

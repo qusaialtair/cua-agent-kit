@@ -24,11 +24,14 @@ use rt_orchestrator::{
     SessionConfig,
 };
 use rt_overlay::{platform_overlay, OverlayBackend};
+use rt_capture::{encode_frame_jpeg, AdaptiveDamageGate};
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+use rt_capture::{CaptureConfig, CaptureTarget};
 use rt_transport::server::IncomingBodyPacket;
-use rt_transport::{BodyClient, BrainServer};
+use rt_transport::{BinaryFrame, BodyClient, BrainServer};
 use rt_voice::{route_reflex, ReflexCommand};
 use std::sync::{Arc, Mutex};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::sync::{mpsc, watch};
 
 fn parse_speed(value: &str) -> ActionSpeed {
@@ -307,13 +310,16 @@ pub async fn run_body(args: BodyArgs) -> anyhow::Result<()> {
     #[cfg(target_os = "windows")]
     let input: Arc<dyn DesktopInput> = Arc::new(rt_input::WindowsInput::new());
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    anyhow::bail!("rtd body currently supports macOS and Windows only");
+    let input: Arc<dyn DesktopInput> = {
+        tracing::info!("Linux/headless body mode: using NoopInput dry-run backend");
+        Arc::new(rt_input::NoopInput::new())
+    };
 
     let (ev_tx, mut ev_rx) = mpsc::unbounded_channel::<BodyToBrain>();
     let force_frame = Arc::new(Mutex::new(false));
     let body_sink: Arc<dyn BodyEventSink> = Arc::new(ChannelBodyEventSink {
         tx: ev_tx,
-        force_frame,
+        force_frame: Arc::clone(&force_frame),
     });
 
     let (cmd_tx, cmd_rx) = mpsc::channel(64);
@@ -353,11 +359,64 @@ pub async fn run_body(args: BodyArgs) -> anyhow::Result<()> {
         })
         .await?;
 
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    let capture_session = {
+        let cap_cfg = CaptureConfig {
+            max_width: args.max_capture_width,
+            fps: 10,
+            queue_depth: 4,
+        };
+        match rt_capture::start_capture(CaptureTarget::PrimaryDisplay, cap_cfg, Arc::clone(&ring)) {
+            Ok(session) => Some(session),
+            Err(err) => {
+                tracing::warn!(%err, "continuous capture unavailable; running without live screen uplink");
+                None
+            }
+        }
+    };
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let capture_session: Option<rt_capture::CaptureSession> = {
+        tracing::info!("Linux/headless body mode: continuous capture uplink disabled");
+        None
+    };
+
+    let damage_gate = AdaptiveDamageGate::new(10);
+    let mut capture_tick = tokio::time::interval(Duration::from_millis(33));
+    capture_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut assembler = ActionAssembler::default();
-    let mut current_intent_epoch = 0u64;
 
     loop {
         tokio::select! {
+            _ = capture_tick.tick() => {
+                let forced = force_frame
+                    .lock()
+                    .map(|mut g| std::mem::replace(&mut *g, false))
+                    .unwrap_or(false);
+                if forced {
+                    damage_gate.force_next();
+                }
+                if let Some(frame) = ring.latest() {
+                    if damage_gate.should_emit(frame.digest, Instant::now()) {
+                        match encode_frame_jpeg(&frame, 75) {
+                            Ok(jpeg) => {
+                                let bin = BinaryFrame {
+                                    observation_epoch: frame.sequence,
+                                    width: frame.width,
+                                    height: frame.height,
+                                    payload: jpeg,
+                                };
+                                if let Err(err) = client.send_binary_frame(&bin).await {
+                                    tracing::warn!(%err, "failed sending BinaryFrame uplink");
+                                    break;
+                                }
+                            }
+                            Err(err) => {
+                                tracing::warn!(%err, "JPEG encode failed for capture frame");
+                            }
+                        }
+                    }
+                }
+            }
             Some(ev) = ev_rx.recv() => {
                 if let Err(err) = client.send_control(&ev).await {
                     tracing::warn!(%err, "failed sending BodyToBrain event");
@@ -370,10 +429,9 @@ pub async fn run_body(args: BodyArgs) -> anyhow::Result<()> {
                         tracing::info!(%session_id, "joined brain session");
                     }
                     Ok(Some(BrainToBody::Commands { observation_epoch, intent_epoch, updates, .. })) => {
-                        current_intent_epoch = intent_epoch;
                         let _ = obs_tx.send(observation_epoch);
                         for upd in updates {
-                            if let Some(queued) = assembler.push(upd, current_intent_epoch) {
+                            if let Some(queued) = assembler.push(upd, intent_epoch) {
                                 if cmd_tx.send(queued).await.is_err() {
                                     break;
                                 }
@@ -397,6 +455,9 @@ pub async fn run_body(args: BodyArgs) -> anyhow::Result<()> {
         }
     }
 
+    if let Some(session) = capture_session {
+        session.stop();
+    }
     watchdog.abort();
     drop(cmd_tx);
     let _ = executor.await;
