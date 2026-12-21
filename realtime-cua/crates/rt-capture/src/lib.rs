@@ -1,9 +1,20 @@
 // SPDX-License-Identifier: MIT
 
+pub mod damage_gate;
+pub use damage_gate::AdaptiveDamageGate;
+
 use anyhow::Context;
 use image::codecs::jpeg::JpegEncoder;
 use image::{ExtendedColorType, ImageEncoder};
 use rt_core::{FramePacket, PixelRect};
+
+/// Capture target supporting both full-display (Skydive-style) and single-window modes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CaptureTarget {
+    PrimaryDisplay,
+    Display(u32),
+    Window(u32),
+}
 
 #[derive(Clone, Copy, Debug)]
 pub struct CaptureConfig {
@@ -15,7 +26,7 @@ pub struct CaptureConfig {
 impl Default for CaptureConfig {
     fn default() -> Self {
         Self {
-            max_width: 1024,
+            max_width: 1280,
             fps: 30,
             queue_depth: 4,
         }
@@ -559,16 +570,45 @@ mod macos {
 #[cfg(target_os = "macos")]
 pub use macos::{start_window_stream, CaptureSession};
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "macos")]
+pub fn start_capture(
+    target: CaptureTarget,
+    config: CaptureConfig,
+    ring: std::sync::Arc<rt_core::ObservationRing>,
+) -> anyhow::Result<CaptureSession> {
+    match target {
+        CaptureTarget::Window(window_id) => start_window_stream(window_id, config, ring),
+        CaptureTarget::PrimaryDisplay | CaptureTarget::Display(_) => {
+            anyhow::bail!("macOS display-wide capture pending SCContentFilter::with_display wiring; pass CaptureTarget::Window")
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+pub mod windows;
+
+#[cfg(target_os = "windows")]
+pub use windows::{start_capture, start_window_stream, CaptureSession};
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
 pub struct CaptureSession;
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
 pub fn start_window_stream(
     _window_id: u32,
     _config: CaptureConfig,
     _ring: std::sync::Arc<rt_core::ObservationRing>,
 ) -> anyhow::Result<CaptureSession> {
-    anyhow::bail!("continuous capture is currently implemented for macOS only")
+    anyhow::bail!("continuous capture is currently implemented for macOS and Windows only")
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+pub fn start_capture(
+    _target: CaptureTarget,
+    _config: CaptureConfig,
+    _ring: std::sync::Arc<rt_core::ObservationRing>,
+) -> anyhow::Result<CaptureSession> {
+    anyhow::bail!("continuous capture is currently implemented for macOS and Windows only")
 }
 
 #[cfg(test)]
