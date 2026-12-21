@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 
+pub mod qwen4_stream;
+
 use rt_core::{
     canonical_action_value, extract_tool_call_json, parse_planned_action,
     semantic_click_candidates, ActionUpdate, ActionUpdateOp, DecisionOption, PlannedAction,

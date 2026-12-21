@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 
+pub mod pill;
+
 #[cfg(target_os = "macos")]
 fn main() {
     if let Err(error) = macos::run() {
