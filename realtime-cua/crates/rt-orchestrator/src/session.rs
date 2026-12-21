@@ -269,6 +269,18 @@ async fn dispatch_command(
             ("ok".to_owned(), None)
         }
         DesktopCommand::Confirm { reason, .. } => ("confirm_required".to_owned(), Some(reason)),
+        DesktopCommand::Shell { command, .. } => (
+            "denied".to_owned(),
+            Some(format!(
+                "shell fast-path requires explicit opt-in controller: {command}"
+            )),
+        ),
+        DesktopCommand::Browser { action, .. } => (
+            "error".to_owned(),
+            Some(format!(
+                "browser fast-path controller not attached for action `{action}`"
+            )),
+        ),
         other => {
             let input_clone = Arc::clone(input);
             let res = tokio::task::spawn_blocking(move || match other {

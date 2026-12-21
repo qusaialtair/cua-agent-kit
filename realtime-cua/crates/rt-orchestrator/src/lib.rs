@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: MIT
 
 pub mod freshness;
+pub mod journal;
 pub mod session;
 
 pub use freshness::{check_command_freshness, FreshnessCheck};
+pub use journal::{ActionJournal, JournalEntry, JournalStatus};
 pub use session::{
     run_executor_actor, spawn_abort_watchdog, ActionAssembler, AgentState, BodyEventSink,
     OverlaySink, QueuedCommand, SessionConfig,

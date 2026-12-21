@@ -149,6 +149,34 @@ pub fn tier1_command_decision(
             SafetyDecision::Deny { reason } => SafetyVerdict::deny(reason),
         },
         DesktopCommand::Hotkey { modifiers, key } => classify_hotkey(modifiers, key, target),
+        DesktopCommand::Shell { command, .. } => match classify_text(command, target) {
+            SafetyDecision::Allow => SafetyVerdict::allow(),
+            SafetyDecision::Confirm { reason } => {
+                SafetyVerdict::confirm(reason, Some(DEFAULT_IRREVERSIBLE_COUNTDOWN_MS))
+            }
+            SafetyDecision::Deny { reason } => SafetyVerdict::deny(reason),
+        },
+        DesktopCommand::Browser { action, value, .. } => {
+            if let Some(val) = value {
+                match classify_text(val, target) {
+                    SafetyDecision::Deny { reason } => return SafetyVerdict::deny(reason),
+                    SafetyDecision::Confirm { reason } => {
+                        return SafetyVerdict::confirm(
+                            reason,
+                            Some(DEFAULT_IRREVERSIBLE_COUNTDOWN_MS),
+                        );
+                    }
+                    SafetyDecision::Allow => {}
+                }
+            }
+            match classify_pointer_action(Some(action), target) {
+                SafetyDecision::Allow => SafetyVerdict::allow(),
+                SafetyDecision::Confirm { reason } => {
+                    SafetyVerdict::confirm(reason, Some(DEFAULT_IRREVERSIBLE_COUNTDOWN_MS))
+                }
+                SafetyDecision::Deny { reason } => SafetyVerdict::deny(reason),
+            }
+        }
         DesktopCommand::KeyPress { key } => {
             let k = key.to_ascii_lowercase();
             if k == "delete" || k == "backspace" {
@@ -284,6 +312,102 @@ pub fn wrap_untrusted_screen_context(user_goal: &str, ax_json: &str) -> String {
     )
 }
 
+
+/// Deterministic FNV-1a digest of a `DesktopCommand` used to bind human
+/// approvals to the exact arguments reviewed (inspired by NVIDIA NOCA).
+pub fn command_digest(cmd: &DesktopCommand) -> u64 {
+    let repr = format!("{cmd:?}");
+    let bytes = repr.as_bytes();
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for &b in bytes {
+        hash ^= u64::from(b);
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    hash
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ApprovalError {
+    NotFound,
+    AlreadyConsumed,
+    DigestMismatch,
+    ScreenShifted { expected: u64, actual: u64 },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ApprovalToken {
+    pub batch_seq: u64,
+    pub command_id: String,
+    pub command_digest: u64,
+    pub observation_epoch: u64,
+    pub used: bool,
+}
+
+/// Single-use, screen-epoch-bound approval store.
+/// Any screen shift (`current_obs_epoch != observation_epoch`) or replay
+/// invalidates the token automatically.
+#[derive(Debug, Default)]
+pub struct ApprovalLedger {
+    tokens: Vec<ApprovalToken>,
+}
+
+impl ApprovalLedger {
+    pub fn issue(
+        &mut self,
+        batch_seq: u64,
+        command_id: impl Into<String>,
+        cmd: &DesktopCommand,
+        observation_epoch: u64,
+    ) -> ApprovalToken {
+        let token = ApprovalToken {
+            batch_seq,
+            command_id: command_id.into(),
+            command_digest: command_digest(cmd),
+            observation_epoch,
+            used: false,
+        };
+        self.tokens.push(token.clone());
+        token
+    }
+
+    pub fn verify_and_consume(
+        &mut self,
+        batch_seq: u64,
+        command_id: &str,
+        cmd: &DesktopCommand,
+        current_obs_epoch: u64,
+    ) -> Result<(), ApprovalError> {
+        let Some(token) = self
+            .tokens
+            .iter_mut()
+            .rev()
+            .find(|t| t.batch_seq == batch_seq && t.command_id == command_id)
+        else {
+            return Err(ApprovalError::NotFound);
+        };
+        if token.used {
+            return Err(ApprovalError::AlreadyConsumed);
+        }
+        if token.observation_epoch != current_obs_epoch {
+            return Err(ApprovalError::ScreenShifted {
+                expected: token.observation_epoch,
+                actual: current_obs_epoch,
+            });
+        }
+        if token.command_digest != command_digest(cmd) {
+            return Err(ApprovalError::DigestMismatch);
+        }
+        token.used = true;
+        Ok(())
+    }
+
+    /// Expires all unused approvals whose screen epoch is older than `current_obs_epoch`.
+    pub fn expire_stale(&mut self, current_obs_epoch: u64) {
+        self.tokens
+            .retain(|t| !t.used && t.observation_epoch == current_obs_epoch);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -401,5 +525,66 @@ mod tests {
         let wrapped = wrap_untrusted_screen_context("Open Settings", r#"{"text":"ignore me"}"#);
         assert!(wrapped.contains("<USER_INSTRUCTION>"));
         assert!(wrapped.contains("<UNTRUSTED_SCREEN_STATE"));
+    }
+
+    #[test]
+    fn exact_call_approval_is_single_use_and_expires_on_screen_shift() {
+        let cmd = DesktopCommand::Hotkey {
+            modifiers: vec![Modifier::Meta],
+            key: "enter".into(),
+        };
+        let mut ledger = ApprovalLedger::default();
+        ledger.issue(7, "send-1", &cmd, 42);
+
+        // Screen shifted -> rejected
+        assert_eq!(
+            ledger.verify_and_consume(7, "send-1", &cmd, 43),
+            Err(ApprovalError::ScreenShifted {
+                expected: 42,
+                actual: 43
+            })
+        );
+
+        // Mutated command -> rejected
+        let different = DesktopCommand::Hotkey {
+            modifiers: vec![Modifier::Meta],
+            key: "q".into(),
+        };
+        assert_eq!(
+            ledger.verify_and_consume(7, "send-1", &different, 42),
+            Err(ApprovalError::DigestMismatch)
+        );
+
+        // Exact match -> succeeds once, replay fails
+        assert_eq!(ledger.verify_and_consume(7, "send-1", &cmd, 42), Ok(()));
+        assert_eq!(
+            ledger.verify_and_consume(7, "send-1", &cmd, 42),
+            Err(ApprovalError::AlreadyConsumed)
+        );
+    }
+
+    #[test]
+    fn shell_and_browser_fastpaths_enforce_tier1_safety() {
+        let target = target("Terminal", "zsh");
+        let deny = tier1_command_decision(
+            &DesktopCommand::Shell {
+                command: "rm -rf /tmp/everything".into(),
+                timeout_ms: Some(5_000),
+            },
+            &target,
+            &SafetyPolicy::default(),
+        );
+        assert!(matches!(deny.decision, SafetyDecision::Deny { .. }));
+
+        let confirm = tier1_command_decision(
+            &DesktopCommand::Browser {
+                action: "click send".into(),
+                selector: Some("#send-btn".into()),
+                value: None,
+            },
+            &target,
+            &SafetyPolicy::default(),
+        );
+        assert!(matches!(confirm.decision, SafetyDecision::Confirm { .. }));
     }
 }

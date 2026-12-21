@@ -128,6 +128,20 @@ pub enum DesktopCommand {
         countdown_ms: Option<u64>,
     },
     Overlay(OverlayCommand),
+    /// NOCA-inspired terminal fast-path (disabled unless explicitly opted in).
+    Shell {
+        command: String,
+        #[serde(default)]
+        timeout_ms: Option<u64>,
+    },
+    /// NOCA-inspired browser DOM/CDP fast-path.
+    Browser {
+        action: String,
+        #[serde(default)]
+        selector: Option<String>,
+        #[serde(default)]
+        value: Option<String>,
+    },
     Done {
         reason: Option<String>,
     },

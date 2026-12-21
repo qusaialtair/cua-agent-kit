@@ -606,3 +606,19 @@ struct ActiveGoal {
 - Run `cargo check --workspace --all-targets && cargo test --workspace` on Linux, macOS, and Windows (via GitHub Actions CI).
 - Manual visual check on M2 MacBook Air & Windows PC: verify `rt-hud` and `rt-overlay` do NOT appear in `rt-capture` frames, cursor glides smoothly in `Balanced` mode, and hovering an annotation's upper-left `X` dismisses it without clicking through to the underlying app.
 
+
+---
+
+## Phase 6: Cross-Ecosystem Safeguards & Fast-Paths (`WO-17`+)
+
+### WO-17: NVIDIA NOCA-Inspired Safeguards & 3-Domain Fast-Paths (Implemented & Verified)
+- **Adopted from `NVIDIA/NOCA` (Apache-2.0) without sacrificing 150–300 ms Rust hot-path latency:**
+  1. **Exact-Call Single-Use Approval Binding (`rt-safety/src/lib.rs`)**: `command_digest`, `ApprovalToken`, and `ApprovalLedger` bind every human approval to `(batch_seq, command_id, command_digest, observation_epoch)` and auto-reject replays, argument tampering, or stale approvals after any screen shift (`ScreenShifted`, `DigestMismatch`, `AlreadyConsumed`).
+  2. **Pre-Dispatch Action Journal (`rt-orchestrator/src/journal.rs`)**: Bounded in-memory write-ahead `ActionJournal` (zero disk I/O) logs commands `Pending` before dispatch and transitions mid-flight drops to `UncertainDisconnect` via `reconcile_on_disconnect()` so the brain inspects live state instead of blindly replaying clicks/submits.
+  3. **3-Domain Fast-Path Protocol (`rt-core/src/protocol.rs`, `rt-safety`, `rt-orchestrator`)**: Added `DesktopCommand::Shell` and `DesktopCommand::Browser` with Tier-1 destructive-command safety gates (`Shell` denied by default until explicitly opted in).
+- **Intentionally NOT adopted from NOCA:** OpenShell VM/container batch runtime, PNG-to-disk capture, and multi-role LLM assessor on every reflex turn.
+
+### Future Open-Source Backlog (MIT / Apache-2.0)
+- **From `walidboulanouar/freefall` (MIT):** `--exclude-app <bundle-id>` ScreenCaptureKit privacy filter, 4-mode switch (`Dry-Run` / `Guide` / `Background` / `Drive`), `rtd doctor --ping`, and MCP server mode.
+- **From `Ray-zuo/DeepDive` & `mediar-ai/terminator` (MIT):** Cached Windows UIAutomation (UIA) structural selectors (`role:Button && name:Save`) with damage-gate invalidation.
+- **From `simular-ai/agent-s` (Apache-2.0):** Dedicated `HandoffRequired` pill state for logins/2FA/CAPTCHAs and procedural skill caching for recurring multi-step workflows.
