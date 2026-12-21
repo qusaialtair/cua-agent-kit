@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 
+pub mod skydive_suite;
+
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]

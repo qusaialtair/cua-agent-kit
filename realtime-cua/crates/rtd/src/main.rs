@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: MIT
 
+#[allow(dead_code)]
+mod skydive_cli;
+
 use anyhow::Context;
 use base64::Engine;
 use clap::{Parser, Subcommand, ValueEnum};
