@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 
+pub mod raster;
 pub mod scene;
 
 #[cfg(target_os = "macos")]
@@ -8,6 +9,7 @@ pub mod macos;
 #[cfg(target_os = "windows")]
 pub mod windows;
 
+pub use raster::{rasterize_overlay_bgra, rasterize_overlay_into};
 pub use scene::{OverlayItem, OverlayScene, OverlayTheme};
 
 use rt_core::OverlayCommand;
