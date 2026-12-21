@@ -416,14 +416,60 @@ mod macos {
                 anyhow::anyhow!("window {window_id} is not in ScreenCaptureKit shareable content")
             })?;
         let filter = SCContentFilter::create().with_window(&window).build();
-
-        let scale = f64::from(filter.point_pixel_scale());
         let frame = window.frame();
+        start_filtered_stream(filter, frame.size.width, frame.size.height, config, ring)
+    }
+
+    /// Start a full-display ScreenCaptureKit stream (`CaptureTarget::PrimaryDisplay`
+    /// or `CaptureTarget::Display(id)`). Our own `rt-hud` and `rt-overlay` windows
+    /// use `NSWindowSharingNone`, so they are automatically excluded from capture.
+    pub fn start_display_stream(
+        display_id: Option<u32>,
+        config: CaptureConfig,
+        ring: Arc<ObservationRing>,
+    ) -> anyhow::Result<CaptureSession> {
+        let content = SCShareableContent::get()
+            .map_err(|error| anyhow::anyhow!("SCShareableContent::get failed: {error}"))?;
+        let display = match display_id {
+            Some(id) => content
+                .displays()
+                .into_iter()
+                .find(|d| d.display_id() == id)
+                .ok_or_else(|| {
+                    anyhow::anyhow!("display {id} is not in ScreenCaptureKit shareable content")
+                })?,
+            None => content
+                .displays()
+                .into_iter()
+                .next()
+                .ok_or_else(|| anyhow::anyhow!("no displays available in ScreenCaptureKit"))?,
+        };
+        let filter = SCContentFilter::create()
+            .with_display(&display)
+            .with_excluding_windows(&[])
+            .build();
+        start_filtered_stream(
+            filter,
+            f64::from(display.width()),
+            f64::from(display.height()),
+            config,
+            ring,
+        )
+    }
+
+    fn start_filtered_stream(
+        filter: SCContentFilter,
+        fallback_width_points: f64,
+        fallback_height_points: f64,
+        config: CaptureConfig,
+        ring: Arc<ObservationRing>,
+    ) -> anyhow::Result<CaptureSession> {
+        let scale = f64::from(filter.point_pixel_scale()).max(1.0);
         let rect = filter.content_rect();
         let (width_points, height_points) = if rect.size.width > 0.0 && rect.size.height > 0.0 {
             (rect.size.width, rect.size.height)
         } else {
-            (frame.size.width, frame.size.height)
+            (fallback_width_points, fallback_height_points)
         };
         let native_width = (width_points * scale).max(1.0);
         let native_height = (height_points * scale).max(1.0);
@@ -454,7 +500,7 @@ mod macos {
             &filter,
             &stream_config,
             ErrorHandler::new(move |error| {
-                tracing::warn!(%error, "window capture stream stopped");
+                tracing::warn!(%error, "capture stream stopped");
                 error_alive.store(false, Ordering::Relaxed);
                 error_ring.mark_stream_dead();
             }),
@@ -568,7 +614,7 @@ mod macos {
 }
 
 #[cfg(target_os = "macos")]
-pub use macos::{start_window_stream, CaptureSession};
+pub use macos::{start_display_stream, start_window_stream, CaptureSession};
 
 #[cfg(target_os = "macos")]
 pub fn start_capture(
@@ -578,9 +624,8 @@ pub fn start_capture(
 ) -> anyhow::Result<CaptureSession> {
     match target {
         CaptureTarget::Window(window_id) => start_window_stream(window_id, config, ring),
-        CaptureTarget::PrimaryDisplay | CaptureTarget::Display(_) => {
-            anyhow::bail!("macOS display-wide capture pending SCContentFilter::with_display wiring; pass CaptureTarget::Window")
-        }
+        CaptureTarget::PrimaryDisplay => start_display_stream(None, config, ring),
+        CaptureTarget::Display(display_id) => start_display_stream(Some(display_id), config, ring),
     }
 }
 

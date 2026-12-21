@@ -8,6 +8,7 @@
 //! - `Cmd+D` (macOS) / `Ctrl+D` (Windows) flips Voice <-> Text input mode
 //! - Single `Stop` button stops immediately; double-`Esc` stops unless a text field is focused
 //! - Speed selector: `Deliberate` / `Balanced` / `Fast`
+//! - Live 5-bar mic waveform driven by `VadEvent` RMS energy + inline 3 s confirmation countdown.
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum PillMode {
@@ -31,6 +32,81 @@ pub enum PillSpeed {
     Fast,
 }
 
+/// Inline confirmation banner shown when Tier-1/Tier-2 safety requests approval.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ConfirmationBanner {
+    pub reason: String,
+    pub remaining_ms: u64,
+    pub total_ms: u64,
+}
+
+impl ConfirmationBanner {
+    pub fn new(reason: impl Into<String>, total_ms: u64) -> Self {
+        let total = total_ms.max(1);
+        Self {
+            reason: reason.into(),
+            remaining_ms: total,
+            total_ms: total,
+        }
+    }
+
+    /// Advances the countdown by `delta_ms`. Returns `true` when the timer expires.
+    pub fn tick(&mut self, delta_ms: u64) -> bool {
+        self.remaining_ms = self.remaining_ms.saturating_sub(delta_ms);
+        self.remaining_ms == 0
+    }
+
+    pub fn progress(&self) -> f64 {
+        (self.remaining_ms as f64 / self.total_ms.max(1) as f64).clamp(0.0, 1.0)
+    }
+}
+
+/// Line-delimited IPC commands sent from `rtd body` to `rt-hud` over stdin.
+#[derive(Clone, Debug, PartialEq)]
+pub enum HudCommand {
+    Status(String),
+    MicLevel(f32),
+    ConfirmPrompt { reason: String, countdown_ms: u64 },
+    ClearConfirm,
+    ToggleVisible,
+    ToggleInputMode,
+    Show,
+    Hide,
+    Quit,
+}
+
+impl HudCommand {
+    pub fn parse_line(line: &str) -> Option<Self> {
+        let trimmed = line.trim();
+        if let Some(text) = trimmed.strip_prefix("status ") {
+            return Some(Self::Status(text.chars().take(180).collect()));
+        }
+        if let Some(level) = trimmed.strip_prefix("mic_level ") {
+            if let Ok(val) = level.trim().parse::<f32>() {
+                return Some(Self::MicLevel(val.clamp(0.0, 1.0)));
+            }
+        }
+        if let Some(rest) = trimmed.strip_prefix("confirm_prompt ") {
+            let mut parts = rest.splitn(2, ' ');
+            let ms = parts.next()?.parse::<u64>().ok()?;
+            let reason = parts.next().unwrap_or("Confirm action").trim().to_owned();
+            return Some(Self::ConfirmPrompt {
+                reason,
+                countdown_ms: ms,
+            });
+        }
+        match trimmed {
+            "clear_confirm" => Some(Self::ClearConfirm),
+            "toggle" => Some(Self::ToggleVisible),
+            "toggle_input" => Some(Self::ToggleInputMode),
+            "show" => Some(Self::Show),
+            "hide" => Some(Self::Hide),
+            "quit" => Some(Self::Quit),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct PillState {
     pub visible: bool,
@@ -38,11 +114,14 @@ pub struct PillState {
     pub input_mode: InputMode,
     pub speed: PillSpeed,
     pub mic_muted: bool,
+    pub mic_level: f32,
+    pub confirm_banner: Option<ConfirmationBanner>,
     pub draft_text: String,
     pub status_label: String,
     pub anchor_x_norm: f64,
     pub anchor_y_norm: f64,
     pub text_field_focused: bool,
+    pub quit: bool,
     last_esc_ms: Option<u64>,
 }
 
@@ -54,17 +133,51 @@ impl Default for PillState {
             input_mode: InputMode::Voice,
             speed: PillSpeed::Balanced,
             mic_muted: false,
+            mic_level: 0.0,
+            confirm_banner: None,
             draft_text: String::new(),
             status_label: "Control computer".to_owned(),
             anchor_x_norm: 0.5,
             anchor_y_norm: 0.04,
             text_field_focused: false,
+            quit: false,
             last_esc_ms: None,
         }
     }
 }
 
 impl PillState {
+    pub fn apply_command(&mut self, cmd: HudCommand) {
+        match cmd {
+            HudCommand::Status(text) => {
+                self.status_label = text;
+                self.visible = true;
+            }
+            HudCommand::MicLevel(level) => {
+                self.mic_level = if self.mic_muted {
+                    0.0
+                } else {
+                    level.clamp(0.0, 1.0)
+                };
+            }
+            HudCommand::ConfirmPrompt {
+                reason,
+                countdown_ms,
+            } => {
+                self.confirm_banner = Some(ConfirmationBanner::new(reason, countdown_ms));
+                self.visible = true;
+            }
+            HudCommand::ClearConfirm => {
+                self.confirm_banner = None;
+            }
+            HudCommand::ToggleVisible => self.toggle_visibility(),
+            HudCommand::ToggleInputMode => self.toggle_input_mode(),
+            HudCommand::Show => self.visible = true,
+            HudCommand::Hide => self.visible = false,
+            HudCommand::Quit => self.quit = true,
+        }
+    }
+
     pub fn toggle_visibility(&mut self) {
         self.visible = !self.visible;
     }
@@ -78,6 +191,9 @@ impl PillState {
 
     pub fn toggle_mic(&mut self) {
         self.mic_muted = !self.mic_muted;
+        if self.mic_muted {
+            self.mic_level = 0.0;
+        }
     }
 
     pub fn set_mode(&mut self, mode: PillMode) {
@@ -91,6 +207,43 @@ impl PillState {
     pub fn drag_to(&mut self, x_norm: f64, y_norm: f64) {
         self.anchor_x_norm = x_norm.clamp(0.05, 0.95);
         self.anchor_y_norm = y_norm.clamp(0.02, 0.95);
+    }
+
+    /// Computes a symmetric 5-bar mic waveform in `[0.0, 1.0]` from live RMS energy.
+    pub fn waveform_bars(&self) -> [f32; 5] {
+        if self.mic_muted || self.input_mode == InputMode::Text {
+            return [0.0; 5];
+        }
+        let lvl = self.mic_level.clamp(0.0, 1.0);
+        [lvl * 0.45, lvl * 0.80, lvl, lvl * 0.80, lvl * 0.45]
+    }
+
+    /// Formats a compact Unicode waveform glyph string (e.g., `▂▄█▄▂`) for the HUD header.
+    pub fn waveform_glyphs(&self) -> String {
+        const BLOCKS: [char; 8] = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
+        self.waveform_bars()
+            .into_iter()
+            .map(|v| {
+                let idx = ((v * 7.0).round() as usize).min(BLOCKS.len() - 1);
+                BLOCKS[idx]
+            })
+            .collect()
+    }
+
+    /// Formats the pill's top status line including active confirmation countdown
+    /// or live voice waveform indicator.
+    pub fn formatted_header(&self) -> String {
+        if let Some(banner) = &self.confirm_banner {
+            let secs = (banner.remaining_ms as f64 / 1000.0).ceil() as u64;
+            return format!("⚠ {} ({}s)", banner.reason, secs);
+        }
+        match self.input_mode {
+            InputMode::Voice if !self.mic_muted => {
+                format!("{}  {}", self.waveform_glyphs(), self.status_label)
+            }
+            InputMode::Voice => format!("🔇  {}", self.status_label),
+            InputMode::Text => format!("⌨  {}", self.status_label),
+        }
     }
 
     /// Returns `true` when double-`Esc` should abort the active agent run.
@@ -129,5 +282,24 @@ mod tests {
 
         assert!(!pill.handle_escape(200, 450));
         assert!(pill.handle_escape(450, 450));
+    }
+
+    #[test]
+    fn hud_command_parsing_waveform_and_countdown_banner() {
+        let mut pill = PillState::default();
+        pill.apply_command(HudCommand::parse_line("mic_level 0.8").unwrap());
+        let bars = pill.waveform_bars();
+        assert!((bars[2] - 0.8).abs() < 1e-6);
+        assert!(bars[2] > bars[1] && bars[1] > bars[0]);
+
+        pill.apply_command(
+            HudCommand::parse_line("confirm_prompt 3000 Send email to Alex?").unwrap(),
+        );
+        assert!(pill.formatted_header().contains("Send email to Alex?"));
+        let expired = pill.confirm_banner.as_mut().unwrap().tick(3000);
+        assert!(expired);
+
+        pill.apply_command(HudCommand::parse_line("toggle").unwrap());
+        assert!(!pill.visible);
     }
 }
