@@ -143,6 +143,7 @@ mod tests {
         ));
 
         tx.send(cmd1).await.unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
         monitor.request_abort();
         tx.send(QueuedCommand {
             batch_seq: 2,
