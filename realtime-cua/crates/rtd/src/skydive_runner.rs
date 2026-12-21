@@ -29,6 +29,7 @@ use rt_capture::{encode_frame_jpeg, AdaptiveDamageGate};
 use rt_capture::{CaptureConfig, CaptureTarget};
 use rt_transport::server::IncomingBodyPacket;
 use rt_transport::{BinaryFrame, BodyClient, BrainServer};
+use rt_safety::{tier1_command_decision, SafetyDecision, SafetyPolicy};
 use rt_voice::{route_reflex, ReflexCommand};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -116,12 +117,20 @@ pub async fn run_brain(args: BrainArgs) -> anyhow::Result<()> {
                                         batch_seq,
                                         observation_epoch: latest_obs_epoch,
                                         intent_epoch: current_intent_epoch,
-                                        updates: vec![ready_command_update(
-                                            batch_seq,
-                                            "stop-release",
-                                            latest_obs_epoch,
-                                            DesktopCommand::ReleaseAll,
-                                        )],
+                                        updates: vec![
+                                            ready_command_update(
+                                                batch_seq,
+                                                "stop-release",
+                                                latest_obs_epoch,
+                                                DesktopCommand::ReleaseAll,
+                                            ),
+                                            ready_command_update(
+                                                batch_seq,
+                                                "stop-clear-overlay",
+                                                latest_obs_epoch,
+                                                DesktopCommand::Overlay(OverlayCommand::ClearAll),
+                                            ),
+                                        ],
                                     }).await;
                                 }
                                 BodyToBrain::InputNack { batch_seq: nacked, reason, current_observation_epoch, .. } => {
@@ -149,12 +158,20 @@ pub async fn run_brain(args: BrainArgs) -> anyhow::Result<()> {
                                                     batch_seq,
                                                     observation_epoch: latest_obs_epoch,
                                                     intent_epoch,
-                                                    updates: vec![ready_command_update(
-                                                        batch_seq,
-                                                        "reflex-stop",
-                                                        latest_obs_epoch,
-                                                        DesktopCommand::ReleaseAll,
-                                                    )],
+                                                    updates: vec![
+                                                        ready_command_update(
+                                                            batch_seq,
+                                                            "reflex-stop",
+                                                            latest_obs_epoch,
+                                                            DesktopCommand::ReleaseAll,
+                                                        ),
+                                                        ready_command_update(
+                                                            batch_seq,
+                                                            "reflex-stop-clear",
+                                                            latest_obs_epoch,
+                                                            DesktopCommand::Overlay(OverlayCommand::ClearAll),
+                                                        ),
+                                                    ],
                                                 }).await;
                                             }
                                             ReflexCommand::EnterGuideMode => {
@@ -176,7 +193,9 @@ pub async fn run_brain(args: BrainArgs) -> anyhow::Result<()> {
                                                     )],
                                                 }).await;
                                             }
-                                            ReflexCommand::SetSpeed(_) => {}
+                                            ReflexCommand::SetSpeed(new_speed) => {
+                                                tracing::info!(?new_speed, "speed reflex acknowledged");
+                                            }
                                         }
                                         continue;
                                     }
@@ -196,8 +215,26 @@ pub async fn run_brain(args: BrainArgs) -> anyhow::Result<()> {
                                     inflight_plan = Some(tokio::spawn(async move {
                                         let (upd_tx, mut upd_rx) = mpsc::unbounded_channel::<ActionUpdate>();
                                         let forwarder = tokio::spawn(async move {
+                                            let policy = SafetyPolicy::default();
+                                            let dummy_target = rt_core::WindowTarget {
+                                                pid: 0,
+                                                window_id: 0,
+                                                app_name: String::new(),
+                                                title: String::new(),
+                                                bounds: rt_core::WindowBounds { x: 0.0, y: 0.0, width: 1280.0, height: 720.0 },
+                                                z_index: None,
+                                                is_on_screen: true,
+                                                on_current_space: Some(true),
+                                            };
                                             while let Some(update) = upd_rx.recv().await {
                                                 if update.op == ActionUpdateOp::Ready {
+                                                    if let Ok(cmd) = serde_json::from_value::<DesktopCommand>(update.fields.clone()) {
+                                                        let verdict = tier1_command_decision(&cmd, &dummy_target, &policy);
+                                                        if let SafetyDecision::Deny { reason } = verdict.decision {
+                                                            tracing::warn!(command_id = %update.command_id, %reason, "brain-side Tier-1 safety denied command");
+                                                            continue;
+                                                        }
+                                                    }
                                                     let _ = out_tx_clone.send(BrainToBody::Commands {
                                                         batch_seq: seq,
                                                         observation_epoch: obs,
@@ -324,7 +361,7 @@ pub async fn run_body(args: BodyArgs) -> anyhow::Result<()> {
 
     let (cmd_tx, cmd_rx) = mpsc::channel(64);
     let (obs_tx, obs_rx) = watch::channel(0u64);
-    let (_intent_tx, intent_rx) = watch::channel(0u64);
+    let (intent_tx, intent_rx) = watch::channel(0u64);
 
     let session_cfg = SessionConfig {
         speed,
@@ -396,6 +433,7 @@ pub async fn run_body(args: BodyArgs) -> anyhow::Result<()> {
                     damage_gate.force_next();
                 }
                 if let Some(frame) = ring.latest() {
+                    let _ = obs_tx.send(frame.sequence);
                     if damage_gate.should_emit(frame.digest, Instant::now()) {
                         match encode_frame_jpeg(&frame, 75) {
                             Ok(jpeg) => {
@@ -428,8 +466,10 @@ pub async fn run_body(args: BodyArgs) -> anyhow::Result<()> {
                     Ok(Some(BrainToBody::SessionCreated { session_id })) => {
                         tracing::info!(%session_id, "joined brain session");
                     }
-                    Ok(Some(BrainToBody::Commands { observation_epoch, intent_epoch, updates, .. })) => {
-                        let _ = obs_tx.send(observation_epoch);
+                    Ok(Some(BrainToBody::Commands { intent_epoch, updates, .. })) => {
+                        if intent_epoch >= *intent_tx.borrow() {
+                            let _ = intent_tx.send(intent_epoch);
+                        }
                         for upd in updates {
                             if let Some(queued) = assembler.push(upd, intent_epoch) {
                                 if cmd_tx.send(queued).await.is_err() {

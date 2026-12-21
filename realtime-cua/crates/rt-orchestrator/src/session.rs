@@ -126,6 +126,8 @@ pub async fn run_executor_actor(
     let mut last_abort = monitor.snapshot().abort_epoch;
     let mut last_physical = monitor.snapshot().physical_epoch;
     let mut dropped_batch_seq: Option<u64> = None;
+    let mut active_batch_seq: Option<u64> = None;
+    let mut self_post_action_obs: Option<u64> = None;
 
     while let Some(item) = rx.recv().await {
         let snap = monitor.snapshot();
@@ -158,8 +160,16 @@ pub async fn run_executor_actor(
         }
 
         let current_obs = *observation_rx.borrow_and_update();
+        // Subsequent actions in the same speculative batch should not self-nack
+        // on visual changes caused by our own preceding action in that batch,
+        // while still catching unexpected external mutations between steps.
+        let effective_basis = if active_batch_seq == Some(item.batch_seq) {
+            self_post_action_obs.or(item.observation_basis)
+        } else {
+            item.observation_basis
+        };
         if let FreshnessCheck::Stale { reason } =
-            check_command_freshness(&item.command, item.observation_basis, current_obs, &ring)
+            check_command_freshness(&item.command, effective_basis, current_obs, &ring)
         {
             dropped_batch_seq = Some(item.batch_seq);
             sink.send_body_event(BodyToBrain::InputNack {
@@ -216,6 +226,11 @@ pub async fn run_executor_actor(
         let started = Instant::now();
         let (status, detail) =
             dispatch_command(&item.command, &input, &overlay, &config).await;
+        active_batch_seq = Some(item.batch_seq);
+        self_post_action_obs = ring
+            .latest()
+            .map(|f| f.sequence)
+            .or_else(|| Some(*observation_rx.borrow_and_update()));
         sink.force_next_frame();
         sink.send_body_event(BodyToBrain::CommandResult {
             batch_seq: item.batch_seq,
