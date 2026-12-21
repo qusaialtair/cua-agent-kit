@@ -1,8 +1,8 @@
-# CUA+ Open Skydive — Architecture & UI/UX Blueprint (v2)
+# CUA+ Open Skydive — Architecture & UI/UX Blueprint (v3)
 
 **Date:** 2026-12-21  
-**Status:** Updated to **Single-Brain Continuous Multimodal Architecture** + **Full Skydive UI/UX & Wire Protocol Spec** (supersedes v1 dual-model decision-router design).  
-**Execution Playbook for Local Coding Agents:** See [`docs/IMPLEMENTATION_PLAYBOOK.md`](docs/IMPLEMENTATION_PLAYBOOK.md) for atomic, file-by-file Work Orders (`WO-01`–`WO-12`) with exact Rust traits, structs, `Cargo.toml` dependencies, macOS + Windows OS APIs, and `cargo test` gates.
+**Status:** **Phase 1 Core (`WO-01`–`WO-12`) + Full Linux E2E Simulator (`rt-sim`) Verified (`76/76` tests passing, 3-OS CI live on `a97a4eb`).** Now entering **Phase 2 ("Surreal Skydive" Polish: `WO-13`–`WO-16`)** — autonomous frame-driven re-planning, KV prefix-cache locking, live `cpal` voice I/O, and native 60–120 fps HUD/Overlay + macOS primary-display capture.  
+**Execution Playbook for Local Coding Agents:** See [`docs/IMPLEMENTATION_PLAYBOOK.md`](docs/IMPLEMENTATION_PLAYBOOK.md) for atomic, file-by-file Work Orders (`WO-01`–`WO-16`) with exact Rust traits, structs, `Cargo.toml` dependencies, macOS + Windows + Linux OS APIs, and `cargo test` gates.
 
 ---
 
@@ -248,3 +248,25 @@ Replace `ocr-react-probe` with a reproducible **12-task cross-app desktop suite*
 *Only build if Phase 4 red-team benchmarks show `Qwen4-35B-A3B` needs a dedicated semantic prompt-injection / safety shield and you have VRAM headroom (or a second GPU):*
 - Fine-tune `nvidia/NVIDIA-Nemotron-3.5-Decision-8B-BF16` on Google Colab A100 using `NVIDIA-NeMo/Automodel` LoRA on ~15K–30K sanitized CUA safety & prompt-injection trajectories (`noul` / `choice` packed heads).
 - Quantize to Blackwell `NVFP4` via NVIDIA ModelOpt and serve via SGLang `/v1/decisions` strictly as an **inline Tier-1.5 safety & prompt-injection gate** (never as an action router).
+
+---
+
+## 8. Verified Status & Closing the "Surreal Skydive" Gap (`WO-13`–`WO-16`)
+
+### What Is Built & Verified (Commit `a97a4eb`)
+- **15 Rust crates** compile cleanly across Linux x86_64 (`ubuntu-latest`, `macos-latest`, `windows-latest` CI matrix live in `.github/workflows/ci.yml`), with **76 / 76 tests passing**.
+- **Voice stack locked to zero-GPU-VRAM CPU services (`rt-voice`)**:
+  - **Default ASR:** `Cohere Transcribe 2 Nano` (450M, Apache-2.0, 5.22% English WER, 14 languages incl. Arabic/English `language=auto`, word timestamps, zero silence hallucinations; optional `cohere-transcribe-arabic-07-2026` 2B upgrade).
+  - **Default TTS:** `Kyutai Pocket TTS` (~100M, CPU ~200 ms TTFA), with `Chatterbox-Nano` (~110M, MIT) and `Qwen3-TTS-0.6B` (~97 ms TTFA) selectable via `TtsBackend`, plus instant `watch`-channel barge-in.
+- **Full-stack E2E simulator (`rt-sim` / `skydive-sim`)**: Proves the real WebSocket + JPEG + `AdaptiveDamageGate` + `Qwen4StreamPlanner` + `ActionAssembler` + `run_executor_actor` + `rt-safety` + `VoicePipeline` loop at **~20 ms** local overhead (TTFA without real LLM prefill) across 6 scenarios.
+
+### The 4 Engineering Gaps to Reach the "Surreal" Live Feel
+To move from a verified single-shot prototype to an effortless, sub-300 ms continuous desktop agent on the M2 Air + RTX 5080 rig, execute **`WO-13`–`WO-16`** in `docs/IMPLEMENTATION_PLAYBOOK.md`:
+
+| Work Order | Gap Closed | Target Latency / UX Bar |
+|---|---|---|
+| **WO-13** | **Autonomous multi-step frame-driven re-plan loop** in `rtd/src/skydive_runner.rs` | Brain automatically re-triggers `Qwen4StreamPlanner` when a post-action `BinaryFrame` + `CommandResult` settle, looping until `DesktopCommand::Done`, `Infeasible`, `StopRequested`, or max-step cap — zero manual re-prompting. |
+| **WO-14** | **Prefix-cache stability & vision prefill budget** in `rt-model/src/qwen4_stream.rs` + RTX 5080 server flags | Byte-identical cached system prompt + rolling last-`N` (`N=4`) image pruning + `1024px`–`1280px` JPEG cap + vLLM/SGLang `--enable-prefix-caching` so real Qwen4 TTFA stays in the **150–300 ms** surreal band instead of 800 ms+. |
+| **WO-15** | **Live `cpal` microphone & speaker audio I/O** in `rt-voice/src/audio_io.rs` + `rtd body` | Continuous 16 kHz mono mic → `EnergyVad` → `Cohere Transcribe 2 Nano` → `<1 ms` local reflex or `BodyToBrain::UserIntent`, paired with streaming `Kyutai Pocket TTS` playback that cuts off instantaneously on speech barge-in. |
+| **WO-16** | **Native macOS primary-display capture + 60–120 fps HUD/Overlay polish** | Wire `SCContentFilter::with_display` on macOS (`CaptureTarget::PrimaryDisplay`), spring-interpolated virtual cursor + glowing Guide rings (`CoreAnimation` on macOS, `Direct2D`/`DirectComposition` on Windows), and live mic waveform in `rt-hud`. |
+

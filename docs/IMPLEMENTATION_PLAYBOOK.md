@@ -495,3 +495,114 @@ Wire **4 concurrent Tokio tasks** communicating strictly over typed channels (ZE
 
 #### Verification
 - Run: `cargo test -p rt-bench`.
+
+---
+
+## Phase 5: Closing the "Surreal Skydive" Live Experience Gap (`WO-13`–`WO-16`)
+
+> **Baseline:** `WO-01`–`WO-12` plus the full Linux E2E simulator (`crates/rt-sim`) are complete and verified (`76/76` tests passing, 3-OS CI live on `a97a4eb`). Execute `WO-13`–`WO-16` in order; each is self-contained for a local coding agent.
+
+### WO-13: Autonomous Multi-Step Frame-Driven Re-Plan Loop (`rtd brain`)
+- **Target Files:**
+  - `realtime-cua/crates/rtd/src/skydive_runner.rs`
+  - `realtime-cua/crates/rt-sim/src/harness.rs` (add multi-turn E2E test)
+- **DO NOT TOUCH:** `rt-core/`, `rt-capture/`, `rt-input/`, `rt-overlay/`, `rt-voice/`.
+- **Problem:** Currently `run_brain` calls `planner.plan_stream(...)` once per `BodyToBrain::UserIntent` and stops. Real Skydive continuously observes the post-action frame and plans the next batch until `DesktopCommand::Done` or user interruption.
+
+#### Exact State Machine to Add in `rtd/src/skydive_runner.rs`
+```rust
+#[derive(Clone, Debug)]
+struct ActiveGoal {
+    intent_epoch: u64,
+    instruction: String,
+    steps_completed: u32,
+    max_steps: u32,           // default 25
+    consecutive_nacks: u32,   // escalate reasoning_effort after 2
+    waiting_for_post_action_frame: bool,
+    last_dispatched_obs: u64,
+}
+```
+1. **Start goal:** On non-reflex `BodyToBrain::UserIntent { intent_epoch, text, .. }`, set `active_goal = Some(ActiveGoal { intent_epoch, instruction: text, steps_completed: 0, max_steps: 25, consecutive_nacks: 0, waiting_for_post_action_frame: false, last_dispatched_obs: latest_obs_epoch })`, abort any prior `inflight_plan`, and trigger `spawn_plan_turn(...)`.
+2. **Track terminal commands in the SSE forwarder:** If a streamed `DesktopCommand` is `Done { .. }` or `Infeasible { .. }`, send an internal `PlanEvent::GoalFinished { intent_epoch }` back to `run_brain` so `active_goal` is cleared cleanly.
+3. **Auto-replan on settled post-action frame:**
+   - When `BodyToBrain::CommandResult { status, .. }` arrives: append to `history`, increment `steps_completed`, reset `consecutive_nacks = 0` on `"ok"`, and set `waiting_for_post_action_frame = true`.
+   - When `BodyToBrain::InputNack { .. }` arrives: increment `consecutive_nacks`, abort `inflight_plan`, and immediately re-trigger `spawn_plan_turn(...)` against `latest_frame_data_url` (with `reasoning_effort = "medium"` if `consecutive_nacks >= 2`).
+   - When `IncomingBodyPacket::Binary(frame)` arrives with `frame.observation_epoch > goal.last_dispatched_obs` while `goal.waiting_for_post_action_frame && inflight_plan.is_none() && goal.steps_completed < goal.max_steps`: clear `waiting_for_post_action_frame` and immediately call `spawn_plan_turn(...)` with the fresh JPEG!
+4. **Hard stop:** On `BodyToBrain::StopRequested` or `ReflexCommand::Stop`, set `active_goal = None`, abort `inflight_plan`, and emit `ReleaseAll` + `Overlay(ClearAll)`.
+
+#### Verification
+- Add Scenario 7 in `rt-sim/src/harness.rs`: `MockQwenServer` returns Turn 1 (`Click` email input), waits for the body's post-action `BinaryFrame`, then automatically receives Turn 2 (without a second `UserIntent`) and returns `TypeText` + `Done`. Assert Turn 2 ran autonomously and `email_input.value` is populated.
+- Run: `cargo test -p rt-sim && cargo test -p rtd`.
+
+---
+
+### WO-14: Prefix-Cache Stability & Vision Prefill Latency Budget (`rt-model`)
+- **Target Files:**
+  - `realtime-cua/crates/rt-model/src/qwen4_stream.rs`
+- **DO NOT TOUCH:** `rt-input/`, `rt-capture/`, `rt-hud/`, `rt-overlay/`.
+- **Goal:** Guarantee >95% KV prefix cache hits on `Qwen4-35B-A3B` (vLLM / SGLang / Basalt) so live TTFA stays in the **150–300 ms** surreal band instead of re-prefilling the entire prompt on every step.
+
+#### Exact Implementation Requirements
+1. **Byte-Identical System Prompt Prefix:**
+   - Move the system prompt into a `const SYSTEM_PROMPT: &str` with ZERO dynamic timestamps, random IDs, or mode flags injected into message 0. Put mode (`ACT` vs `GUIDE`), `observation_epoch`, and rolling action history strictly in the trailing `user` message so message 0 + prior turns stay 100% prefix-cacheable.
+2. **Rolling Multi-Turn Session Buffer (`Qwen4SessionHistory`):**
+   - Keep `max_visual_turns: usize` (default `4`). Older turns keep their compact assistant NDJSON + `CommandResult` text but strip `image_url` data URIs so vision tokens never bloat past ~1,600 tokens.
+3. **Adaptive `reasoning_effort` Parameter:**
+   - Add `pub reasoning_effort: String` (default `"none"`) to `Qwen4Config` and pass `"reasoning_effort": self.config.reasoning_effort` (and `chat_template_kwargs: { "enable_thinking": false }` when `"none"`) so non-thinking reflex turns decode at full 450–816 tok/s.
+4. **Recommended RTX 5080 Serving Flags (document in module doc comment):**
+   - **vLLM / SGLang:** `--enable-prefix-caching --mamba-ssm-cache-dtype float16 --enable-mamba-cache-stochastic-rounding --mamba-cache-philox-rounds 5 --ple-offload-embedding --max-model-len 32768`.
+   - **Basalt:** `--ple-io ram --max-running 1` (NVFP4 routed experts + INT8 dense/GDN/KV).
+
+#### Verification
+- Unit test in `rt-model::qwen4_stream`: build two consecutive turn payloads and assert `messages[0]` is byte-for-byte identical, turn 5 strips turn 1's base64 image while keeping turn 1's text summary, and `enable_thinking: false` is set when `reasoning_effort == "none"`.
+- Run: `cargo test -p rt-model`.
+
+---
+
+### WO-15: Live `cpal` Microphone & Speaker Audio Loop (`rt-voice` + `rtd body`)
+- **Target Files:**
+  - `realtime-cua/crates/rt-voice/Cargo.toml` (add optional feature `live-audio = ["dep:cpal"]`, `cpal = { version = "0.15", optional = true }` so headless Linux CI without ALSA headers still compiles cleanly by default!)
+  - `realtime-cua/crates/rt-voice/src/audio_io.rs` (new, gated behind `#[cfg(feature = "live-audio")]`)
+  - `realtime-cua/crates/rt-voice/src/lib.rs`
+  - `realtime-cua/crates/rtd/src/skydive_runner.rs` (wire optional mic/speaker task when `--voice` flag is passed to `rtd body`)
+- **DO NOT TOUCH:** `rt-core/`, `rt-capture/`, `rt-input/`, `rt-safety/`.
+
+#### Exact Implementation Requirements
+1. **Mic Capture (`spawn_mic_capture`):**
+   - Opens default input device via `cpal::default_host().default_input_device()`, resamples (simple linear decimation from 48 kHz / 44.1 kHz → 16 kHz mono `i16`), chunks into 320-sample (20 ms) frames, and sends them over `mpsc::Sender<Vec<i16>>`.
+   - Respects `mic_muted: Arc<AtomicBool>` so muted mic drops frames before VAD (zero CPU/network burn).
+2. **Speaker Playback (`spawn_tts_playback`):**
+   - Receives `Vec<u8>` PCM-16 chunks from `VoicePipeline::speak_stream(...)` and writes them to a lock-free ring buffer drained by the `cpal` output callback.
+   - Watches `barge_in_rx: watch::Receiver<bool>`: the instant `EnergyVad` fires `VadEvent::SpeechStart`, flush the playback ring buffer immediately (<20 ms barge-in stop).
+3. **ASR/TTS Stack (Locked Default):**
+   - **ASR:** `Cohere Transcribe 2 Nano` (450M CPU, `language=auto`, `/v1/audio/transcriptions`).
+   - **TTS:** `Kyutai Pocket TTS` (~100M CPU, `/v1/audio/speech`), selectable with `Chatterbox-Nano` or `Qwen3-TTS-0.6B`.
+
+#### Verification
+- Unit test for the 48 kHz → 16 kHz linear resampler (pure Rust, runs on all 3 OSes without `live-audio` feature).
+- Run: `cargo test -p rt-voice && cargo check --workspace --all-targets`.
+
+---
+
+### WO-16: macOS Primary-Display Capture + 60–120 fps Native Overlay & HUD Polish
+- **Target Files:**
+  - `realtime-cua/crates/rt-capture/src/lib.rs` (macOS `start_capture` `PrimaryDisplay` / `Display(id)` branch)
+  - `realtime-cua/crates/rt-overlay/src/macos.rs` & `realtime-cua/crates/rt-overlay/src/windows.rs`
+  - `realtime-cua/crates/rt-hud/src/main.rs` & `realtime-cua/crates/rt-hud/src/pill.rs`
+- **DO NOT TOUCH:** `rt-orchestrator/`, `rt-transport/`, `rt-model/`, `rt-safety/`.
+
+#### Exact Implementation Requirements
+1. **macOS `CaptureTarget::PrimaryDisplay` (`rt-capture/src/lib.rs`):**
+   - Replace the `anyhow::bail!` on `CaptureTarget::PrimaryDisplay | CaptureTarget::Display(_)` with `SCShareableContent::get()` → select primary display (or matching `display_id`) → build `SCContentFilter::create().with_display(&display).excluding_windows(&[]).build()` with `with_shows_cursor(false)` and `max_width` aspect-preserving dimensions.
+   - Exclude our own `rt-hud` and `rt-overlay` windows (`NSWindowSharingNone`) so the brain never sees its own UI.
+2. **60–120 fps Native Overlay Rendering (`rt-overlay`):**
+   - **macOS (`macos.rs`):** Fullscreen borderless transparent `NSWindow` (`NSWindowSharingNone`, `ignoresMouseEvents = true` except inside `scene.hit_test_dismiss` hover-`X` rects), rendering `CAShapeLayer` / `CoreGraphics` glowing accent rings, smooth Bézier virtual cursor interpolation (easing over `ActionSpeed::cursor_glide_ms()`), and click ripple animations synced to `CVDisplayLink`.
+   - **Windows (`windows.rs`):** Fullscreen `WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_NOACTIVATE` + `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)`, double-buffered Direct2D / GDI+ render loop drawing the exact same `OverlayScene` primitives + smooth virtual cursor.
+3. **Event-Driven Skydive Pill (`rt-hud`):**
+   - Replace `pump_run_loop(0.10)` with event-driven main-thread wakeups (`dispatch_async_f` on macOS, `PostMessageW(WM_APP + 1)` on Windows).
+   - Add live mic-level waveform bar driven by `VadEvent` RMS energy, `Control+Space` global show/hide hotkey, `Cmd+D`/`Ctrl+D` voice/text toggle, and inline 3-second countdown confirmation banner.
+
+#### Verification
+- Run `cargo check --workspace --all-targets && cargo test --workspace` on Linux, macOS, and Windows (via GitHub Actions CI).
+- Manual visual check on M2 MacBook Air & Windows PC: verify `rt-hud` and `rt-overlay` do NOT appear in `rt-capture` frames, cursor glides smoothly in `Balanced` mode, and hovering an annotation's upper-left `X` dismisses it without clicking through to the underlying app.
+
