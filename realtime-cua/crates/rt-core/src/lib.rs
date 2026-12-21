@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: MIT
 
+pub mod protocol;
+pub use protocol::*;
+
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::VecDeque;
@@ -110,7 +113,7 @@ pub struct FrameMeta {
     pub digest: u64,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PixelRect {
     pub x: u32,
     pub y: u32,

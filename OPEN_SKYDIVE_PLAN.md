@@ -1,7 +1,8 @@
 # CUA+ Open Skydive — Architecture & UI/UX Blueprint (v2)
 
 **Date:** 2026-12-21  
-**Status:** Updated to **Single-Brain Continuous Multimodal Architecture** + **Full Skydive UI/UX & Wire Protocol Spec** (supersedes v1 dual-model decision-router design).
+**Status:** Updated to **Single-Brain Continuous Multimodal Architecture** + **Full Skydive UI/UX & Wire Protocol Spec** (supersedes v1 dual-model decision-router design).  
+**Execution Playbook for Local Coding Agents:** See [`docs/IMPLEMENTATION_PLAYBOOK.md`](docs/IMPLEMENTATION_PLAYBOOK.md) for atomic, file-by-file Work Orders (`WO-01`–`WO-12`) with exact Rust traits, structs, `Cargo.toml` dependencies, macOS + Windows OS APIs, and `cargo test` gates.
 
 ---
 
