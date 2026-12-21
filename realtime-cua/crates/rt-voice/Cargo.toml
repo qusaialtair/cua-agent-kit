@@ -4,6 +4,10 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+default = []
+live-audio = ["dep:cpal"]
+
 [dependencies]
 base64.workspace = true
 rt-core.workspace = true
@@ -13,3 +17,4 @@ thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 reqwest = { version = "0.12.28", default-features = false, features = ["stream", "json"] }
+cpal = { version = "0.15", optional = true }

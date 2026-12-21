@@ -4,6 +4,10 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+default = []
+live-audio = ["rt-voice/live-audio"]
+
 [dependencies]
 rt-core.workspace = true
 rt-driver.workspace = true

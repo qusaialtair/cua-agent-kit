@@ -12,12 +12,14 @@
 //!   selectable via `TtsBackend`.
 
 pub mod asr_client;
+pub mod audio_io;
 pub mod pipeline;
 pub mod reflex;
 pub mod tts_client;
 pub mod vad;
 
 pub use asr_client::{AsrClient, AsrConfig, AsrModelProfile, AsrTranscript, WordTimestamp};
+pub use audio_io::{downsample_to_16khz_mono, AudioIoError, FrameChunker, PcmPlaybackRing, TARGET_SAMPLE_RATE_HZ, VAD_FRAME_SAMPLES};
 pub use pipeline::{encode_pcm16_wav, VoicePipeline, VoiceTurnOutcome};
 pub use reflex::{route_reflex, ReflexCommand};
 pub use tts_client::{TtsBackend, TtsClient, TtsConfig};

@@ -592,7 +592,7 @@ pub async fn run_body(args: BodyArgs) -> anyhow::Result<()> {
         Arc::clone(&monitor),
         Arc::clone(&ring),
         overlay_sink,
-        body_sink,
+        Arc::clone(&body_sink),
         session_cfg,
     ));
 
@@ -604,6 +604,84 @@ pub async fn run_body(args: BodyArgs) -> anyhow::Result<()> {
             scale_factor: 1.0,
         })
         .await?;
+
+    let _voice_task = if args.voice {
+        #[cfg(feature = "live-audio")]
+        {
+            let voice_cfg = rt_voice::VoiceEngineConfig {
+                asr: rt_voice::AsrConfig {
+                    host: args.asr_host.clone(),
+                    port: args.asr_port,
+                    ..rt_voice::AsrConfig::default()
+                },
+                tts: rt_voice::TtsConfig {
+                    host: args.asr_host.clone(),
+                    port: args.tts_port,
+                    ..rt_voice::TtsConfig::default()
+                },
+                vad: rt_voice::VadConfig::default(),
+            };
+            let mic_muted = Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let (mic_tx, mut mic_rx) = mpsc::channel::<Vec<i16>>(64);
+            match rt_voice::audio_io::live::start_live_mic(Arc::clone(&mic_muted), mic_tx) {
+                Ok(mic_stream) => {
+                    let voice_sink = Arc::clone(&body_sink);
+                    let voice_input = Arc::clone(&input);
+                    let voice_overlay = Arc::clone(&overlay_backend);
+                    Some(tokio::spawn(async move {
+                        let _keep_alive = mic_stream;
+                        let mut pipeline = rt_voice::VoicePipeline::new(voice_cfg);
+                        let mut next_intent_epoch = 1u64;
+                        while let Some(frame) = mic_rx.recv().await {
+                            let (_vad_ev, maybe_wav) = pipeline.push_audio_frame(&frame);
+                            if let Some(wav) = maybe_wav {
+                                match pipeline.process_utterance_wav(&wav).await {
+                                    Ok(rt_voice::VoiceTurnOutcome::Reflex(ReflexCommand::Stop)) => {
+                                        let _ = voice_input.release_all();
+                                        voice_overlay.apply(OverlayCommand::ClearAll);
+                                        voice_sink.send_body_event(BodyToBrain::StopRequested {
+                                            reason: "voice reflex stop".to_owned(),
+                                        });
+                                    }
+                                    Ok(rt_voice::VoiceTurnOutcome::Reflex(ReflexCommand::ClearOverlay)) => {
+                                        voice_overlay.apply(OverlayCommand::ClearAll);
+                                    }
+                                    Ok(rt_voice::VoiceTurnOutcome::Reflex(other)) => {
+                                        tracing::info!(?other, "handled local voice reflex");
+                                    }
+                                    Ok(rt_voice::VoiceTurnOutcome::Intent { text, .. }) => {
+                                        voice_sink.send_body_event(BodyToBrain::UserIntent {
+                                            intent_epoch: next_intent_epoch,
+                                            source: "voice".to_owned(),
+                                            text,
+                                        });
+                                        next_intent_epoch += 1;
+                                    }
+                                    Ok(rt_voice::VoiceTurnOutcome::Empty) => {}
+                                    Err(err) => {
+                                        tracing::warn!(%err, "ASR transcription failed");
+                                    }
+                                }
+                            }
+                        }
+                    }))
+                }
+                Err(err) => {
+                    tracing::warn!(%err, "live microphone unavailable; continuing without voice input");
+                    None
+                }
+            }
+        }
+        #[cfg(not(feature = "live-audio"))]
+        {
+            tracing::warn!(
+                "--voice requested, but binary was built without `live-audio`; rebuild with `--features live-audio` to enable cpal mic/speaker I/O"
+            );
+            None::<tokio::task::JoinHandle<()>>
+        }
+    } else {
+        None
+    };
 
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     let capture_session = {

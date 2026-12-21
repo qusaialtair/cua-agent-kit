@@ -49,6 +49,18 @@ pub struct BodyArgs {
     /// Max width for downscaled capture frames
     #[arg(long, default_value_t = 1280)]
     pub max_capture_width: u32,
+    /// Enable live microphone & speaker audio I/O (requires `--features live-audio`)
+    #[arg(long, default_value_t = false)]
+    pub voice: bool,
+    /// Cohere Transcribe 2 Nano ASR host
+    #[arg(long, default_value = "127.0.0.1")]
+    pub asr_host: String,
+    /// Cohere Transcribe 2 Nano ASR port
+    #[arg(long, default_value_t = 8091)]
+    pub asr_port: u16,
+    /// Kyutai Pocket TTS port
+    #[arg(long, default_value_t = 8092)]
+    pub tts_port: u16,
 }
 
 impl BrainArgs {
