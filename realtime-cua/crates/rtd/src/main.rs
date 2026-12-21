@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
-#[allow(dead_code)]
 mod skydive_cli;
+mod skydive_runner;
 
 use anyhow::Context;
 use base64::Engine;
@@ -396,6 +396,10 @@ enum Command {
         #[arg(long, default_value_t = false)]
         vision_roi: bool,
     },
+    /// Run Open Skydive Fat Brain (Qwen4 streaming server + reflex router).
+    Brain(skydive_cli::BrainArgs),
+    /// Run Open Skydive Thin Body (capture/input/overlay client).
+    Body(skydive_cli::BodyArgs),
 }
 
 #[tokio::main]
@@ -406,12 +410,18 @@ async fn main() -> anyhow::Result<()> {
                 .unwrap_or_else(|_| "info".parse().unwrap()),
         )
         .init();
-    prepare_window_server()?;
     let cli = Cli::parse();
+    match cli.command {
+        Command::Brain(args) => return skydive_runner::run_brain(args).await,
+        Command::Body(args) => return skydive_runner::run_body(args).await,
+        _ => {}
+    }
+    prepare_window_server()?;
     let socket = expand_home(&cli.socket);
     let driver = CuaDriverClient::connect(&socket).await?;
 
     match cli.command {
+        Command::Brain(_) | Command::Body(_) => unreachable!(),
         Command::Doctor => doctor(&driver).await,
         Command::Windows { app } => windows(&driver, app.as_deref()).await,
         Command::CaptureProbe {

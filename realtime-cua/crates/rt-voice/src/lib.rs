@@ -12,11 +12,13 @@
 //!   selectable via `TtsBackend`.
 
 pub mod asr_client;
+pub mod pipeline;
 pub mod reflex;
 pub mod tts_client;
 pub mod vad;
 
 pub use asr_client::{AsrClient, AsrConfig, AsrModelProfile, AsrTranscript, WordTimestamp};
+pub use pipeline::{encode_pcm16_wav, VoicePipeline, VoiceTurnOutcome};
 pub use reflex::{route_reflex, ReflexCommand};
 pub use tts_client::{TtsBackend, TtsClient, TtsConfig};
 pub use vad::{EnergyVad, VadConfig, VadEvent};
