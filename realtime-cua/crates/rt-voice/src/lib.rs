@@ -24,7 +24,7 @@ pub use audio_io::{
     FrameChunker, PcmPlaybackRing, TARGET_SAMPLE_RATE_HZ, VAD_FRAME_SAMPLES,
 };
 pub use pipeline::{encode_pcm16_wav, VoicePipeline, VoiceSpeaker, VoiceTurnOutcome};
-pub use reflex::{infer_guide_intent, route_reflex, ReflexCommand};
+pub use reflex::{infer_guide_intent, is_ambient_noise_transcript, route_reflex, ReflexCommand};
 pub use tts_client::{TtsBackend, TtsClient, TtsConfig};
 pub use vad::{EnergyVad, VadConfig, VadEvent};
 

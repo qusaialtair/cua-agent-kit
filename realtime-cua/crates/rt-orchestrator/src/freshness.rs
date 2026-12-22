@@ -16,10 +16,11 @@ pub fn check_command_freshness(
     current_epoch: u64,
     ring: &ObservationRing,
 ) -> FreshnessCheck {
-    // Non-mutating, guide-overlay, and release commands never go stale visually.
+    // Non-mutating, guide-overlay, app-launch, and release commands never go stale visually.
     if matches!(
         cmd,
         DesktopCommand::Overlay(_)
+            | DesktopCommand::OpenApp { .. }
             | DesktopCommand::ReleaseAll
             | DesktopCommand::Done { .. }
             | DesktopCommand::Infeasible { .. }

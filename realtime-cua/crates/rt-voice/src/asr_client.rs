@@ -60,7 +60,9 @@ impl Default for AsrConfig {
             port: 8091,
             use_tls: false,
             profile: AsrModelProfile::CohereTranscribe2Nano,
-            language: "auto".to_owned(),
+            // Default `"en"` eliminates spurious cross-language hallucinations
+            // on room noise; configurable back to `"auto"` or `"ar"` if needed.
+            language: "en".to_owned(),
             mode: "clean".to_owned(),
             word_timestamps: true,
             timeout_secs: 15,

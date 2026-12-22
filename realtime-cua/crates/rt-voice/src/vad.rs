@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: MIT
 
-//! Lightweight energy-based VAD with hangover smoothing and barge-in signaling.
+//! Lightweight adaptive energy-based VAD with noise-floor tracking, hangover
+//! smoothing, minimum voiced-duration filtering, and barge-in signaling.
 
 use serde::{Deserialize, Serialize};
+
+fn default_noise_floor_multiplier() -> f32 {
+    2.8
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct VadConfig {
@@ -16,9 +21,11 @@ impl Default for VadConfig {
     fn default() -> Self {
         Self {
             sample_rate_hz: 16_000,
-            speech_rms_threshold: 0.015,
-            hangover_frames: 15,
-            min_speech_frames: 3,
+            // Calibrated for desktop open mics: rejects room hum, fan noise,
+            // and keyboard clicks while still catching natural conversational speech.
+            speech_rms_threshold: 0.032,
+            hangover_frames: 18,
+            min_speech_frames: 5,
         }
     }
 }
@@ -36,6 +43,9 @@ pub struct EnergyVad {
     speaking: bool,
     active_run: u32,
     silence_run: u32,
+    voiced_frames_in_utterance: u32,
+    noise_floor_rms: f32,
+    noise_floor_multiplier: f32,
 }
 
 impl EnergyVad {
@@ -45,21 +55,39 @@ impl EnergyVad {
             speaking: false,
             active_run: 0,
             silence_run: 0,
+            voiced_frames_in_utterance: 0,
+            noise_floor_rms: 0.0,
+            noise_floor_multiplier: default_noise_floor_multiplier(),
         }
     }
 
     pub fn push_frame(&mut self, pcm_i16: &[i16]) -> VadEvent {
         let rms = frame_rms(pcm_i16);
-        let voiced = rms >= self.config.speech_rms_threshold;
+        let adaptive_threshold = self
+            .config
+            .speech_rms_threshold
+            .max(self.noise_floor_rms * self.noise_floor_multiplier);
+        let voiced = rms >= adaptive_threshold;
+
+        if !self.speaking && !voiced {
+            // Smoothly track ambient room noise floor when idle.
+            if self.noise_floor_rms == 0.0 {
+                self.noise_floor_rms = rms;
+            } else {
+                self.noise_floor_rms = self.noise_floor_rms * 0.96 + rms * 0.04;
+            }
+        }
 
         if voiced {
             self.silence_run = 0;
             self.active_run += 1;
             if !self.speaking && self.active_run >= self.config.min_speech_frames {
                 self.speaking = true;
+                self.voiced_frames_in_utterance = self.active_run;
                 return VadEvent::SpeechStart;
             }
             if self.speaking {
+                self.voiced_frames_in_utterance += 1;
                 return VadEvent::SpeechContinue;
             }
             return VadEvent::Silence;
@@ -76,6 +104,14 @@ impl EnergyVad {
             return VadEvent::SpeechContinue;
         }
         VadEvent::Silence
+    }
+
+    pub fn last_utterance_voiced_frames(&self) -> u32 {
+        self.voiced_frames_in_utterance
+    }
+
+    pub fn noise_floor_rms(&self) -> f32 {
+        self.noise_floor_rms
     }
 
     pub fn is_speaking(&self) -> bool {

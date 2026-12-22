@@ -6,7 +6,7 @@
 //! (Kyutai Pocket TTS / Chatterbox-Nano / Qwen3-TTS-0.6B) with barge-in.
 
 use crate::asr_client::{AsrClient, AsrError};
-use crate::reflex::{route_reflex, ReflexCommand};
+use crate::reflex::{is_ambient_noise_transcript, route_reflex, ReflexCommand};
 use crate::tts_client::{TtsClient, TtsError};
 use crate::vad::{EnergyVad, VadEvent};
 use crate::VoiceEngineConfig;
@@ -141,9 +141,15 @@ impl VoicePipeline {
             }
             VadEvent::SpeechEnd => {
                 self.utterance_pcm.extend_from_slice(frame);
-                let wav = encode_pcm16_wav(&self.utterance_pcm, 16_000);
+                // Require at least ~140 ms of voiced energy to skip mic bumps/clicks.
+                let min_voiced = self.vad.last_utterance_voiced_frames();
+                let wav = if min_voiced >= 6 {
+                    Some(encode_pcm16_wav(&self.utterance_pcm, 16_000))
+                } else {
+                    None
+                };
                 self.utterance_pcm.clear();
-                (ev, Some(wav))
+                (ev, wav)
             }
             VadEvent::Silence => (ev, None),
         }
@@ -160,6 +166,9 @@ impl VoicePipeline {
         }
         if let Some(reflex) = route_reflex(trimmed) {
             return Ok(VoiceTurnOutcome::Reflex(reflex));
+        }
+        if is_ambient_noise_transcript(trimmed) {
+            return Ok(VoiceTurnOutcome::Empty);
         }
         Ok(VoiceTurnOutcome::Intent {
             text: trimmed.to_owned(),
@@ -258,15 +267,15 @@ mod tests {
         let rx = pipeline.barge_in_receiver();
         assert!(!*rx.borrow(), "barge-in latch starts idle");
 
-        // Default VAD (min_speech_frames = 3) trips on the third consecutive
-        // voiced frame, exactly like a real 20 ms mic frame cadence.
+        // Default VAD (min_speech_frames = 5) trips on the fifth consecutive
+        // voiced frame, matching real 20 ms mic cadence.
         let loud = vec![8_000i16; VAD_FRAME_SAMPLES];
-        let (ev1, _) = pipeline.push_audio_frame(&loud);
-        let (ev2, _) = pipeline.push_audio_frame(&loud);
-        let (ev3, _) = pipeline.push_audio_frame(&loud);
-        assert_eq!(ev1, VadEvent::Silence);
-        assert_eq!(ev2, VadEvent::Silence);
-        assert_eq!(ev3, VadEvent::SpeechStart);
+        for _ in 0..4 {
+            let (ev, _) = pipeline.push_audio_frame(&loud);
+            assert_eq!(ev, VadEvent::Silence);
+        }
+        let (ev5, _) = pipeline.push_audio_frame(&loud);
+        assert_eq!(ev5, VadEvent::SpeechStart);
         assert!(
             *rx.borrow(),
             "SpeechStart must trip the shared barge-in latch"

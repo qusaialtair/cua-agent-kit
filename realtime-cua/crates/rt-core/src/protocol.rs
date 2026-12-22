@@ -142,6 +142,10 @@ pub enum DesktopCommand {
         countdown_ms: Option<u64>,
     },
     Overlay(OverlayCommand),
+    /// Cross-platform OS app/URL launcher fast-path (`chrome`, `notepad`, `settings`, `https://...`).
+    OpenApp {
+        app: String,
+    },
     /// NOCA-inspired terminal fast-path (disabled unless explicitly opted in).
     Shell {
         command: String,
@@ -335,6 +339,14 @@ mod tests {
         let encoded = serde_json::to_string(&drag).unwrap();
         let decoded: DesktopCommand = serde_json::from_str(&encoded).unwrap();
         assert_eq!(decoded, drag);
+
+        let open_app = DesktopCommand::OpenApp {
+            app: "chrome".to_owned(),
+        };
+        let encoded = serde_json::to_string(&open_app).unwrap();
+        assert_eq!(encoded, r#"{"kind":"open_app","app":"chrome"}"#);
+        let decoded: DesktopCommand = serde_json::from_str(&encoded).unwrap();
+        assert_eq!(decoded, open_app);
     }
 
     #[test]

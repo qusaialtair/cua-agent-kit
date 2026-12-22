@@ -56,6 +56,7 @@ pub struct LiveControlHooks {
     pub external_stop_rx: Option<mpsc::UnboundedReceiver<()>>,
     pub event_tx: Option<tokio::sync::broadcast::Sender<serde_json::Value>>,
     pub launcher_url: Option<String>,
+    pub custom_instructions: Option<Arc<Mutex<String>>>,
 }
 
 fn emit_launcher_event(
@@ -140,6 +141,7 @@ enum PlanEvent {
         user_text: String,
         image_data_url: Option<String>,
         assistant_text: String,
+        commands_count: usize,
         terminal: bool,
     },
     PrewarmCompleted {
@@ -186,11 +188,9 @@ fn spawn_plan_turn(
             .send(BrainToBody::LabelUpdated {
                 label_id: format!("plan-{seq}"),
                 title: if guide_mode {
-                    "Analyzing screen (Guide)...".to_owned()
-                } else if video_clip.is_some() {
-                    "Analyzing motion clip...".to_owned()
+                    "Guiding".to_owned()
                 } else {
-                    "Thinking...".to_owned()
+                    "Working".to_owned()
                 },
             })
             .await;
@@ -283,7 +283,7 @@ fn spawn_plan_turn(
         };
 
         let started = Instant::now();
-        let assistant_text = match planner
+        let (assistant_text, commands_count) = match planner
             .plan_stream_with_visual(
                 &instruction,
                 &history_text,
@@ -299,17 +299,28 @@ fn spawn_plan_turn(
         {
             Ok(output) => {
                 let elapsed_ms = started.elapsed().as_millis() as u64;
-                tracing::info!(
-                    seq,
-                    visual_kind,
-                    prewarmed,
-                    commands = output.commands.len(),
-                    ttfa_ms = ?output.first_cmd_ms,
-                    elapsed_ms,
-                    prompt_tokens = ?output.prompt_tokens,
-                    completion_tokens = ?output.completion_tokens,
-                    "qwen4 stream turn completed"
-                );
+                let cmd_count = output.commands.len();
+                if cmd_count == 0 {
+                    tracing::warn!(
+                        seq,
+                        visual_kind,
+                        elapsed_ms,
+                        raw_text = %output.raw_text,
+                        "qwen4 returned zero parseable DesktopCommands"
+                    );
+                } else {
+                    tracing::info!(
+                        seq,
+                        visual_kind,
+                        prewarmed,
+                        commands = cmd_count,
+                        ttfa_ms = ?output.first_cmd_ms,
+                        elapsed_ms,
+                        prompt_tokens = ?output.prompt_tokens,
+                        completion_tokens = ?output.completion_tokens,
+                        "qwen4 stream turn completed"
+                    );
+                }
                 let _ = out_tx
                     .send(BrainToBody::TurnTelemetry {
                         batch_seq: seq,
@@ -321,7 +332,7 @@ fn spawn_plan_turn(
                         prewarmed,
                     })
                     .await;
-                output.raw_text
+                (output.raw_text, cmd_count)
             }
             Err(err) => {
                 tracing::warn!(%err, visual_kind, "qwen4 stream planner error");
@@ -331,7 +342,7 @@ fn spawn_plan_turn(
                         message: err.to_string(),
                     })
                     .await;
-                String::new()
+                (String::new(), 0)
             }
         };
         let terminal = forwarder.await.unwrap_or(false);
@@ -340,6 +351,7 @@ fn spawn_plan_turn(
             user_text,
             image_data_url: img,
             assistant_text,
+            commands_count,
             terminal,
         });
     })
@@ -459,18 +471,19 @@ pub async fn run_brain_on_server(server: BrainServer, args: BrainArgs) -> anyhow
                             prewarmed_obs_epoch = Some(obs_epoch);
                             tracing::debug!(obs_epoch, elapsed_ms, "speculative KV vision pre-warm hot");
                         }
-                        PlanEvent::TurnCompleted { intent_epoch, user_text, image_data_url, assistant_text, terminal } => {
+                        PlanEvent::TurnCompleted { intent_epoch, user_text, image_data_url, assistant_text, commands_count, terminal } => {
                             inflight_plan = None;
-                            if !assistant_text.trim().is_empty() {
+                            // Never poison session_history with zero-command or empty turns.
+                            if commands_count > 0 && !assistant_text.trim().is_empty() {
                                 session_history.push_turn(user_text, image_data_url, assistant_text);
                             }
                             if let Some(goal) = active_goal.as_mut() {
                                 if goal.intent_epoch == intent_epoch {
-                                    if terminal || goal.steps_completed >= goal.max_steps {
+                                    if terminal || commands_count == 0 || goal.steps_completed >= goal.max_steps {
                                         active_goal = None;
                                         let _ = out_tx.send(BrainToBody::LabelUpdated {
                                             label_id: "goal-done".to_owned(),
-                                            title: "Ready · Ctrl+Space".to_owned(),
+                                            title: "Listening".to_owned(),
                                         }).await;
                                     } else if goal.waiting_for_post_action_frame && latest_obs_epoch > goal.last_dispatched_obs {
                                         goal.waiting_for_post_action_frame = false;
@@ -842,6 +855,12 @@ pub async fn run_brain_on_server(server: BrainServer, args: BrainArgs) -> anyhow
                                     if let Some(handle) = inflight_plan.take() {
                                         handle.abort();
                                     }
+                                    // Fresh independent command: clear stale cross-goal context
+                                    // so prompt_tokens stay ~1,100 and immune to history drift.
+                                    if active_goal.is_none() {
+                                        session_history.clear();
+                                        history.clear();
+                                    }
                                     // Automatic intent-driven mode: when unlocked (default),
                                     // infer Guide vs Act naturally from what the user asked!
                                     guide_mode = mode_lock.unwrap_or_else(|| infer_guide_intent(&text));
@@ -992,7 +1011,7 @@ struct HudProcessHandle {
 
 fn spawn_hud_bridge(
     hud_tx_rx: mpsc::UnboundedReceiver<String>,
-    ui_intent_tx: mpsc::UnboundedSender<String>,
+    ui_intent_tx: mpsc::UnboundedSender<(String, String)>,
     approval_tx: mpsc::UnboundedSender<ApprovalReply>,
     mode_tx: mpsc::UnboundedSender<bool>,
     speed_tx: mpsc::UnboundedSender<ActionSpeed>,
@@ -1030,7 +1049,7 @@ fn spawn_hud_bridge(
             let trimmed = line.trim();
             if let Some(goal) = trimmed.strip_prefix("steer ") {
                 if !goal.trim().is_empty() {
-                    let _ = ui_intent_tx.send(goal.trim().to_owned());
+                    let _ = ui_intent_tx.send(("typed".to_owned(), goal.trim().to_owned()));
                 }
             } else if trimmed == "stop" {
                 monitor.request_abort();
@@ -1162,7 +1181,7 @@ pub async fn run_body_with_hooks(
 
     let (ev_tx, mut ev_rx) = mpsc::unbounded_channel::<BodyToBrain>();
     let (hud_tx, hud_rx) = mpsc::unbounded_channel::<String>();
-    let (ui_intent_tx, mut ui_intent_rx) = mpsc::unbounded_channel::<String>();
+    let (ui_intent_tx, mut ui_intent_rx) = mpsc::unbounded_channel::<(String, String)>();
     let (approval_tx, approval_rx) = mpsc::unbounded_channel::<ApprovalReply>();
     let (mode_tx, mut mode_rx) = mpsc::unbounded_channel::<bool>();
     let (speed_ev_tx, mut speed_ev_rx) = mpsc::unbounded_channel::<ActionSpeed>();
@@ -1195,7 +1214,7 @@ pub async fn run_body_with_hooks(
         let tx = ui_intent_tx.clone();
         tokio::spawn(async move {
             while let Some(goal) = ext_intent.recv().await {
-                if tx.send(goal).is_err() {
+                if tx.send(("typed".to_owned(), goal)).is_err() {
                     break;
                 }
             }
@@ -1250,7 +1269,11 @@ pub async fn run_body_with_hooks(
             ActionSpeed::Deliberate => "deliberate",
         }
     ));
-    let _ = hud_tx.send("status Ready · Ctrl+Space".to_owned());
+    let _ = hud_tx.send(if args.voice {
+        "status Listening".to_owned()
+    } else {
+        "status Ready".to_owned()
+    });
 
     // Optional terminal stdin steering when not in pure one-shot goal mode.
     if args.goal.is_none() {
@@ -1276,7 +1299,7 @@ pub async fn run_body_with_hooks(
                             approved: true,
                         });
                     } else {
-                        let _ = stdin_intent_tx.send(trimmed.to_owned());
+                        let _ = stdin_intent_tx.send(("cli".to_owned(), trimmed.to_owned()));
                     }
                 }
             })
@@ -1413,40 +1436,49 @@ pub async fn run_body_with_hooks(
                         .unwrap_or(48_000);
                     let speaker = pipeline.speaker();
                     let (speak_tx, mut speak_rx) = mpsc::unbounded_channel::<String>();
+                    let tts_speaking = Arc::new(std::sync::atomic::AtomicBool::new(false));
 
                     let tts_ring = Arc::clone(&playback_ring);
+                    let tts_flag = Arc::clone(&tts_speaking);
                     let tts_task = tokio::spawn(async move {
                         let _keep_speaker = speaker_stream;
                         while let Some(text) = speak_rx.recv().await {
+                            tts_flag.store(true, std::sync::atomic::Ordering::Release);
                             if let Err(err) = speaker
                                 .speak_into_ring(&text, Arc::clone(&tts_ring), device_rate_hz)
                                 .await
                             {
                                 tracing::debug!(%err, "TTS utterance ended/skipped");
                             }
+                            tts_flag.store(false, std::sync::atomic::Ordering::Release);
                         }
                     });
 
                     let voice_sink = Arc::clone(&body_sink);
+                    let voice_intent_tx = ui_intent_tx.clone();
                     let voice_input = Arc::clone(&input);
                     let voice_overlay = Arc::clone(&overlay_backend);
                     let voice_hud = hud_tx.clone();
                     let voice_events = hooks.event_tx.clone();
-                    let _ = voice_hud.send("status Listening · Ctrl+Space".to_owned());
+                    let mic_tts_flag = Arc::clone(&tts_speaking);
+                    let _ = voice_hud.send("status Listening".to_owned());
                     let mic_task = tokio::spawn(async move {
                         let _keep_mic = mic_stream;
-                        let mut next_intent_epoch = 1000u64;
                         while let Some(frame) = mic_rx.recv().await {
                             let level = rt_voice::normalized_rms_level(&frame);
                             let _ = voice_hud.send(format!("mic_level {level:.3}"));
+                            if mic_tts_flag.load(std::sync::atomic::Ordering::Acquire) {
+                                continue;
+                            }
                             let (_vad_ev, maybe_wav) = pipeline.push_audio_frame(&frame);
                             if let Some(wav) = maybe_wav {
-                                let _ = voice_hud.send("status Transcribing…".to_owned());
+                                let _ = voice_hud.send("status Working".to_owned());
                                 match pipeline.process_utterance_wav(&wav).await {
                                     Ok(rt_voice::VoiceTurnOutcome::Reflex(ReflexCommand::Stop)) => {
                                         let _ = voice_input.release_all();
                                         voice_overlay.apply(OverlayCommand::ClearAll);
                                         let _ = voice_hud.send("status Stopped".to_owned());
+                                        let _ = voice_hud.send("toast Stopped".to_owned());
                                         voice_sink.send_body_event(BodyToBrain::StopRequested {
                                             reason: "voice reflex stop".to_owned(),
                                         });
@@ -1455,13 +1487,14 @@ pub async fn run_body_with_hooks(
                                         ReflexCommand::ClearOverlay,
                                     )) => {
                                         voice_overlay.apply(OverlayCommand::ClearAll);
-                                        let _ = voice_hud.send("status Listening · Ctrl+Space".to_owned());
+                                        let _ = voice_hud.send("status Listening".to_owned());
                                     }
                                     Ok(rt_voice::VoiceTurnOutcome::Reflex(other)) => {
                                         tracing::info!(?other, "handled local voice reflex");
+                                        let _ = voice_hud.send("status Listening".to_owned());
                                     }
                                     Ok(rt_voice::VoiceTurnOutcome::Intent { text, language }) => {
-                                        let _ = voice_hud.send(format!("status Heard: {text}"));
+                                        let _ = voice_hud.send(format!("toast {text}"));
                                         emit_launcher_event(
                                             &voice_events,
                                             serde_json::json!({
@@ -1470,19 +1503,16 @@ pub async fn run_body_with_hooks(
                                                 "language": language,
                                             }),
                                         );
-                                        voice_sink.send_body_event(BodyToBrain::UserIntent {
-                                            intent_epoch: next_intent_epoch,
-                                            source: "voice".to_owned(),
-                                            text,
-                                        });
-                                        next_intent_epoch += 1;
+                                        // Route through unified intent channel so monotonic
+                                        // intent_epoch & intent_tx stay 100% synchronized!
+                                        let _ = voice_intent_tx.send(("voice".to_owned(), text));
                                     }
                                     Ok(rt_voice::VoiceTurnOutcome::Empty) => {
-                                        let _ = voice_hud.send("status Listening · Ctrl+Space".to_owned());
+                                        let _ = voice_hud.send("status Listening".to_owned());
                                     }
                                     Err(err) => {
                                         tracing::debug!(%err, "ASR transcription skipped (endpoint offline?)");
-                                        let _ = voice_hud.send("status Ready · Ctrl+Space".to_owned());
+                                        let _ = voice_hud.send("status Listening".to_owned());
                                     }
                                 }
                             }
@@ -1597,17 +1627,32 @@ pub async fn run_body_with_hooks(
                     }
                 }
             }
-            Some(goal_text) = ui_intent_rx.recv() => {
+            Some((source, goal_text)) = ui_intent_rx.recv() => {
                 let epoch = next_intent_epoch;
                 next_intent_epoch += 1;
                 let _ = intent_tx.send(epoch);
                 let auto_guide = infer_guide_intent(&goal_text);
                 let _ = hud_tx.send(if auto_guide { "mode guide" } else { "mode act" }.to_owned());
-                let _ = hud_tx.send(format!("status {}", if auto_guide { "Guiding…" } else { "Working…" }));
+                let short_pill: String = goal_text.chars().take(28).collect();
+                let _ = hud_tx.send(format!("status {short_pill}"));
+                let full_goal = match &hooks.custom_instructions {
+                    Some(ci_lock) => {
+                        let ci = ci_lock
+                            .lock()
+                            .map(|g| g.trim().to_owned())
+                            .unwrap_or_default();
+                        if ci.is_empty() {
+                            goal_text
+                        } else {
+                            format!("{goal_text}\nCustom instructions: {ci}")
+                        }
+                    }
+                    None => goal_text,
+                };
                 if let Err(err) = client.send_control(&BodyToBrain::UserIntent {
                     intent_epoch: epoch,
-                    source: "typed".to_owned(),
-                    text: goal_text,
+                    source,
+                    text: full_goal,
                 }).await {
                     tracing::warn!(%err, "failed sending UserIntent");
                     break;

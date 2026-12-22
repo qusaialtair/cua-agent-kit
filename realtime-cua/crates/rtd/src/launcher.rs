@@ -43,6 +43,7 @@ struct SessionSettings {
     no_hud: bool,
     no_overlay: bool,
     voice: bool,
+    custom_instructions: String,
     blocked_apps: Vec<String>,
     confirm_apps: Vec<String>,
 }
@@ -64,6 +65,7 @@ impl Default for SessionSettings {
             no_hud: false,
             no_overlay: false,
             voice: true,
+            custom_instructions: String::new(),
             blocked_apps: Vec::new(),
             confirm_apps: Vec::new(),
         }
@@ -81,6 +83,7 @@ struct RunningSession {
 struct LauncherState {
     url: String,
     settings: SessionSettings,
+    custom_instructions: Arc<std::sync::Mutex<String>>,
     session: Option<RunningSession>,
     last_telemetry: Option<Value>,
     bench_running: bool,
@@ -182,6 +185,7 @@ pub async fn run_launcher(args: LauncherArgs) -> anyhow::Result<()> {
     let state = Arc::new(Mutex::new(LauncherState {
         url: url.clone(),
         settings,
+        custom_instructions: Arc::new(std::sync::Mutex::new(String::new())),
         session: None,
         last_telemetry: None,
         bench_running: false,
@@ -252,11 +256,15 @@ async fn start_session_inner(
         prev.task.abort();
     }
     if let Some(s) = override_settings {
+        if let Ok(mut ci) = guard.custom_instructions.lock() {
+            *ci = s.custom_instructions.clone();
+        }
         guard.settings = s;
     }
     let cfg = guard.settings.clone();
     let event_tx = guard.event_tx.clone();
     let launcher_url = guard.url.clone();
+    let custom_instructions = Arc::clone(&guard.custom_instructions);
 
     let (intent_tx, intent_rx) = mpsc::unbounded_channel::<String>();
     let (mode_tx, mode_rx) = mpsc::unbounded_channel::<bool>();
@@ -299,6 +307,7 @@ async fn start_session_inner(
         external_stop_rx: Some(stop_rx),
         event_tx: Some(event_tx.clone()),
         launcher_url: Some(launcher_url),
+        custom_instructions: Some(custom_instructions),
     };
 
     let st_done = Arc::clone(state);
@@ -645,6 +654,19 @@ async fn handle_http_client(
                     // Auto-start session with the requested goal!
                     start_session_inner(&state, None, Some(text)).await
                 }
+            }
+        }
+        ("POST", "/api/settings") => {
+            if let Ok(parsed) = serde_json::from_value::<SessionSettings>(body_json) {
+                let mut g = state.lock().await;
+                if let Ok(mut ci) = g.custom_instructions.lock() {
+                    *ci = parsed.custom_instructions.clone();
+                }
+                g.settings = parsed.clone();
+                let _ = g.event_tx.send(json!({"kind": "settings", "settings": parsed}));
+                json!({"ok": true, "settings": parsed})
+            } else {
+                json!({"ok": false, "error": "invalid settings payload"})
             }
         }
         ("POST", "/api/mode") => {

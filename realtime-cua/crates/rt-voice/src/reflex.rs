@@ -94,6 +94,72 @@ pub fn infer_guide_intent(text: &str) -> bool {
     GUIDE_PHRASES.iter().any(|p| lower.contains(p))
 }
 
+/// Filters common ambient-noise / mic-blip ASR hallucinations (single filler
+/// words, cough/sigh transcriptions, stray greetings) so background sounds
+/// never pollute the planner context or trigger unwanted desktop actions.
+/// Explicit reflex commands (`stop`, `cancel`, `pause`, etc.) are NEVER filtered.
+pub fn is_ambient_noise_transcript(text: &str) -> bool {
+    if route_reflex(text).is_some() {
+        return false;
+    }
+    let cleaned: String = text
+        .trim()
+        .to_ascii_lowercase()
+        .chars()
+        .filter(|c| c.is_alphanumeric() || c.is_whitespace() || *c == '\'')
+        .collect();
+    let norm = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
+    if norm.len() < 3 {
+        return true;
+    }
+    const NOISE_FILLERS: &[&str] = &[
+        "oh",
+        "uh",
+        "um",
+        "uhh",
+        "umm",
+        "ah",
+        "ahh",
+        "hm",
+        "hmm",
+        "mm",
+        "mmm",
+        "mm hmm",
+        "mmhmm",
+        "mhm",
+        "yeah",
+        "yep",
+        "yup",
+        "yes",
+        "no",
+        "nah",
+        "nope",
+        "ok",
+        "okay",
+        "so",
+        "well",
+        "hey",
+        "hi",
+        "hello",
+        "hallo",
+        "allo",
+        "du",
+        "huh",
+        "what",
+        "bye",
+        "thanks",
+        "thank you",
+        "sorry",
+        "i'm sorry",
+        "im sorry",
+        "you",
+        "the",
+        "and",
+        "but",
+    ];
+    NOISE_FILLERS.contains(&norm.as_str())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -126,5 +192,19 @@ mod tests {
         assert!(!infer_guide_intent("Click the Save button"));
         assert!(!infer_guide_intent("Open Chrome and go to github.com"));
         assert!(!infer_guide_intent("Type hello world and press enter"));
+    }
+
+    #[test]
+    fn ambient_noise_filter_blocks_fillers_but_allows_commands_and_reflexes() {
+        assert!(is_ambient_noise_transcript("Oh."));
+        assert!(is_ambient_noise_transcript("Mm-hmm"));
+        assert!(is_ambient_noise_transcript("Yeah."));
+        assert!(is_ambient_noise_transcript("So."));
+        assert!(is_ambient_noise_transcript("Thank you."));
+        assert!(is_ambient_noise_transcript("Hallo?"));
+        assert!(!is_ambient_noise_transcript("Stop"));
+        assert!(!is_ambient_noise_transcript("Open Chrome."));
+        assert!(!is_ambient_noise_transcript("Can you open Chrome?"));
+        assert!(!is_ambient_noise_transcript("Scroll down"));
     }
 }

@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MIT
 
+pub mod app_launcher;
 pub mod fast_paths;
 pub mod freshness;
 pub mod journal;
 pub mod session;
 
+pub use app_launcher::{launch_app, normalize_app_key};
 pub use fast_paths::{
     AgentBrowserCliController, BoxFuture, BrowserController, CuaDriverBrowserController,
     FastPathOutcome,

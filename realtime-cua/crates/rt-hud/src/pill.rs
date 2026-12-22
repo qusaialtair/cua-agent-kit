@@ -65,6 +65,7 @@ impl ConfirmationBanner {
 #[derive(Clone, Debug, PartialEq)]
 pub enum HudCommand {
     Status(String),
+    Toast(String),
     MicLevel(f32),
     Latency {
         ms: u64,
@@ -87,6 +88,9 @@ impl HudCommand {
         let trimmed = line.trim();
         if let Some(text) = trimmed.strip_prefix("status ") {
             return Some(Self::Status(text.chars().take(180).collect()));
+        }
+        if let Some(text) = trimmed.strip_prefix("toast ") {
+            return Some(Self::Toast(text.chars().take(120).collect()));
         }
         if let Some(level) = trimmed.strip_prefix("mic_level ") {
             if let Ok(val) = level.trim().parse::<f32>() {
@@ -154,6 +158,8 @@ pub struct PillState {
     pub last_visual_kind: String,
     pub last_prewarmed: bool,
     pub confirm_banner: Option<ConfirmationBanner>,
+    pub toast_text: Option<String>,
+    pub toast_remaining_ms: u64,
     pub draft_text: String,
     pub status_label: String,
     pub anchor_x_norm: f64,
@@ -176,8 +182,10 @@ impl Default for PillState {
             last_visual_kind: String::new(),
             last_prewarmed: false,
             confirm_banner: None,
+            toast_text: None,
+            toast_remaining_ms: 0,
             draft_text: String::new(),
-            status_label: "Ready · Ctrl+Space".to_owned(),
+            status_label: "Listening".to_owned(),
             anchor_x_norm: 0.5,
             anchor_y_norm: 0.04,
             text_field_focused: false,
@@ -193,6 +201,17 @@ impl PillState {
             HudCommand::Status(text) => {
                 self.status_label = text;
                 self.visible = true;
+            }
+            HudCommand::Toast(text) => {
+                let clean = text.trim().to_owned();
+                if clean.is_empty() {
+                    self.toast_text = None;
+                    self.toast_remaining_ms = 0;
+                } else {
+                    self.toast_text = Some(clean);
+                    self.toast_remaining_ms = 2_800;
+                    self.visible = true;
+                }
             }
             HudCommand::MicLevel(level) => {
                 self.mic_level = if self.mic_muted {
@@ -295,6 +314,24 @@ impl PillState {
             "IMG"
         };
         Some(format!("{ms}ms · {tag}"))
+    }
+
+    pub fn tick_timers(&mut self, delta_ms: u64) -> bool {
+        let mut changed = false;
+        if let Some(banner) = self.confirm_banner.as_mut() {
+            if banner.tick(delta_ms) {
+                self.confirm_banner = None;
+            }
+            changed = true;
+        }
+        if self.toast_remaining_ms > 0 {
+            self.toast_remaining_ms = self.toast_remaining_ms.saturating_sub(delta_ms);
+            if self.toast_remaining_ms == 0 {
+                self.toast_text = None;
+            }
+            changed = true;
+        }
+        changed
     }
 
     pub fn drag_to(&mut self, x_norm: f64, y_norm: f64) {

@@ -518,6 +518,7 @@ fn describe_command(cmd: &DesktopCommand) -> String {
             format!("Typing \"{preview}\"")
         }
         DesktopCommand::Overlay(_) => "Guiding on screen".to_owned(),
+        DesktopCommand::OpenApp { app } => format!("Opening {app}"),
         DesktopCommand::Shell { command, .. } => {
             let preview: String = command.chars().take(28).collect();
             format!("Shell: {preview}")
@@ -583,6 +584,19 @@ async fn dispatch_command(
             ("ok".to_owned(), None)
         }
         DesktopCommand::Confirm { reason, .. } => ("confirm_required".to_owned(), Some(reason)),
+        DesktopCommand::OpenApp { app } => {
+            if config.dry_run {
+                return ("ok".to_owned(), Some(format!("dry-run open_app: {app}")));
+            }
+            let app_name = app.clone();
+            match tokio::task::spawn_blocking(move || crate::app_launcher::launch_app(&app_name))
+                .await
+            {
+                Ok(Ok(detail)) => ("ok".to_owned(), Some(detail)),
+                Ok(Err(err)) => ("error".to_owned(), Some(err)),
+                Err(err) => ("error".to_owned(), Some(format!("join error: {err}"))),
+            }
+        }
         DesktopCommand::Shell {
             command,
             timeout_ms,

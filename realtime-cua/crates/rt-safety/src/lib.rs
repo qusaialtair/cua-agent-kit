@@ -149,6 +149,33 @@ pub fn tier1_command_decision(
             SafetyDecision::Deny { reason } => SafetyVerdict::deny(reason),
         },
         DesktopCommand::Hotkey { modifiers, key } => classify_hotkey(modifiers, key, target),
+        DesktopCommand::OpenApp { app } => {
+            let trimmed = app.trim();
+            if trimmed.is_empty() {
+                return SafetyVerdict::deny("empty app name");
+            }
+            const FORBIDDEN_CHARS: &[char] = &[';', '|', '&', '`', '$', '>', '<', '\n', '\r'];
+            if trimmed.chars().any(|c| FORBIDDEN_CHARS.contains(&c)) {
+                return SafetyVerdict::deny("app name contains forbidden shell metacharacters");
+            }
+            let lower = trimmed.to_ascii_lowercase();
+            for blocked in &user_policy.blocked_apps {
+                let b = blocked.to_ascii_lowercase();
+                if !b.is_empty() && lower.contains(&b) {
+                    return SafetyVerdict::deny(format!("app `{trimmed}` is blocked by user policy"));
+                }
+            }
+            for confirm_app in &user_policy.confirm_apps {
+                let c = confirm_app.to_ascii_lowercase();
+                if !c.is_empty() && lower.contains(&c) {
+                    return SafetyVerdict::confirm(
+                        format!("launching `{trimmed}` requires confirmation by user policy"),
+                        Some(DEFAULT_IRREVERSIBLE_COUNTDOWN_MS),
+                    );
+                }
+            }
+            SafetyVerdict::allow()
+        }
         DesktopCommand::Shell { command, .. } => match classify_text(command, target) {
             SafetyDecision::Allow => SafetyVerdict::allow(),
             SafetyDecision::Confirm { reason } => {
@@ -586,5 +613,23 @@ mod tests {
             &SafetyPolicy::default(),
         );
         assert!(matches!(confirm.decision, SafetyDecision::Confirm { .. }));
+
+        assert!(tier1_command_decision(
+            &DesktopCommand::OpenApp {
+                app: "chrome".into()
+            },
+            &target,
+            &SafetyPolicy::default(),
+        )
+        .is_allow());
+
+        let injected = tier1_command_decision(
+            &DesktopCommand::OpenApp {
+                app: "chrome; rm -rf /".into(),
+            },
+            &target,
+            &SafetyPolicy::default(),
+        );
+        assert!(matches!(injected.decision, SafetyDecision::Deny { .. }));
     }
 }

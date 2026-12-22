@@ -110,18 +110,19 @@ pub fn rasterize_overlay_into(
             } => {
                 let bg = to_rgba8(parse_hex_rgba(bg_color));
                 let fg = to_rgba8(parse_hex_rgba(fg_color));
-                let accent = to_rgba8(parse_hex_rgba(&scene.theme.accent_color));
-                let shown: String = text.chars().take(42).collect();
+                let shown: String = text.chars().take(48).collect();
                 let scale = 2i32;
-                let char_adv = 6 * scale; // 5px glyph + 1px spacing * scale
+                let char_adv = 6 * scale;
                 let text_w = (shown.chars().count().max(1) as i32) * char_adv;
-                let pill_w = (text_w + 30).clamp(72, 540);
-                let pill_h = 32;
+                let pill_w = (text_w + 36).clamp(80, 620);
+                let pill_h = 34;
+                let radius = pill_h / 2;
                 let x0 = (at.x * w) as i32;
                 let y0 = (at.y * h) as i32;
-                // Subtle shadow + rounded pill body + crisp accent-tinted rim
-                fill_rounded_rect(buf, width, height, x0 + 2, y0 + 3, x0 + pill_w + 2, y0 + pill_h + 3, 9, [0, 0, 0, 90]);
-                fill_rounded_rect(buf, width, height, x0, y0, x0 + pill_w, y0 + pill_h, 9, bg);
+                // Official OpenAI Skydive callout pill (k_024.jpg): solid dark
+                // full-radius pill with soft shadow & crisp pure-white lettering
+                fill_rounded_rect(buf, width, height, x0 + 2, y0 + 4, x0 + pill_w + 2, y0 + pill_h + 4, radius, [0, 0, 0, 82]);
+                fill_rounded_rect(buf, width, height, x0, y0, x0 + pill_w, y0 + pill_h, radius, [bg[0].min(18), bg[1].min(20), bg[2].min(26), bg[3].max(238)]);
                 draw_rounded_rect_outline(
                     buf,
                     width,
@@ -130,10 +131,10 @@ pub fn rasterize_overlay_into(
                     y0,
                     x0 + pill_w,
                     y0 + pill_h,
-                    9,
-                    [accent[0], accent[1], accent[2], 190],
+                    radius,
+                    [255, 255, 255, 42],
                 );
-                draw_bitmap_text(buf, width, height, x0 + 16, y0 + 9, &shown, scale, fg);
+                draw_bitmap_text(buf, width, height, x0 + 18, y0 + 10, &shown, scale, fg);
                 draw_dismiss_badge(buf, width, height, item.dismiss_anchor(), w, h);
             }
         }
@@ -155,18 +156,97 @@ pub fn rasterize_overlay_into(
         );
     }
 
-    // Smooth interpolated virtual cursor (distinct glowing orb + crisp pointer tip)
+    // Official OpenAI Skydive autonomous cursor (live_056.jpg / frame_005.jpg):
+    // plump smooth-rounded jet-black triangular dart with crisp pure-white halo
+    // and subtle drop shadow, hotspot right at the upper-left rounded tip.
     if let Some(pos) = scene.cursor_position_at(now_ms) {
         let cx = pos.x * w;
         let cy = pos.y * h;
-        let accent = to_rgba8(parse_hex_rgba(&scene.theme.accent_color));
-        let glow = [accent[0], accent[1], accent[2], 96];
-        draw_filled_circle(buf, width, height, cx, cy, 12.0, glow);
-        draw_filled_circle(buf, width, height, cx, cy, 6.5, accent);
-        draw_ring(buf, width, height, cx, cy, 7.0, 1.8, [255, 255, 255, 245]);
-        // Crisp directional tail pointing top-left at exact click hotspot (cx, cy)
-        draw_thick_line(buf, width, height, cx, cy, cx + 10.0, cy + 14.0, 2.2, [255, 255, 255, 240]);
-        draw_thick_line(buf, width, height, cx, cy, cx + 14.0, cy + 8.0, 2.2, [255, 255, 255, 240]);
+        draw_skydive_cursor(buf, width, height, cx, cy);
+    }
+}
+
+fn sd_tri(px: f64, py: f64, ax: f64, ay: f64, bx: f64, by: f64, cx: f64, cy: f64) -> f64 {
+    let (e0x, e0y) = (bx - ax, by - ay);
+    let (e1x, e1y) = (cx - bx, cy - by);
+    let (e2x, e2y) = (ax - cx, ay - cy);
+    let (v0x, v0y) = (px - ax, py - ay);
+    let (v1x, v1y) = (px - bx, py - by);
+    let (v2x, v2y) = (px - cx, py - cy);
+    let t0 = ((v0x * e0x + v0y * e0y) / (e0x * e0x + e0y * e0y).max(1e-9)).clamp(0.0, 1.0);
+    let t1 = ((v1x * e1x + v1y * e1y) / (e1x * e1x + e1y * e1y).max(1e-9)).clamp(0.0, 1.0);
+    let t2 = ((v2x * e2x + v2y * e2y) / (e2x * e2x + e2y * e2y).max(1e-9)).clamp(0.0, 1.0);
+    let d0 = (v0x - e0x * t0).powi(2) + (v0y - e0y * t0).powi(2);
+    let d1 = (v1x - e1x * t1).powi(2) + (v1y - e1y * t1).powi(2);
+    let d2 = (v2x - e2x * t2).powi(2) + (v2y - e2y * t2).powi(2);
+    let s = (e0x * e2y - e0y * e2x).signum();
+    let inside = (s * (v0x * e0y - v0y * e0x))
+        .min(s * (v1x * e1y - v1y * e1x))
+        .min(s * (v2x * e2y - v2y * e2x));
+    let d = d0.min(d1).min(d2).sqrt();
+    if inside > 0.0 {
+        -d
+    } else {
+        d
+    }
+}
+
+fn draw_skydive_cursor(buf: &mut [u8], width: u32, height: u32, cx: f64, cy: f64) {
+    // Scale slightly with display resolution so it looks crisp at both 1080p and 4K.
+    let s = ((width.min(height) as f64) / 1080.0).clamp(0.9, 1.75);
+    let p0 = (cx + 2.5 * s, cy + 2.5 * s);
+    let p1 = (cx + 21.0 * s, cy + 9.2 * s);
+    let p2 = (cx + 9.2 * s, cy + 21.8 * s);
+    let p3 = (cx + 12.2 * s, cy + 12.6 * s);
+    let round_r = 3.2 * s;
+    let border_w = 2.4 * s;
+
+    let min_x = (cx - 6.0 * s).floor().max(0.0) as i32;
+    let max_x = (cx + 30.0 * s).ceil().min((width as i32 - 1) as f64) as i32;
+    let min_y = (cy - 6.0 * s).floor().max(0.0) as i32;
+    let max_y = (cy + 32.0 * s).ceil().min((height as i32 - 1) as f64) as i32;
+
+    for y in min_y..=max_y {
+        for x in min_x..=max_x {
+            let px = x as f64 + 0.5;
+            let py = y as f64 + 0.5;
+            let ds = sd_tri(px, py - 2.4 * s, p0.0, p0.1, p1.0, p1.1, p3.0, p3.1)
+                .min(sd_tri(px, py - 2.4 * s, p0.0, p0.1, p3.0, p3.1, p2.0, p2.1))
+                - (round_r + border_w);
+            if ds > -1.0 && ds < 6.0 * s {
+                let sh = ((-ds.max(0.0) / (2.6 * s)).exp() * 88.0).clamp(0.0, 255.0) as u8;
+                if sh > 1 {
+                    blend_premul_bgra(buf, width, height, x, y, [0, 0, 0, sh]);
+                }
+            }
+
+            let d_body = sd_tri(px, py, p0.0, p0.1, p1.0, p1.1, p3.0, p3.1)
+                .min(sd_tri(px, py, p0.0, p0.1, p3.0, p3.1, p2.0, p2.1))
+                - round_r;
+            let d_outer = d_body - border_w;
+            if d_outer <= 0.8 {
+                let outer_cov = (0.8 - d_outer).clamp(0.0, 1.0);
+                blend_premul_bgra(
+                    buf,
+                    width,
+                    height,
+                    x,
+                    y,
+                    [255, 255, 255, (outer_cov * 252.0) as u8],
+                );
+                if d_body <= 0.8 {
+                    let body_cov = (0.8 - d_body).clamp(0.0, 1.0);
+                    blend_premul_bgra(
+                        buf,
+                        width,
+                        height,
+                        x,
+                        y,
+                        [12, 14, 18, (body_cov * 252.0) as u8],
+                    );
+                }
+            }
+        }
     }
 }
 
@@ -422,10 +502,11 @@ fn draw_arrowhead(
 fn draw_dismiss_badge(buf: &mut [u8], width: u32, height: u32, anchor: Point2D, w: f64, h: f64) {
     let cx = anchor.x * w;
     let cy = anchor.y * h;
-    draw_filled_circle(buf, width, height, cx, cy, 8.0, [20, 24, 32, 225]);
-    draw_ring(buf, width, height, cx, cy, 8.0, 1.2, [180, 195, 215, 200]);
-    draw_thick_line(buf, width, height, cx - 3.2, cy - 3.2, cx + 3.2, cy + 3.2, 1.5, [245, 247, 250, 245]);
-    draw_thick_line(buf, width, height, cx - 3.2, cy + 3.2, cx + 3.2, cy - 3.2, 1.5, [245, 247, 250, 245]);
+    // Translucent light-gray circle with dark crisp X (matches live_025.jpg)
+    draw_filled_circle(buf, width, height, cx, cy, 8.5, [226, 230, 236, 225]);
+    draw_ring(buf, width, height, cx, cy, 8.5, 1.0, [255, 255, 255, 190]);
+    draw_thick_line(buf, width, height, cx - 3.0, cy - 3.0, cx + 3.0, cy + 3.0, 1.5, [30, 34, 42, 235]);
+    draw_thick_line(buf, width, height, cx - 3.0, cy + 3.0, cx + 3.0, cy - 3.0, 1.5, [30, 34, 42, 235]);
 }
 
 /// Crisp built-in 5x7 uppercase/ASCII bitmap font for Guide Mode floating labels.
