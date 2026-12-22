@@ -245,25 +245,60 @@ pub async fn run_executor_actor_with_state(
 ) {
     let mut last_abort = monitor.snapshot().abort_epoch;
     let mut last_physical = monitor.snapshot().physical_epoch;
+    let mut last_intent_epoch: u64 = 0;
+    let mut last_intent_gen: u64 = monitor.intent_baseline().0;
     let mut dropped_batch_seq: Option<u64> = None;
     let mut active_batch_seq: Option<u64> = None;
     let mut self_post_action_obs: Option<u64> = None;
     let approval_ledger = Mutex::new(ApprovalLedger::default());
 
     while let Some(item) = rx.recv().await {
+        // When a fresh user intent begins, re-anchor physical & abort baselines
+        // to the snapshot captured when that intent started — never let mouse
+        // movement, typing, or a previous Stop from *before* this command drop it!
+        let (intent_gen, base_phys, base_abort) = monitor.intent_baseline();
+        if item.intent_epoch != last_intent_epoch || intent_gen != last_intent_gen {
+            last_intent_epoch = item.intent_epoch;
+            if intent_gen != last_intent_gen {
+                last_intent_gen = intent_gen;
+                last_physical = base_phys;
+                last_abort = base_abort;
+            } else {
+                let fresh = monitor.snapshot();
+                last_physical = fresh.physical_epoch;
+                last_abort = fresh.abort_epoch;
+            }
+            dropped_batch_seq = None;
+        }
+
         let snap = monitor.snapshot();
-        if snap.abort_epoch != last_abort {
+        // Never recursively drop cleanup commands emitted by a Stop itself.
+        let is_cleanup = matches!(
+            item.command,
+            DesktopCommand::ReleaseAll | DesktopCommand::Overlay(OverlayCommand::ClearAll)
+        );
+        if !is_cleanup && snap.abort_epoch != last_abort {
             last_abort = snap.abort_epoch;
             let _ = input.release_all();
             sink.notify_hud("clear_confirm".to_owned());
-            sink.notify_hud("status Stopped by user".to_owned());
+            sink.notify_hud("status Stopped".to_owned());
             sink.send_body_event(BodyToBrain::StopRequested {
                 reason: "abort_epoch triggered".to_owned(),
             });
             dropped_batch_seq = Some(item.batch_seq);
             continue;
         }
-        if snap.physical_epoch != last_physical {
+        // Non-destructive Guide Mode overlays and Stop cleanup commands
+        // (`ReleaseAll`, `ClearAll`) never fight the user's physical cursor.
+        let is_non_destructive = is_cleanup
+            || matches!(
+                item.command,
+                DesktopCommand::Overlay(_)
+                    | DesktopCommand::Done { .. }
+                    | DesktopCommand::Infeasible { .. }
+                    | DesktopCommand::Noop { .. }
+            );
+        if !is_non_destructive && snap.physical_epoch != last_physical {
             last_physical = snap.physical_epoch;
             let _ = input.release_all();
             sink.notify_hud("status Paused — you have control".to_owned());

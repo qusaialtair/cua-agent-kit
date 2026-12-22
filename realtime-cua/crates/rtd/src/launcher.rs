@@ -105,7 +105,7 @@ pub fn open_launcher_window(url: &str) {
                 let _ = StdCommand::new(bin)
                     .args([
                         &format!("--app={url}"),
-                        "--window-size=1040,740",
+                        "--window-size=780,700",
                         "--new-window",
                     ])
                     .stdin(Stdio::null())

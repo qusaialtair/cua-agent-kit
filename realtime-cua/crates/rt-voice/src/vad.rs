@@ -6,7 +6,7 @@
 use serde::{Deserialize, Serialize};
 
 fn default_noise_floor_multiplier() -> f32 {
-    2.8
+    2.2
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -21,11 +21,11 @@ impl Default for VadConfig {
     fn default() -> Self {
         Self {
             sample_rate_hz: 16_000,
-            // Calibrated for desktop open mics: rejects room hum, fan noise,
-            // and keyboard clicks while still catching natural conversational speech.
-            speech_rms_threshold: 0.032,
-            hangover_frames: 18,
-            min_speech_frames: 5,
+            // Balanced for desktop mics: catches natural speaking volume cleanly
+            // while rejecting ambient hum/fans via adaptive noise-floor tracking.
+            speech_rms_threshold: 0.019,
+            hangover_frames: 16,
+            min_speech_frames: 4,
         }
     }
 }

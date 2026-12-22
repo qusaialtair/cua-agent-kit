@@ -5,7 +5,15 @@ pub use ledger::{HeldInputLedger, HeldState};
 
 use rt_core::{ActionSpeed, Modifier, MouseButton};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
 use thiserror::Error;
+
+fn monotonic_now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
 
 /// Magic user-data tag stamped onto every synthetic event emitted by rt-input
 /// so the global physical-input watchdog ignores the agent's own actions.
@@ -124,6 +132,10 @@ pub struct InputMonitorState {
     abort_epoch: AtomicU64,
     last_kind: AtomicU64,
     suppress_escape_abort: AtomicBool,
+    intent_generation: AtomicU64,
+    intent_baseline_physical: AtomicU64,
+    intent_baseline_abort: AtomicU64,
+    intent_grace_until_ms: AtomicU64,
 }
 
 impl InputMonitorState {
@@ -133,7 +145,46 @@ impl InputMonitorState {
             abort_epoch: AtomicU64::new(0),
             last_kind: AtomicU64::new(InputEventKind::None as u64),
             suppress_escape_abort: AtomicBool::new(false),
+            intent_generation: AtomicU64::new(0),
+            intent_baseline_physical: AtomicU64::new(0),
+            intent_baseline_abort: AtomicU64::new(0),
+            intent_grace_until_ms: AtomicU64::new(0),
         }
+    }
+
+    /// Re-anchors the physical-takeover and abort baselines at the exact instant
+    /// a user starts a new command (voice, typed, HUD click, or Launcher), so
+    /// mouse motion, keystrokes, or prior Stop presses from *before* the command
+    /// never retroactively drop the newly requested action.
+    ///
+    /// Also applies an optional `grace_ms` window (e.g. 350 ms for typed/clicked
+    /// submits) so releasing the Enter key or mouse button that triggered the
+    /// command does not self-trigger a takeover pause.
+    pub fn begin_new_intent(&self, grace_ms: u64) {
+        let phys = self.physical_epoch.load(Ordering::Acquire);
+        let abort = self.abort_epoch.load(Ordering::Acquire);
+        self.intent_baseline_physical.store(phys, Ordering::Release);
+        self.intent_baseline_abort.store(abort, Ordering::Release);
+        let until = if grace_ms > 0 {
+            monotonic_now_ms().saturating_add(grace_ms)
+        } else {
+            0
+        };
+        self.intent_grace_until_ms.store(until, Ordering::Release);
+        self.intent_generation.fetch_add(1, Ordering::AcqRel);
+    }
+
+    pub fn intent_baseline(&self) -> (u64, u64, u64) {
+        (
+            self.intent_generation.load(Ordering::Acquire),
+            self.intent_baseline_physical.load(Ordering::Acquire),
+            self.intent_baseline_abort.load(Ordering::Acquire),
+        )
+    }
+
+    pub fn in_intent_grace_window(&self) -> bool {
+        let until = self.intent_grace_until_ms.load(Ordering::Acquire);
+        until > 0 && monotonic_now_ms() < until
     }
 
     pub fn note(&self, kind: InputEventKind) {
@@ -143,6 +194,11 @@ impl InputMonitorState {
             self.last_kind
                 .store(InputEventKind::Keyboard as u64, Ordering::Relaxed);
             self.physical_epoch.fetch_add(1, Ordering::Relaxed);
+            return;
+        }
+        // During the brief post-submit grace window, ignore trailing physical
+        // mouse/key release events (but NEVER ignore an explicit DoubleEscape!).
+        if kind != InputEventKind::DoubleEscape && self.in_intent_grace_window() {
             return;
         }
         self.last_kind.store(kind as u64, Ordering::Relaxed);

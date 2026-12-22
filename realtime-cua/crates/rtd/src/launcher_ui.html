@@ -3,21 +3,19 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Skydive</title>
+<title>Open Skydive</title>
 <style>
   :root {
-    --bg: #fdfdfc;
-    --sidebar: #f5f6f8;
+    --bg: #fafafa;
     --surface: #ffffff;
-    --surface-hover: #f2f4f7;
-    --border: #e6e8ec;
+    --surface-2: #f4f5f7;
+    --border: #e5e7eb;
     --border-soft: #eef0f3;
     --ink: #111318;
-    --ink-2: #4b5260;
-    --muted: #767d8b;
+    --ink-2: #4b5563;
+    --muted: #768090;
     --blue: #1d74f5;
     --blue-hover: #1562d6;
-    --blue-soft: rgba(29, 116, 245, 0.10);
     --green: #16a34a;
     --amber: #d97706;
     --red: #dc2626;
@@ -27,679 +25,385 @@
 
   * { box-sizing: border-box; }
   html, body {
-    margin: 0; padding: 0; height: 100%;
+    margin: 0; padding: 0;
     background: var(--bg); color: var(--ink);
     font-family: var(--font); font-size: 14px; line-height: 1.5;
     -webkit-font-smoothing: antialiased;
-    overflow: hidden;
   }
 
-  .app {
-    display: flex; height: 100vh; width: 100vw;
+  .page {
+    max-width: 680px; margin: 0 auto; padding: 26px 24px 44px;
+    display: flex; flex-direction: column; gap: 20px;
   }
 
-  /* Left Sidebar — exact clean light ChatGPT/Codex/Skydive desktop layout (zoom_start_01.jpg) */
-  .sidebar {
-    width: 232px; flex-shrink: 0;
-    background: var(--sidebar);
-    border-right: 1px solid var(--border);
-    display: flex; flex-direction: column;
-    padding: 16px 12px 14px;
-    user-select: none;
-  }
-
-  .brand-row {
-    display: flex; align-items: center; justify-content: space-between;
-    padding: 6px 8px 14px;
+  /* Clean top header — dedicated Open Skydive utility identity */
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 14px;
   }
   .brand {
-    display: flex; align-items: center; gap: 9px;
-    font-size: 16px; font-weight: 600; letter-spacing: -0.02em; color: var(--ink);
+    display: flex; align-items: center; gap: 11px;
   }
-  .brand-icon { width: 24px; height: 24px; flex-shrink: 0; }
+  .brand-icon { width: 32px; height: 32px; flex-shrink: 0; }
+  .brand h1 {
+    margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -0.02em;
+  }
+  .brand .sub { font-size: 12.5px; color: var(--muted); }
 
-  .nav {
-    display: flex; flex-direction: column; gap: 2px;
+  .top-controls { display: flex; align-items: center; gap: 8px; }
+  .pill-btn {
+    border: 1px solid var(--border); background: var(--surface);
+    color: var(--ink); font: inherit; font-size: 13px; font-weight: 500;
+    padding: 6px 14px; border-radius: 999px; cursor: pointer;
+    transition: background 0.14s, border-color 0.14s;
   }
-  .nav-btn {
-    display: flex; align-items: center; gap: 10px;
-    width: 100%; border: none; background: transparent;
-    color: var(--ink-2); font: inherit; font-weight: 500;
-    padding: 8px 10px; border-radius: 9px; cursor: pointer;
-    text-align: left; transition: background 0.14s, color 0.14s;
-  }
-  .nav-btn svg { width: 16px; height: 16px; stroke-width: 1.8; flex-shrink: 0; opacity: 0.78; }
-  .nav-btn:hover { background: rgba(17, 19, 24, 0.045); color: var(--ink); }
-  .nav-btn.active { background: #e9ecf1; color: var(--ink); font-weight: 600; }
-  .nav-btn.active svg { opacity: 1; }
+  .pill-btn:hover { background: var(--surface-2); border-color: #d1d5db; }
+  .pill-btn.primary { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .pill-btn.primary:hover { background: #262a34; }
+  .pill-btn.danger { color: var(--red); border-color: #fecaca; background: #fef2f2; }
+  .pill-btn.danger:hover { background: #fee2e2; }
+  .pill-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
-  .side-section-label {
-    margin: 22px 10px 6px;
-    font-size: 11.5px; font-weight: 500; color: var(--muted);
+  /* Tabs */
+  .tabs {
+    display: flex; gap: 4px; border-bottom: 1px solid var(--border);
+    padding-bottom: 1px;
   }
-  .recent-list {
-    flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 2px;
-    padding-right: 2px;
+  .tab {
+    border: none; background: transparent; color: var(--muted);
+    font: inherit; font-size: 13.5px; font-weight: 500;
+    padding: 8px 14px; border-bottom: 2px solid transparent; margin-bottom: -2px;
+    cursor: pointer; transition: color 0.14s, border-color 0.14s;
   }
-  .recent-empty {
-    padding: 6px 10px; font-size: 12.5px; color: var(--muted);
-  }
-  .recent-item {
-    border: none; background: transparent; text-align: left;
-    font: inherit; font-size: 12.5px; color: var(--ink-2);
-    padding: 6px 10px; border-radius: 8px; cursor: pointer;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  }
-  .recent-item:hover { background: rgba(17, 19, 24, 0.045); color: var(--ink); }
+  .tab:hover { color: var(--ink); }
+  .tab.active { color: var(--ink); border-bottom-color: var(--ink); font-weight: 600; }
 
-  /* Sidebar bottom engine status + power control (matches ChatGPT sidebar footer) */
-  .side-foot {
-    margin-top: 10px; padding-top: 12px;
-    border-top: 1px solid var(--border);
-    display: flex; flex-direction: column; gap: 10px;
-  }
-  .engine-status {
-    display: flex; flex-direction: column; gap: 5px;
-    padding: 0 6px; font-size: 12px; color: var(--ink-2);
-  }
-  .eng-row {
-    display: flex; align-items: center; justify-content: space-between; gap: 6px;
-  }
-  .eng-left { display: flex; align-items: center; gap: 7px; }
-  .dot {
-    width: 7px; height: 7px; border-radius: 50%; background: #c5cbd6; flex-shrink: 0;
-  }
-  .dot.on { background: var(--green); }
-  .dot.warn { background: var(--amber); }
-  .eng-meta { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .panel { display: none; flex-direction: column; gap: 18px; }
+  .panel.active { display: flex; }
 
-  .session-bar {
-    display: flex; align-items: center; justify-content: space-between;
-    padding: 6px 8px; border-radius: 10px; background: var(--surface);
-    border: 1px solid var(--border);
-  }
-  .session-state {
-    display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 500;
-  }
-  .stop-circle {
-    width: 24px; height: 24px; border-radius: 50%;
-    border: none; background: #111318; color: #fff;
-    display: inline-flex; align-items: center; justify-content: center;
-    cursor: pointer; transition: opacity 0.14s, transform 0.12s;
-  }
-  .stop-circle:hover { opacity: 0.85; }
-  .stop-circle:active { transform: scale(0.95); }
-  .stop-circle.paused { background: var(--blue); }
-
-  /* Main Content Area */
-  .main {
-    flex: 1; display: flex; flex-direction: column;
-    overflow-y: auto; position: relative; background: var(--bg);
-  }
-
-  .view { display: none; flex: 1; }
-  .view.active { display: flex; flex-direction: column; }
-
-  /* HOME VIEW — 1:1 calm light OpenAI Skydive workspace (zoom_start_01.jpg) */
-  .home-wrap {
-    flex: 1; display: flex; flex-direction: column;
-    align-items: center; justify-content: space-between;
-    padding: 40px 32px 32px; max-width: 760px; width: 100%; margin: 0 auto;
-  }
-  .home-hero {
-    margin-top: auto; margin-bottom: auto;
-    display: flex; flex-direction: column; align-items: center; text-align: center;
-    gap: 14px; padding-bottom: 18px;
-  }
-  .hero-cloud {
-    width: 72px; height: 72px;
-    filter: drop-shadow(0 10px 22px rgba(29, 116, 245, 0.22));
-    animation: floatCloud 4.5s ease-in-out infinite;
-  }
-  @keyframes floatCloud {
-    0%, 100% { transform: translateY(0px); }
-    50% { transform: translateY(-4px); }
-  }
-  .home-hero h1 {
-    margin: 4px 0 0; font-size: 30px; font-weight: 600;
-    letter-spacing: -0.028em; color: var(--ink);
-  }
-  .home-hero p {
-    margin: 0; font-size: 14.5px; color: var(--muted); max-width: 540px;
-  }
-  .shortcut-hint {
-    margin-top: 4px; font-size: 12.5px; color: var(--muted);
-    display: inline-flex; align-items: center; gap: 6px;
-  }
-  kbd {
-    font-family: var(--font); font-size: 12px; font-weight: 500;
-    padding: 2px 7px; border-radius: 6px;
+  /* Live Command Bar & Trace */
+  .card {
     background: var(--surface); border: 1px solid var(--border);
-    color: var(--ink-2); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.04);
-  }
-
-  /* Bottom Floating White Composer (1:1 match to zoom_start_01.jpg) */
-  .composer-shell {
-    width: 100%; max-width: 660px;
-    display: flex; flex-direction: column; gap: 10px;
-  }
-  .composer-top-strip {
-    display: flex; align-items: center; gap: 14px;
-    background: #f1f3f6; border: 1px solid var(--border);
-    border-bottom: none; border-radius: 16px 16px 0 0;
-    padding: 9px 16px; margin: 0 10px -10px;
-    font-size: 12.5px; color: var(--ink-2);
-  }
-  .strip-chip {
-    display: inline-flex; align-items: center; gap: 6px; font-weight: 500;
-  }
-  .strip-chip.muted { color: var(--muted); font-weight: 400; }
-  .strip-chip svg { width: 14px; height: 14px; opacity: 0.72; }
-
-  .composer {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 22px;
-    padding: 14px 16px 12px;
-    box-shadow: 0 8px 30px rgba(17, 19, 24, 0.06);
+    border-radius: 14px; padding: 14px 16px;
     display: flex; flex-direction: column; gap: 12px;
-    transition: border-color 0.16s, box-shadow 0.16s;
   }
-  .composer:focus-within {
-    border-color: rgba(29, 116, 245, 0.55);
-    box-shadow: 0 8px 32px rgba(29, 116, 245, 0.10);
-  }
-  .composer input {
-    width: 100%; border: none; outline: none; background: transparent;
-    font-family: inherit; font-size: 15px; color: var(--ink);
-    padding: 2px 2px;
-  }
-  .composer input::placeholder { color: #9aa1ae; }
-
-  .composer-foot {
-    display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  }
-  .comp-left, .comp-right {
+  .cmd-row {
     display: flex; align-items: center; gap: 8px;
   }
-  .comp-pill {
-    display: inline-flex; align-items: center; gap: 5px;
-    border: none; background: transparent; color: var(--muted);
-    font: inherit; font-size: 13px; padding: 5px 9px; border-radius: 999px;
-    cursor: pointer; transition: background 0.14s, color 0.14s;
+  .cmd-row input {
+    flex: 1; border: 1px solid var(--border); border-radius: 999px;
+    padding: 9px 16px; font: inherit; font-size: 14px; color: var(--ink);
+    background: var(--bg); outline: none; transition: border-color 0.14s;
   }
-  .comp-pill:hover { background: var(--surface-hover); color: var(--ink); }
-  .model-tag {
-    font-size: 12.5px; color: var(--ink-2); font-weight: 500; padding: 0 4px;
-  }
-  .model-tag span { color: var(--muted); font-weight: 400; }
-
-  .icon-btn {
-    width: 32px; height: 32px; border-radius: 50%;
-    border: none; background: transparent; color: var(--ink-2);
-    display: inline-flex; align-items: center; justify-content: center;
-    cursor: pointer; transition: background 0.14s, color 0.14s;
-  }
-  .icon-btn:hover { background: var(--surface-hover); color: var(--ink); }
-  .icon-btn svg { width: 17px; height: 17px; }
-
-  .blue-orb-btn {
-    width: 34px; height: 34px; border-radius: 50%;
+  .cmd-row input:focus { border-color: var(--blue); background: var(--surface); }
+  .cmd-row input::placeholder { color: #9ca3af; }
+  .cmd-go {
     border: none; background: var(--blue); color: #fff;
-    display: inline-flex; align-items: center; justify-content: center;
-    cursor: pointer; transition: background 0.14s, transform 0.12s;
+    font: inherit; font-size: 13.5px; font-weight: 600;
+    padding: 9px 18px; border-radius: 999px; cursor: pointer;
   }
-  .blue-orb-btn:hover { background: var(--blue-hover); }
-  .blue-orb-btn:active { transform: scale(0.95); }
-  .blue-orb-btn svg { width: 17px; height: 17px; }
+  .cmd-go:hover { background: var(--blue-hover); }
 
-  .quick-chips {
-    display: flex; justify-content: center; gap: 8px; flex-wrap: wrap;
-    margin-top: 4px;
-  }
-  .quick-chips button {
+  .quick-row { display: flex; gap: 7px; flex-wrap: wrap; }
+  .quick-row button {
     border: 1px solid var(--border); background: var(--surface);
     color: var(--ink-2); font: inherit; font-size: 12.5px;
-    padding: 6px 13px; border-radius: 999px; cursor: pointer;
-    transition: border-color 0.14s, color 0.14s, background 0.14s;
+    padding: 5px 12px; border-radius: 999px; cursor: pointer;
   }
-  .quick-chips button:hover {
-    border-color: #cfd5df; color: var(--ink); background: #f8f9fb;
+  .quick-row button:hover { background: var(--surface-2); color: var(--ink); }
+
+  .status-strip {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+    gap: 10px; font-size: 12.5px; color: var(--ink-2);
+    padding: 10px 14px; background: var(--surface);
+    border: 1px solid var(--border); border-radius: 12px;
+  }
+  .eng-group { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  .eng { display: inline-flex; align-items: center; gap: 6px; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: #cbd5e1; }
+  .dot.on { background: var(--green); }
+  .dot.warn { background: var(--amber); }
+  .keys { display: flex; gap: 10px; color: var(--muted); font-size: 12px; }
+  kbd {
+    font-family: var(--mono); font-size: 11px; padding: 1px 5px;
+    border-radius: 5px; background: var(--surface-2); border: 1px solid var(--border);
+    color: var(--ink);
   }
 
-  .live-toast-bar {
-    min-height: 22px; text-align: center;
-    font-size: 12.5px; color: var(--muted);
+  .feed-head {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 12.5px; font-weight: 500; color: var(--muted);
   }
-  .live-toast-bar.active { color: var(--ink); font-weight: 500; }
+  .lat { font-family: var(--mono); color: var(--blue); }
+  .feed {
+    max-height: 250px; overflow-y: auto;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .feed-item {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+    padding: 8px 11px; border-radius: 9px; background: var(--surface-2);
+    font-size: 13px;
+  }
+  .feed-item.voice { border-left: 3px solid var(--blue); }
+  .feed-item.ok { border-left: 3px solid var(--green); }
+  .feed-item.err { border-left: 3px solid var(--red); }
+  .feed-item .t { font-family: var(--mono); font-size: 11px; color: var(--muted); flex-shrink: 0; }
 
-  /* SETTINGS VIEW — 1:1 EXACT COPY OF OFFICIAL OPENAI SKYDIVE SETTINGS (k_037.jpg) */
-  .settings-wrap {
-    width: 100%; max-width: 720px;
-    margin: 0 auto; padding: 48px 40px 64px;
-  }
-  .settings-wrap h2 {
-    margin: 0 0 6px; font-size: 26px; font-weight: 600; letter-spacing: -0.025em;
-  }
-  .settings-sub {
-    margin: 0 0 30px; font-size: 14px; color: var(--muted);
-  }
+  /* Settings rows */
   .setting-row {
-    display: flex; align-items: center; justify-content: space-between; gap: 24px;
-    padding: 18px 0; border-bottom: 1px solid var(--border-soft);
+    display: flex; align-items: center; justify-content: space-between; gap: 20px;
+    padding: 15px 0; border-bottom: 1px solid var(--border-soft);
     position: relative;
   }
-  .setting-row.no-border { border-bottom: none; }
-  .setting-label {
-    font-size: 14.5px; font-weight: 500; color: var(--ink);
-  }
-  .setting-desc {
-    font-size: 13px; color: var(--muted); margin-top: 2px;
-  }
+  .setting-row:last-child { border-bottom: none; }
+  .s-label { font-weight: 500; color: var(--ink); }
+  .s-desc { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
 
   .dropdown-wrap { position: relative; }
-  .pill-select-btn {
-    display: inline-flex; align-items: center; gap: 7px;
-    padding: 7px 14px; border-radius: 999px;
+  .select-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 6px 13px; border-radius: 999px;
     border: 1px solid var(--border); background: var(--surface);
-    color: var(--ink); font: inherit; font-size: 13.5px; font-weight: 500;
-    cursor: pointer; transition: background 0.14s, border-color 0.14s;
+    color: var(--ink); font: inherit; font-size: 13px; font-weight: 500;
+    cursor: pointer;
   }
-  .pill-select-btn:hover { background: var(--surface-hover); border-color: #d6dae2; }
-  .pill-select-btn svg { width: 14px; height: 14px; opacity: 0.65; }
-
-  /* Floating Apple-style Dropdown Popover (exact match to Mouse speed menu in k_037.jpg!) */
+  .select-pill:hover { background: var(--surface-2); }
   .popover {
     display: none; position: absolute; right: 0; top: calc(100% + 6px);
-    width: 300px; background: var(--surface);
-    border: 1px solid var(--border); border-radius: 14px;
-    box-shadow: 0 14px 36px rgba(17, 19, 24, 0.12), 0 2px 6px rgba(17, 19, 24, 0.05);
-    padding: 6px; z-index: 40;
+    width: 280px; background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; padding: 5px; z-index: 40;
+    box-shadow: 0 12px 30px rgba(17, 19, 24, 0.12);
   }
   .popover.open { display: flex; flex-direction: column; gap: 2px; }
   .pop-opt {
-    display: flex; align-items: center; justify-content: space-between; gap: 12px;
-    width: 100%; border: none; background: transparent; text-align: left;
-    padding: 9px 11px; border-radius: 9px; cursor: pointer; font: inherit;
-    transition: background 0.12s;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    border: none; background: transparent; text-align: left; width: 100%;
+    padding: 8px 10px; border-radius: 8px; cursor: pointer; font: inherit;
   }
-  .pop-opt:hover { background: var(--surface-hover); }
-  .pop-opt-title { font-size: 13.5px; font-weight: 500; color: var(--ink); }
-  .pop-opt-desc { font-size: 12px; color: var(--muted); margin-top: 1px; }
-  .pop-check { width: 16px; height: 16px; color: var(--ink); opacity: 0; flex-shrink: 0; }
+  .pop-opt:hover { background: var(--surface-2); }
+  .pop-opt-t { font-size: 13px; font-weight: 500; color: var(--ink); }
+  .pop-opt-d { font-size: 11.5px; color: var(--muted); }
+  .pop-check { width: 15px; height: 15px; opacity: 0; color: var(--ink); flex-shrink: 0; }
   .pop-opt.selected .pop-check { opacity: 1; }
 
-  .instructions-block {
-    padding: 18px 0 22px; border-bottom: 1px solid var(--border-soft);
-  }
-  .instructions-block textarea {
-    margin-top: 12px; width: 100%; min-height: 112px; resize: vertical;
-    border: 1px solid var(--border); border-radius: 12px;
+  textarea {
+    width: 100%; min-height: 92px; margin-top: 10px; resize: vertical;
+    border: 1px solid var(--border); border-radius: 10px;
     background: var(--surface); color: var(--ink);
-    font-family: inherit; font-size: 13.5px; line-height: 1.5;
-    padding: 12px 14px; outline: none; transition: border-color 0.14s;
+    font: inherit; font-size: 13.5px; padding: 10px 12px; outline: none;
   }
-  .instructions-block textarea:focus { border-color: rgba(29, 116, 245, 0.55); }
-  .instructions-block textarea::placeholder { color: #9aa1ae; }
+  textarea:focus { border-color: var(--blue); }
 
-  /* Toggle switch */
-  .switch {
-    position: relative; display: inline-block; width: 40px; height: 23px;
-  }
+  .switch { position: relative; display: inline-block; width: 38px; height: 22px; }
   .switch input { opacity: 0; width: 0; height: 0; }
   .slider {
-    position: absolute; inset: 0; cursor: pointer;
-    background: #d8dde6; border-radius: 999px; transition: background 0.18s;
+    position: absolute; inset: 0; cursor: pointer; background: #d1d5db;
+    border-radius: 999px; transition: background 0.16s;
   }
   .slider:before {
-    content: ""; position: absolute; width: 19px; height: 19px;
-    left: 2px; top: 2px; border-radius: 50%; background: #fff;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18); transition: transform 0.18s;
+    content: ""; position: absolute; width: 18px; height: 18px; left: 2px; top: 2px;
+    border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,0.2);
+    transition: transform 0.16s;
   }
   .switch input:checked + .slider { background: var(--blue); }
-  .switch input:checked + .slider:before { transform: translateX(17px); }
+  .switch input:checked + .slider:before { transform: translateX(16px); }
 
-  .engine-actions {
-    margin-top: 22px; padding-top: 18px;
-    display: flex; flex-direction: column; gap: 14px;
-  }
-  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
-  .soft-btn {
-    border: 1px solid var(--border); background: var(--surface);
-    color: var(--ink); font: inherit; font-size: 13px; font-weight: 500;
-    padding: 7px 14px; border-radius: 999px; cursor: pointer;
-    transition: background 0.14s, border-color 0.14s;
-  }
-  .soft-btn:hover { background: var(--surface-hover); border-color: #d2d7e0; }
-  .soft-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-  .soft-btn.primary {
-    background: var(--blue); border-color: var(--blue); color: #fff;
-  }
-  .soft-btn.primary:hover { background: var(--blue-hover); }
-
-  .diag-box {
+  .diag-out {
     display: none; font-family: var(--mono); font-size: 12px;
-    background: #f6f8fa; border: 1px solid var(--border); border-radius: 12px;
-    padding: 12px 14px; color: var(--ink-2); white-space: pre-wrap;
-    max-height: 220px; overflow-y: auto;
+    background: #f6f8fa; border: 1px solid var(--border); border-radius: 10px;
+    padding: 10px 12px; color: var(--ink-2); white-space: pre-wrap;
+    max-height: 210px; overflow-y: auto;
   }
-
-  /* ACTIVITY VIEW */
-  .activity-wrap {
-    width: 100%; max-width: 720px; margin: 0 auto; padding: 48px 40px 48px;
-    display: flex; flex-direction: column; gap: 16px;
-  }
-  .activity-head {
-    display: flex; align-items: baseline; justify-content: space-between;
-  }
-  .activity-head h2 { margin: 0; font-size: 24px; font-weight: 600; letter-spacing: -0.025em; }
-  .feed-list {
-    display: flex; flex-direction: column; gap: 8px;
-  }
-  .feed-row {
-    display: flex; align-items: baseline; justify-content: space-between; gap: 14px;
-    padding: 11px 14px; border-radius: 12px;
-    background: var(--surface); border: 1px solid var(--border-soft);
-    font-size: 13.5px;
-  }
-  .feed-row.voice { border-left: 3px solid var(--blue); }
-  .feed-row.err { border-left: 3px solid var(--red); }
-  .feed-time { font-family: var(--mono); font-size: 11.5px; color: var(--muted); flex-shrink: 0; }
 </style>
 </head>
 <body>
-<div class="app">
-  <!-- Left Sidebar -->
-  <aside class="sidebar">
-    <div class="brand-row">
-      <div class="brand">
-        <!-- Official Skydive 6-lobed cloud squircle SVG (k_038.jpg) -->
-        <svg class="brand-icon" viewBox="0 0 64 64" fill="none" aria-hidden="true">
-          <defs>
-            <linearGradient id="sqBg" x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse">
-              <stop stop-color="#4CC5FF"/>
-              <stop offset="1" stop-color="#1E8CF5"/>
-            </linearGradient>
-            <radialGradient id="clGrad" cx="38%" cy="34%" r="64%">
-              <stop offset="0%" stop-color="#D8F5FF"/>
-              <stop offset="48%" stop-color="#60C8FF"/>
-              <stop offset="100%" stop-color="#1A75F0"/>
-            </radialGradient>
-          </defs>
-          <rect width="64" height="64" rx="15" fill="url(#sqBg)"/>
-          <g>
-            <!-- Unified outer pearly scalloped rim (zero inner arcs) -->
-            <circle cx="32" cy="19.5" r="12.2" fill="#EBF9FF"/>
-            <circle cx="43" cy="25.8" r="11.8" fill="#EBF9FF"/>
-            <circle cx="43" cy="38.2" r="11.8" fill="#EBF9FF"/>
-            <circle cx="32" cy="44.5" r="12.2" fill="#EBF9FF"/>
-            <circle cx="21" cy="38.2" r="11.8" fill="#EBF9FF"/>
-            <circle cx="21" cy="25.8" r="11.8" fill="#EBF9FF"/>
-            <!-- Unified inner translucent sky-blue cloud body -->
-            <circle cx="32" cy="19.8" r="10.2" fill="url(#clGrad)"/>
-            <circle cx="42.4" cy="25.8" r="9.8" fill="url(#clGrad)"/>
-            <circle cx="42.4" cy="38.2" r="9.8" fill="url(#clGrad)"/>
-            <circle cx="32" cy="44.2" r="10.2" fill="url(#clGrad)"/>
-            <circle cx="21.6" cy="38.2" r="9.8" fill="url(#clGrad)"/>
-            <circle cx="21.6" cy="25.8" r="9.8" fill="url(#clGrad)"/>
-            <circle cx="32" cy="32" r="14.5" fill="url(#clGrad)"/>
-          </g>
-          <path d="M25.2 24.4C24.5 23.2 25.6 21.8 27 22.3L39.6 26.8C41.1 27.3 41.2 29.4 39.8 30.1L34.7 32.7L32.1 37.9C31.4 39.3 29.4 39.2 28.8 37.7L25.2 24.4Z" fill="#0E121A"/>
-        </svg>
-        <span>Skydive</span>
+<div class="page">
+  <header class="topbar">
+    <div class="brand">
+      <svg class="brand-icon" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="sqBg" x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse">
+            <stop stop-color="#4CC5FF"/><stop offset="1" stop-color="#1E8CF5"/>
+          </linearGradient>
+          <radialGradient id="clGrad" cx="38%" cy="34%" r="64%">
+            <stop offset="0%" stop-color="#D8F5FF"/><stop offset="48%" stop-color="#60C8FF"/><stop offset="100%" stop-color="#1A75F0"/>
+          </radialGradient>
+        </defs>
+        <rect width="64" height="64" rx="15" fill="url(#sqBg)"/>
+        <g>
+          <circle cx="32" cy="19.5" r="12.2" fill="#EBF9FF"/><circle cx="43" cy="25.8" r="11.8" fill="#EBF9FF"/>
+          <circle cx="43" cy="38.2" r="11.8" fill="#EBF9FF"/><circle cx="32" cy="44.5" r="12.2" fill="#EBF9FF"/>
+          <circle cx="21" cy="38.2" r="11.8" fill="#EBF9FF"/><circle cx="21" cy="25.8" r="11.8" fill="#EBF9FF"/>
+          <circle cx="32" cy="19.8" r="10.2" fill="url(#clGrad)"/><circle cx="42.4" cy="25.8" r="9.8" fill="url(#clGrad)"/>
+          <circle cx="42.4" cy="38.2" r="9.8" fill="url(#clGrad)"/><circle cx="32" cy="44.2" r="10.2" fill="url(#clGrad)"/>
+          <circle cx="21.6" cy="38.2" r="9.8" fill="url(#clGrad)"/><circle cx="21.6" cy="25.8" r="9.8" fill="url(#clGrad)"/>
+          <circle cx="32" cy="32" r="14.5" fill="url(#clGrad)"/>
+        </g>
+        <path d="M25.2 24.4C24.5 23.2 25.6 21.8 27 22.3L39.6 26.8C41.1 27.3 41.2 29.4 39.8 30.1L34.7 32.7L32.1 37.9C31.4 39.3 29.4 39.2 28.8 37.7L25.2 24.4Z" fill="#0E121A"/>
+      </svg>
+      <div>
+        <h1>Open Skydive</h1>
+        <div id="subLine" class="sub">Local Qwen4 35B + Cohere Voice (CPU)</div>
+      </div>
+    </div>
+    <div class="top-controls">
+      <button id="btnAbort" class="pill-btn danger" onclick="abortRun()" disabled>Stop</button>
+      <button id="btnToggle" class="pill-btn primary" onclick="toggleSession()">Pause</button>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="control" onclick="showTab('control')">Live Control</button>
+    <button class="tab" data-tab="settings" onclick="showTab('settings')">Settings</button>
+    <button class="tab" data-tab="engines" onclick="showTab('engines')">Local Engines &amp; Bench</button>
+  </nav>
+
+  <!-- LIVE CONTROL -->
+  <section id="tab-control" class="panel active">
+    <div class="card">
+      <div class="cmd-row">
+        <input id="goalInput" type="text" placeholder="Speak into your mic or type a command (e.g. Open Chrome)…" onkeydown="if(event.key==='Enter') sendGoal()" />
+        <button class="cmd-go" onclick="sendGoal()">Run</button>
+      </div>
+      <div class="quick-row">
+        <button onclick="sendQuick('Open Chrome')">Open Chrome</button>
+        <button onclick="sendQuick('Open Notepad')">Open Notepad</button>
+        <button onclick="sendQuick('Show me where the taskbar is')">Show me where the taskbar is</button>
+        <button onclick="sendQuick('Clear overlay')">Clear drawings</button>
       </div>
     </div>
 
-    <nav class="nav">
-      <button class="nav-btn active" data-view="home" onclick="showView('home')">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/></svg>
-        Home
-      </button>
-      <button class="nav-btn" data-view="settings" onclick="showView('settings')">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-        Settings
-      </button>
-      <button class="nav-btn" data-view="activity" onclick="showView('activity')">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-        Activity
-      </button>
-    </nav>
-
-    <div class="side-section-label">Recents</div>
-    <div id="recentList" class="recent-list">
-      <div class="recent-empty">No commands yet</div>
-    </div>
-
-    <div class="side-foot">
-      <div class="engine-status">
-        <div class="eng-row">
-          <span class="eng-left"><span id="dotLlm" class="dot"></span><span>Qwen4 35B</span></span>
-          <span id="metaLlm" class="eng-meta">…</span>
-        </div>
-        <div class="eng-row">
-          <span class="eng-left"><span id="dotAsr" class="dot"></span><span>Cohere Voice</span></span>
-          <span id="metaAsr" class="eng-meta">CPU</span>
-        </div>
+    <div class="status-strip">
+      <div class="eng-group">
+        <span class="eng"><span id="dotLlm" class="dot"></span><span id="txtLlm">Qwen4 35B</span></span>
+        <span class="eng"><span id="dotAsr" class="dot"></span><span id="txtAsr">Cohere Voice (CPU)</span></span>
       </div>
-
-      <div class="session-bar">
-        <span class="session-state">
-          <span id="dotSess" class="dot"></span>
-          <span id="txtSess">Connecting…</span>
-        </span>
-        <button id="btnSessToggle" class="stop-circle" title="Pause / Resume Skydive" onclick="toggleSession()">
-          <svg id="iconSess" width="9" height="9" viewBox="0 0 10 10"><rect x="1.5" y="1.5" width="7" height="7" rx="1.5" fill="currentColor"/></svg>
-        </button>
+      <div class="keys">
+        <span><kbd>Ctrl+Space</kbd> Pill</span>
+        <span><kbd>Ctrl+D</kbd> Type</span>
+        <span><kbd>Esc Esc</kbd> Stop</span>
       </div>
     </div>
-  </aside>
 
-  <!-- Main Workspace -->
-  <main class="main">
-    <!-- HOME VIEW -->
-    <section id="view-home" class="view active">
-      <div class="home-wrap">
-        <div class="home-hero">
-          <svg class="hero-cloud" viewBox="0 0 96 96" fill="none" aria-hidden="true">
-            <defs>
-              <radialGradient id="heroCl" cx="38%" cy="32%" r="68%">
-                <stop offset="0%" stop-color="#E4F7FF"/>
-                <stop offset="44%" stop-color="#5EC8FF"/>
-                <stop offset="100%" stop-color="#1973EF"/>
-              </radialGradient>
-            </defs>
-            <g>
-              <!-- Unified outer pearly scalloped rim (zero inner arcs) -->
-              <circle cx="48" cy="25" r="19.5" fill="#EBF9FF"/>
-              <circle cx="66.5" cy="35.8" r="19" fill="#EBF9FF"/>
-              <circle cx="66.5" cy="57.2" r="19" fill="#EBF9FF"/>
-              <circle cx="48" cy="68" r="19.5" fill="#EBF9FF"/>
-              <circle cx="29.5" cy="57.2" r="19" fill="#EBF9FF"/>
-              <circle cx="29.5" cy="35.8" r="19" fill="#EBF9FF"/>
-              <!-- Unified inner translucent sky-blue cloud body -->
-              <circle cx="48" cy="25.5" r="16.4" fill="url(#heroCl)"/>
-              <circle cx="65.8" cy="36" r="16" fill="url(#heroCl)"/>
-              <circle cx="65.8" cy="57" r="16" fill="url(#heroCl)"/>
-              <circle cx="48" cy="67.5" r="16.4" fill="url(#heroCl)"/>
-              <circle cx="30.2" cy="57" r="16" fill="url(#heroCl)"/>
-              <circle cx="30.2" cy="36" r="16" fill="url(#heroCl)"/>
-              <circle cx="48" cy="46.5" r="24" fill="url(#heroCl)"/>
-            </g>
-            <path d="M37.5 34.8C36.6 33.1 38.2 31.1 40.1 31.8L59.4 38.6C61.6 39.4 61.8 42.4 59.7 43.5L51.9 47.4L47.9 55.2C46.8 57.3 43.8 57.1 43 54.9L37.5 34.8Z" fill="#0E121A"/>
-          </svg>
-          <h1>What should we do?</h1>
-          <p>Control your computer at the speed of thought, just by speaking or typing.</p>
-          <div class="shortcut-hint">
-            Press <kbd>Ctrl</kbd> <kbd>Space</kbd> for pill &middot; <kbd>Ctrl</kbd> <kbd>D</kbd> to type &middot; <kbd>Esc</kbd> <kbd>Esc</kbd> to stop
-          </div>
-        </div>
-
-        <div class="composer-shell">
-          <div class="composer-top-strip">
-            <span class="strip-chip">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
-              This computer
-            </span>
-            <span class="strip-chip muted">Automatic Act &amp; Guide</span>
-            <span id="latChip" class="strip-chip muted" style="margin-left:auto;font-family:var(--mono);font-size:11.5px;"></span>
-          </div>
-
-          <div class="composer">
-            <input id="goalInput" type="text" placeholder="Say or type what you want Skydive to do…" onkeydown="if(event.key==='Enter') sendGoal()" />
-            <div class="composer-foot">
-              <div class="comp-left">
-                <button class="comp-pill" onclick="showView('settings')" title="Skydive settings">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-                  <span id="speedSummary">Fastest</span>
-                </button>
-              </div>
-              <div class="comp-right">
-                <span class="model-tag">Qwen4 35B <span>Local</span></span>
-                <button class="icon-btn" title="Stop current action" onclick="abortRun()">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg>
-                </button>
-                <button class="blue-orb-btn" title="Send command" onclick="sendGoal()">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="6" y1="10" x2="6" y2="14"/><line x1="10" y1="7" x2="10" y2="17"/><line x1="14" y1="5" x2="14" y2="19"/><line x1="18" y1="9" x2="18" y2="15"/></svg>
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div class="quick-chips">
-            <button onclick="sendQuick('Open Chrome')">Open Chrome</button>
-            <button onclick="sendQuick('Show me where the search bar is')">Show me where the search bar is</button>
-            <button onclick="sendQuick('Open Notepad')">Open Notepad</button>
-          </div>
-
-          <div id="liveToast" class="live-toast-bar">Listening via Cohere Voice (0 VRAM)</div>
-        </div>
+    <div class="card">
+      <div class="feed-head">
+        <span>Live Execution Trace</span>
+        <span id="latBadge" class="lat"></span>
       </div>
-    </section>
+      <div id="feed" class="feed">
+        <div class="feed-item"><span>Listening — speak or type above. You can close or minimize this window and use the floating pill at top-center.</span><span class="t">ready</span></div>
+      </div>
+    </div>
+  </section>
 
-    <!-- SETTINGS VIEW — 1:1 OFFICIAL OPENAI SKYDIVE SETTINGS (k_037.jpg) -->
-    <section id="view-settings" class="view">
-      <div class="settings-wrap">
-        <h2>Skydive</h2>
-        <p class="settings-sub">Control your computer at the speed of thought, just by speaking or typing.</p>
+  <!-- SETTINGS -->
+  <section id="tab-settings" class="panel">
+    <div class="card" style="padding: 6px 18px;">
+      <div class="setting-row">
+        <div>
+          <div class="s-label">Hotkey</div>
+          <div class="s-desc">Toggle floating pill visibility. Press Ctrl + D to type in the pill.</div>
+        </div>
+        <span class="select-pill" style="cursor:default;">Ctrl + Space</span>
+      </div>
 
-        <div class="setting-row">
-          <div>
-            <div class="setting-label">Hotkey</div>
-            <div class="setting-desc">Toggle floating pill visibility. Press Ctrl + D to switch between speaking and typing.</div>
-          </div>
-          <button class="pill-select-btn" disabled>
-            <span>Ctrl + Space</span>
+      <div class="setting-row">
+        <div>
+          <div class="s-label">Model vision</div>
+          <div class="s-desc">Auto uses KV-cached frames on turn 1 and native H.264 video clips on multi-step turns.</div>
+        </div>
+        <div class="dropdown-wrap">
+          <button class="select-pill" onclick="togglePop('popVision', event)">
+            <span id="lblVision">Auto</span> ▾
           </button>
-        </div>
-
-        <div class="setting-row">
-          <div>
-            <div class="setting-label">Model vision</div>
-            <div class="setting-desc">Applies on your next command. Auto combines KV-cached frames with native video clips.</div>
-          </div>
-          <div class="dropdown-wrap">
-            <button id="btnVision" class="pill-select-btn" onclick="togglePop('popVision', event)">
-              <span id="lblVision">Auto</span>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+          <div id="popVision" class="popover">
+            <button class="pop-opt selected" data-val="auto" onclick="pickVision('auto')">
+              <div><div class="pop-opt-t">Auto</div><div class="pop-opt-d">Cached image on turn 1, video on multi-step.</div></div>
+              <svg class="pop-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="20 6 9 17 4 12"/></svg>
             </button>
-            <div id="popVision" class="popover">
-              <button class="pop-opt selected" data-val="auto" onclick="pickVision('auto')">
-                <div><div class="pop-opt-title">Auto</div><div class="pop-opt-desc">Fast cached frames on turn 1, native video on multi-step.</div></div>
-                <svg class="pop-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="20 6 9 17 4 12"/></svg>
-              </button>
-              <button class="pop-opt" data-val="video" onclick="pickVision('video')">
-                <div><div class="pop-opt-title">Native Video</div><div class="pop-opt-desc">Stream rolling in-memory H.264 micro-clips to Qwen4.</div></div>
-                <svg class="pop-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="20 6 9 17 4 12"/></svg>
-              </button>
-              <button class="pop-opt" data-val="image" onclick="pickVision('image')">
-                <div><div class="pop-opt-title">Single Frame</div><div class="pop-opt-desc">Fastest single-frame KV-warmed screenshots.</div></div>
-                <svg class="pop-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="20 6 9 17 4 12"/></svg>
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <div class="setting-row">
-          <div>
-            <div class="setting-label">Mouse speed</div>
-          </div>
-          <div class="dropdown-wrap">
-            <button id="btnSpeed" class="pill-select-btn" onclick="togglePop('popSpeed', event)">
-              <span id="lblSpeed">Fastest</span>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+            <button class="pop-opt" data-val="video" onclick="pickVision('video')">
+              <div><div class="pop-opt-t">Native Video</div><div class="pop-opt-d">Always stream rolling H.264 micro-clips.</div></div>
+              <svg class="pop-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="20 6 9 17 4 12"/></svg>
             </button>
-            <div id="popSpeed" class="popover">
-              <button class="pop-opt" data-val="deliberate" onclick="pickSpeed('deliberate')">
-                <div><div class="pop-opt-title">Deliberate</div><div class="pop-opt-desc">Slower but easier to follow along.</div></div>
-                <svg class="pop-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="20 6 9 17 4 12"/></svg>
-              </button>
-              <button class="pop-opt" data-val="balanced" onclick="pickSpeed('balanced')">
-                <div><div class="pop-opt-title">Default</div><div class="pop-opt-desc">A balanced speed that&rsquo;s fast and followable.</div></div>
-                <svg class="pop-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="20 6 9 17 4 12"/></svg>
-              </button>
-              <button class="pop-opt selected" data-val="fast" onclick="pickSpeed('fast')">
-                <div><div class="pop-opt-title">Fastest</div><div class="pop-opt-desc">The fastest but also the hardest to follow.</div></div>
-                <svg class="pop-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="20 6 9 17 4 12"/></svg>
-              </button>
-            </div>
+            <button class="pop-opt" data-val="image" onclick="pickVision('image')">
+              <div><div class="pop-opt-t">Single Frame</div><div class="pop-opt-d">Fastest single-frame screenshots.</div></div>
+              <svg class="pop-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="20 6 9 17 4 12"/></svg>
+            </button>
           </div>
-        </div>
-
-        <div class="instructions-block">
-          <div class="setting-label">Custom instructions</div>
-          <textarea id="txtInstructions" placeholder="Files are saved to ~/Documents/Skydive by default." onchange="saveInstructions()"></textarea>
-        </div>
-
-        <div class="setting-row">
-          <div>
-            <div class="setting-label">Cohere Voice (CPU)</div>
-            <div class="setting-desc">Runs Cohere Transcribe 2 Nano INT8 on CPU (0 MB GPU VRAM).</div>
-          </div>
-          <label class="switch">
-            <input id="chkVoice" type="checkbox" checked onchange="toggleBool('voice', this.checked)" />
-            <span class="slider"></span>
-          </label>
-        </div>
-
-        <div class="setting-row">
-          <div>
-            <div class="setting-label">Dry-run safety preview</div>
-            <div class="setting-desc">Animate the Skydive cursor without sending real clicks or keystrokes.</div>
-          </div>
-          <label class="switch">
-            <input id="chkDryRun" type="checkbox" onchange="toggleBool('dry_run', this.checked)" />
-            <span class="slider"></span>
-          </label>
-        </div>
-
-        <div class="engine-actions">
-          <div class="setting-label">Local RTX 5080 Engines &amp; Benchmarks</div>
-          <div class="btn-row">
-            <button class="soft-btn" onclick="modelAction('qwen4')">Start Qwen4 35B</button>
-            <button class="soft-btn" onclick="modelAction('mistral')">Start Mistral 5 Nano</button>
-            <button class="soft-btn" onclick="modelAction('cohere_asr')">Start Cohere ASR</button>
-            <button class="soft-btn" onclick="loadDoctor()">System Doctor</button>
-            <button id="btnBench" class="soft-btn" onclick="runBench('video')">Run 12-Task Bench</button>
-            <button class="soft-btn primary" onclick="restartWithSettings()">Apply &amp; Restart</button>
-          </div>
-          <div id="diagOut" class="diag-box"></div>
         </div>
       </div>
-    </section>
 
-    <!-- ACTIVITY VIEW -->
-    <section id="view-activity" class="view">
-      <div class="activity-wrap">
-        <div class="activity-head">
-          <h2>Activity</h2>
-          <button class="soft-btn" onclick="abortRun()">Stop Action</button>
+      <div class="setting-row">
+        <div>
+          <div class="s-label">Mouse speed</div>
         </div>
-        <div id="feedList" class="feed-list">
-          <div class="feed-row"><span>Waiting for voice or typed commands…</span><span class="feed-time">now</span></div>
+        <div class="dropdown-wrap">
+          <button class="select-pill" onclick="togglePop('popSpeed', event)">
+            <span id="lblSpeed">Fastest</span> ▾
+          </button>
+          <div id="popSpeed" class="popover">
+            <button class="pop-opt" data-val="deliberate" onclick="pickSpeed('deliberate')">
+              <div><div class="pop-opt-t">Deliberate</div><div class="pop-opt-d">Slower but easier to follow along.</div></div>
+              <svg class="pop-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="20 6 9 17 4 12"/></svg>
+            </button>
+            <button class="pop-opt" data-val="balanced" onclick="pickSpeed('balanced')">
+              <div><div class="pop-opt-t">Default</div><div class="pop-opt-d">Balanced speed that&rsquo;s fast and followable.</div></div>
+              <svg class="pop-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="20 6 9 17 4 12"/></svg>
+            </button>
+            <button class="pop-opt selected" data-val="fast" onclick="pickSpeed('fast')">
+              <div><div class="pop-opt-t">Fastest</div><div class="pop-opt-d">Fastest cursor and zero cosmetic delay.</div></div>
+              <svg class="pop-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="20 6 9 17 4 12"/></svg>
+            </button>
+          </div>
         </div>
       </div>
-    </section>
-  </main>
+
+      <div class="setting-row">
+        <div>
+          <div class="s-label">Cohere Voice (CPU)</div>
+          <div class="s-desc">Always-on local speech-to-text using 0 MB GPU VRAM.</div>
+        </div>
+        <label class="switch">
+          <input id="chkVoice" type="checkbox" checked onchange="toggleBool('voice', this.checked)" />
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="setting-row">
+        <div>
+          <div class="s-label">Dry-run safety preview</div>
+          <div class="s-desc">Animate the Skydive cursor without sending real clicks or typing.</div>
+        </div>
+        <label class="switch">
+          <input id="chkDryRun" type="checkbox" onchange="toggleBool('dry_run', this.checked)" />
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="setting-row" style="flex-direction:column;align-items:stretch;">
+        <div class="s-label">Custom instructions</div>
+        <textarea id="txtInstructions" placeholder="e.g. Always open links in Chrome." onchange="saveInstructions()"></textarea>
+      </div>
+    </div>
+    <div>
+      <button class="pill-btn primary" onclick="restartWithSettings()">Apply &amp; Restart Session</button>
+    </div>
+  </section>
+
+  <!-- LOCAL ENGINES & BENCH -->
+  <section id="tab-engines" class="panel">
+    <div class="card">
+      <div class="s-label">RTX 5080 Local Stack</div>
+      <div class="s-desc">Start/switch local Basalt models or verify hardware readiness and the 12-task Skydive benchmark.</div>
+      <div class="quick-row">
+        <button onclick="modelAction('qwen4')">Start Qwen4 35B</button>
+        <button onclick="modelAction('mistral')">Start Mistral 5 Nano</button>
+        <button onclick="modelAction('cohere_asr')">Start Cohere ASR (CPU)</button>
+        <button onclick="loadDoctor()">Run Skydive Doctor</button>
+        <button id="btnBench" onclick="runBench('video')">Run 12-Task Video Bench</button>
+      </div>
+      <div id="diagOut" class="diag-out"></div>
+    </div>
+  </section>
 </div>
 
 <script>
@@ -716,78 +420,52 @@ let state = {
     custom_instructions: '', blocked_apps: [], confirm_apps: []
   }
 };
-let recents = [];
 
 function esc(s) {
   return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
-
-function showView(name) {
-  for (const el of document.querySelectorAll('.view')) el.classList.remove('active');
-  document.getElementById('view-' + name).classList.add('active');
-  for (const b of document.querySelectorAll('.nav-btn')) b.classList.toggle('active', b.dataset.view === name);
+function showTab(name) {
+  for (const p of document.querySelectorAll('.panel')) p.classList.remove('active');
+  document.getElementById('tab-' + name).classList.add('active');
+  for (const t of document.querySelectorAll('.tab')) t.classList.toggle('active', t.dataset.tab === name);
   closePops();
 }
-
 function togglePop(id, ev) {
   ev.stopPropagation();
   const el = document.getElementById(id);
-  const wasOpen = el.classList.contains('open');
+  const open = el.classList.contains('open');
   closePops();
-  if (!wasOpen) el.classList.add('open');
+  if (!open) el.classList.add('open');
 }
 function closePops() {
   for (const p of document.querySelectorAll('.popover')) p.classList.remove('open');
 }
 document.addEventListener('click', closePops);
 
-function addRecent(text) {
-  if (!text) return;
-  recents = [text, ...recents.filter(x => x !== text)].slice(0, 12);
-  const box = document.getElementById('recentList');
-  box.innerHTML = '';
-  for (const item of recents) {
-    const b = document.createElement('button');
-    b.className = 'recent-item';
-    b.textContent = item;
-    b.onclick = () => { showView('home'); sendQuick(item); };
-    box.appendChild(b);
-  }
-}
-
-function addActivity(text, cls = '') {
-  const list = document.getElementById('feedList');
-  if (list.children.length === 1 && list.textContent.includes('Waiting for voice')) list.innerHTML = '';
+function addLog(text, cls = '') {
+  const feed = document.getElementById('feed');
+  if (feed.children.length === 1 && feed.textContent.includes('Listening — speak or type')) feed.innerHTML = '';
   const row = document.createElement('div');
-  row.className = 'feed-row ' + cls;
-  row.innerHTML = `<span>${esc(text)}</span><span class="feed-time">${new Date().toTimeString().slice(0,8)}</span>`;
-  list.prepend(row);
-  while (list.children.length > 60) list.removeChild(list.lastChild);
-
-  const toast = document.getElementById('liveToast');
-  toast.textContent = text;
-  toast.className = 'live-toast-bar active';
+  row.className = 'feed-item ' + cls;
+  row.innerHTML = `<span>${esc(text)}</span><span class="t">${new Date().toTimeString().slice(0,8)}</span>`;
+  feed.prepend(row);
+  while (feed.children.length > 60) feed.removeChild(feed.lastChild);
 }
 
 function render() {
   const s = state.settings;
-  document.getElementById('dotSess').className = 'dot ' + (state.running ? 'on' : '');
-  document.getElementById('txtSess').textContent = state.running ? 'Listening' : 'Paused';
-  const btn = document.getElementById('btnSessToggle');
-  btn.className = 'stop-circle' + (state.running ? '' : ' paused');
-  btn.innerHTML = state.running
-    ? '<svg width="9" height="9" viewBox="0 0 10 10"><rect x="1.5" y="1.5" width="7" height="7" rx="1.5" fill="currentColor"/></svg>'
-    : '<svg width="10" height="10" viewBox="0 0 12 12"><polygon points="3,2 10,6 3,10" fill="currentColor"/></svg>';
+  const btn = document.getElementById('btnToggle');
+  btn.textContent = state.running ? 'Pause' : 'Start';
+  btn.className = state.running ? 'pill-btn' : 'pill-btn primary';
+  document.getElementById('btnAbort').disabled = !state.running;
+  document.getElementById('subLine').textContent = state.running
+    ? 'Active · Floating pill running at top-center'
+    : 'Paused · Click Start to resume';
 
-  const spLabel = SPEED_NAMES[s.speed] || 'Fastest';
-  document.getElementById('lblSpeed').textContent = spLabel;
-  document.getElementById('speedSummary').textContent = spLabel;
+  document.getElementById('lblSpeed').textContent = SPEED_NAMES[s.speed] || 'Fastest';
   for (const o of document.querySelectorAll('#popSpeed .pop-opt')) o.classList.toggle('selected', o.dataset.val === s.speed);
-
-  const visLabel = VISION_NAMES[s.vision_mode] || 'Auto';
-  document.getElementById('lblVision').textContent = visLabel;
+  document.getElementById('lblVision').textContent = VISION_NAMES[s.vision_mode] || 'Auto';
   for (const o of document.querySelectorAll('#popVision .pop-opt')) o.classList.toggle('selected', o.dataset.val === s.vision_mode);
-
   document.getElementById('chkVoice').checked = !!s.voice;
   document.getElementById('chkDryRun').checked = !!s.dry_run;
   const ti = document.getElementById('txtInstructions');
@@ -814,31 +492,30 @@ async function toggleSession() {
   if (state.running) {
     await fetch('/api/stop', { method:'POST' });
     state.running = false;
-    addActivity('Skydive paused');
+    addLog('Session paused');
   } else {
     await fetch('/api/start', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(state.settings) });
     state.running = true;
-    addActivity('Skydive listening');
+    addLog('Session active', 'ok');
   }
   render();
 }
 async function restartWithSettings() {
   await fetch('/api/start', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(state.settings) });
   state.running = true;
-  addActivity('Applied settings and restarted Skydive');
+  addLog('Applied settings and restarted session', 'ok');
   render();
 }
 async function abortRun() {
   await fetch('/api/abort', { method:'POST' });
-  addActivity('Stopped immediately', 'err');
+  addLog('Stopped immediately', 'err');
 }
 async function sendGoal() {
   const el = document.getElementById('goalInput');
   const text = el.value.trim();
   if (!text) return;
   el.value = '';
-  addRecent(text);
-  addActivity(text);
+  addLog('Goal: ' + text);
   const r = await fetch('/api/steer', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({text}) }).then(x => x.json());
   if (r.running) state.running = true;
   render();
@@ -858,7 +535,7 @@ async function modelAction(action) {
 async function loadDoctor() {
   const box = document.getElementById('diagOut');
   box.style.display = 'block';
-  box.textContent = 'Running Skydive Doctor checks…';
+  box.textContent = 'Running Skydive Doctor…';
   const data = await fetch('/api/doctor').then(x => x.json());
   box.textContent = (data.checks || []).map(c => `[${String(c.status).toUpperCase().padEnd(10)}] ${c.name}`).join('\n');
 }
@@ -885,13 +562,12 @@ async function loadState() {
   if (data.settings) state.settings = data.settings;
   const llm = data.llm || {};
   document.getElementById('dotLlm').className = 'dot ' + (llm.online ? 'on' : 'warn');
-  document.getElementById('metaLlm').textContent = llm.online ? `${llm.latency_ms}ms` : 'offline';
+  document.getElementById('txtLlm').textContent = llm.online ? `Qwen4 35B (${llm.latency_ms}ms)` : 'Qwen4 35B offline';
   const asr = data.asr || {};
   document.getElementById('dotAsr').className = 'dot ' + (asr.online ? 'on' : 'warn');
-  document.getElementById('metaAsr').textContent = asr.online ? 'CPU · ready' : 'starting';
+  document.getElementById('txtAsr').textContent = asr.online ? 'Cohere Voice (CPU · 0 VRAM)' : 'Cohere Voice starting…';
   if (data.last_telemetry) {
-    const ms = data.last_telemetry.ttfa_ms ?? data.last_telemetry.elapsed_ms;
-    document.getElementById('latChip').textContent = `${ms} ms`;
+    document.getElementById('latBadge').textContent = `${data.last_telemetry.ttfa_ms ?? data.last_telemetry.elapsed_ms} ms`;
   }
   render();
 }
@@ -901,17 +577,15 @@ function connectSse() {
     try {
       const m = JSON.parse(ev.data);
       if (m.kind === 'voice_transcript') {
-        addRecent(m.text);
-        addActivity(`Voice: "${m.text}"`, 'voice');
+        addLog(`Voice: "${m.text}"`, 'voice');
       } else if (m.kind === 'telemetry') {
-        const ms = m.ttfa_ms ?? m.elapsed_ms;
-        document.getElementById('latChip').textContent = `${ms} ms`;
+        document.getElementById('latBadge').textContent = `${m.ttfa_ms ?? m.elapsed_ms} ms`;
       } else if (m.kind === 'command_result') {
-        if (m.detail) addActivity(m.detail, m.status === 'ok' ? '' : 'err');
+        addLog(`${m.command_id}: ${m.detail || m.status}`, m.status === 'ok' ? 'ok' : 'err');
       } else if (m.kind === 'session') {
         state.running = !!m.running; render();
       } else if (m.kind === 'error' || m.kind === 'safety_denied') {
-        addActivity(m.message || m.detail || 'Action blocked', 'err');
+        addLog(m.message || m.detail || 'Action blocked', 'err');
       }
     } catch {}
   };

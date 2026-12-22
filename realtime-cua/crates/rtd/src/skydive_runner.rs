@@ -667,7 +667,7 @@ pub async fn run_brain_on_server(server: BrainServer, args: BrainArgs) -> anyhow
                                 }
                                 BodyToBrain::InputNack { batch_seq: nacked, reason, current_observation_epoch, .. } => {
                                     latest_obs_epoch = current_observation_epoch;
-                                    tracing::debug!(nacked, %reason, latest_obs_epoch, "input nacked by body");
+                                    tracing::info!(nacked, %reason, latest_obs_epoch, "input nacked by body");
                                     if reason.contains("physical input takeover") {
                                         // Yield immediately to the human — pause active goal until they steer again.
                                         active_goal = None;
@@ -718,6 +718,7 @@ pub async fn run_brain_on_server(server: BrainServer, args: BrainArgs) -> anyhow
                                     }
                                 }
                                 BodyToBrain::CommandResult { command_id, status, elapsed_ms, detail, .. } => {
+                                    tracing::info!(%command_id, %status, elapsed_ms = format!("{elapsed_ms:.1}"), ?detail, "executed command");
                                     let entry = match detail {
                                         Some(d) if !d.is_empty() => {
                                             format!("{command_id}:{status} ({elapsed_ms:.1}ms) - {d}")
@@ -1614,6 +1615,7 @@ pub async fn run_body_with_hooks(
                     if let Some(goal_text) = pending_initial_goal.take() {
                         let epoch = next_intent_epoch;
                         next_intent_epoch += 1;
+                        monitor.begin_new_intent(0);
                         let _ = intent_tx.send(epoch);
                         let _ = hud_tx.send(format!("status Goal: {goal_text}"));
                         if let Err(err) = client.send_control(&BodyToBrain::UserIntent {
@@ -1630,6 +1632,11 @@ pub async fn run_body_with_hooks(
             Some((source, goal_text)) = ui_intent_rx.recv() => {
                 let epoch = next_intent_epoch;
                 next_intent_epoch += 1;
+                // Re-anchor physical/abort baselines so mouse moves, clicks, or
+                // prior Stop events before this command never silently drop it!
+                // Give typed/clicked submits a 400ms key-up/click-release grace window.
+                let grace_ms = if source == "typed" { 400 } else { 150 };
+                monitor.begin_new_intent(grace_ms);
                 let _ = intent_tx.send(epoch);
                 let auto_guide = infer_guide_intent(&goal_text);
                 let _ = hud_tx.send(if auto_guide { "mode guide" } else { "mode act" }.to_owned());
@@ -1675,6 +1682,11 @@ pub async fn run_body_with_hooks(
             }
             Some(ev) = ev_rx.recv() => {
                 if let BodyToBrain::CommandResult { command_id, status, elapsed_ms, detail, .. } = &ev {
+                    if let Some(d) = detail {
+                        if status == "ok" && !d.is_empty() && !d.starts_with("dry-run") {
+                            let _ = hud_tx.send(format!("toast {d}"));
+                        }
+                    }
                     emit_launcher_event(
                         &hooks.event_tx,
                         serde_json::json!({

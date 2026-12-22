@@ -11,7 +11,12 @@ use crate::tts_client::{TtsClient, TtsError};
 use crate::vad::{EnergyVad, VadEvent};
 use crate::VoiceEngineConfig;
 use base64::Engine;
+use std::collections::VecDeque;
 use tokio::sync::{mpsc, watch};
+
+/// Keep 200 ms (10 × 20 ms frames) of pre-roll audio so the onset of spoken
+/// words (e.g. "Open Chrome") is never clipped before VAD triggers `SpeechStart`.
+const PRE_ROLL_FRAMES: usize = 10;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum VoiceTurnOutcome {
@@ -94,6 +99,7 @@ pub struct VoicePipeline {
     vad: EnergyVad,
     asr: AsrClient,
     tts: TtsClient,
+    pre_roll: VecDeque<Vec<i16>>,
     utterance_pcm: Vec<i16>,
     barge_in_tx: watch::Sender<bool>,
     barge_in_rx: watch::Receiver<bool>,
@@ -106,6 +112,7 @@ impl VoicePipeline {
             vad: EnergyVad::new(config.vad),
             asr: AsrClient::new(config.asr),
             tts: TtsClient::new(config.tts),
+            pre_roll: VecDeque::with_capacity(PRE_ROLL_FRAMES + 1),
             utterance_pcm: Vec::new(),
             barge_in_tx,
             barge_in_rx,
@@ -132,6 +139,9 @@ impl VoicePipeline {
             VadEvent::SpeechStart => {
                 self.trigger_barge_in();
                 self.utterance_pcm.clear();
+                for prev in self.pre_roll.drain(..) {
+                    self.utterance_pcm.extend_from_slice(&prev);
+                }
                 self.utterance_pcm.extend_from_slice(frame);
                 (ev, None)
             }
@@ -141,9 +151,9 @@ impl VoicePipeline {
             }
             VadEvent::SpeechEnd => {
                 self.utterance_pcm.extend_from_slice(frame);
-                // Require at least ~140 ms of voiced energy to skip mic bumps/clicks.
+                // Require at least ~80 ms of voiced energy to skip mic bumps/clicks.
                 let min_voiced = self.vad.last_utterance_voiced_frames();
-                let wav = if min_voiced >= 6 {
+                let wav = if min_voiced >= 4 {
                     Some(encode_pcm16_wav(&self.utterance_pcm, 16_000))
                 } else {
                     None
@@ -151,7 +161,13 @@ impl VoicePipeline {
                 self.utterance_pcm.clear();
                 (ev, wav)
             }
-            VadEvent::Silence => (ev, None),
+            VadEvent::Silence => {
+                if self.pre_roll.len() >= PRE_ROLL_FRAMES {
+                    self.pre_roll.pop_front();
+                }
+                self.pre_roll.push_back(frame.to_vec());
+                (ev, None)
+            }
         }
     }
 
@@ -267,15 +283,15 @@ mod tests {
         let rx = pipeline.barge_in_receiver();
         assert!(!*rx.borrow(), "barge-in latch starts idle");
 
-        // Default VAD (min_speech_frames = 5) trips on the fifth consecutive
+        // Default VAD (min_speech_frames = 4) trips on the fourth consecutive
         // voiced frame, matching real 20 ms mic cadence.
         let loud = vec![8_000i16; VAD_FRAME_SAMPLES];
-        for _ in 0..4 {
+        for _ in 0..3 {
             let (ev, _) = pipeline.push_audio_frame(&loud);
             assert_eq!(ev, VadEvent::Silence);
         }
-        let (ev5, _) = pipeline.push_audio_frame(&loud);
-        assert_eq!(ev5, VadEvent::SpeechStart);
+        let (ev4, _) = pipeline.push_audio_frame(&loud);
+        assert_eq!(ev4, VadEvent::SpeechStart);
         assert!(
             *rx.borrow(),
             "SpeechStart must trip the shared barge-in latch"

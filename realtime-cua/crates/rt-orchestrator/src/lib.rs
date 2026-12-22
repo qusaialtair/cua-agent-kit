@@ -391,4 +391,71 @@ mod tests {
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].status, JournalStatus::Committed);
     }
+
+    #[tokio::test]
+    async fn prior_mouse_movement_and_stop_do_not_drop_a_new_user_intent() {
+        let input = Arc::new(MockInput::default());
+        let sink = Arc::new(MockSink::default());
+        let monitor = Arc::new(InputMonitorState::new());
+        let ring = Arc::new(ObservationRing::new(4));
+        let (tx, rx) = mpsc::channel(8);
+        let (_obs_tx, obs_rx) = watch::channel(1u64);
+        let (int_tx, int_rx) = watch::channel(0u64);
+
+        let handle = tokio::spawn(run_executor_actor(
+            rx,
+            obs_rx,
+            int_rx,
+            input.clone(),
+            monitor.clone(),
+            ring,
+            Arc::new(MockOverlay),
+            sink.clone(),
+            SessionConfig::default(),
+        ));
+
+        // Simulate realistic human activity BEFORE speaking/typing a command:
+        // mouse moves, keystrokes, AND a prior Stop press!
+        monitor.note(rt_input::InputEventKind::Mouse);
+        monitor.note(rt_input::InputEventKind::Mouse);
+        monitor.note(rt_input::InputEventKind::Keyboard);
+        monitor.request_abort();
+
+        // Now user issues a brand-new command (intent_epoch = 1).
+        monitor.begin_new_intent(0);
+        let _ = int_tx.send(1);
+        tx.send(QueuedCommand {
+            batch_seq: 1,
+            command_id: "cmd-1".into(),
+            observation_basis: Some(1),
+            intent_epoch: 1,
+            command: DesktopCommand::TypeText {
+                text: "hello".into(),
+            },
+        })
+        .await
+        .unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(30)).await;
+
+        // Command MUST have executed (NOT falsely dropped as takeover/abort!).
+        assert_eq!(input.events.lock().unwrap().as_slice(), &["type:hello"]);
+
+        // Now verify mid-task physical mouse takeover STILL immediately pauses!
+        monitor.note(rt_input::InputEventKind::Mouse);
+        tx.send(QueuedCommand {
+            batch_seq: 2,
+            command_id: "cmd-2".into(),
+            observation_basis: Some(1),
+            intent_epoch: 1,
+            command: DesktopCommand::TypeText {
+                text: "should-be-paused".into(),
+            },
+        })
+        .await
+        .unwrap();
+        drop(tx);
+        handle.await.unwrap();
+
+        assert_eq!(input.events.lock().unwrap().as_slice(), &["type:hello"]);
+    }
 }
