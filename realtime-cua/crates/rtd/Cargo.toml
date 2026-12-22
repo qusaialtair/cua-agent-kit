@@ -22,6 +22,7 @@ rt-transport.workspace = true
 rt-overlay.workspace = true
 rt-voice.workspace = true
 tokio.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 anyhow.workspace = true
 tracing.workspace = true

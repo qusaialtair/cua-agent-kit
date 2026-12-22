@@ -2011,6 +2011,7 @@ dependencies = [
  "rt-safety",
  "rt-transport",
  "rt-voice",
+ "serde",
  "serde_json",
  "tokio",
  "tracing",

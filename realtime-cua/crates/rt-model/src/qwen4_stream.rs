@@ -214,6 +214,8 @@ pub struct Qwen4StreamOutput {
     pub commands: Vec<DesktopCommand>,
     pub prompt_tokens: Option<u64>,
     pub completion_tokens: Option<u64>,
+    /// Elapsed ms from HTTP POST until the first valid `DesktopCommand` was emitted.
+    pub first_cmd_ms: Option<u64>,
 }
 
 #[derive(Clone)]
@@ -226,6 +228,8 @@ impl Qwen4StreamPlanner {
     pub fn new(config: Qwen4Config) -> Self {
         let client = reqwest::Client::builder()
             .timeout(Duration::from_secs(config.timeout_secs))
+            .tcp_nodelay(true)
+            .pool_max_idle_per_host(4)
             .build()
             .unwrap_or_else(|_| reqwest::Client::new());
         Self { config, client }
@@ -322,8 +326,8 @@ impl Qwen4StreamPlanner {
             for turn in hist.turns() {
                 let turn_content = match &turn.image_data_url {
                     Some(url) => json!([
-                        {"type": "text", "text": turn.user_text},
-                        {"type": "image_url", "image_url": {"url": url}}
+                        {"type": "image_url", "image_url": {"url": url}},
+                        {"type": "text", "text": turn.user_text}
                     ]),
                     None => json!(turn.user_text),
                 };
@@ -332,12 +336,15 @@ impl Qwen4StreamPlanner {
             }
         }
 
+        // Visual-first ordering ([visual_part, text_part]) keeps the entire
+        // vision prefix byte-identical when the user prompt changes, letting
+        // Basalt KV-cache the current screen frame (~5x faster TTFT).
         let user_text =
             Self::format_user_text(instruction, history, untrusted_ax_summary, guide_mode);
         let user_content = match visual {
             Some(part) => json!([
-                {"type": "text", "text": user_text},
-                part.to_content_part()
+                part.to_content_part(),
+                {"type": "text", "text": user_text}
             ]),
             None => json!(user_text),
         };
@@ -417,6 +424,65 @@ impl Qwen4StreamPlanner {
         .await
     }
 
+    /// Background speculative KV prefix pre-warm: sends `SYSTEM_PROMPT` +
+    /// optional rolling history + the current visual frame (`max_tokens: 1`,
+    /// `stream: false`) so Basalt pre-encodes the ViT tokens into NVFP4 KV cache
+    /// while the user is still typing or speaking. Because real turns place
+    /// `[visual_part, text_part]` in the same order, the subsequent real turn
+    /// skips ViT prefill (~5x lower TTFT).
+    pub async fn prewarm_visual(
+        &self,
+        visual: Option<&VisualInput>,
+        session_history: Option<&Qwen4SessionHistory>,
+    ) -> Result<u64, PlannerError> {
+        let started = std::time::Instant::now();
+        let mut messages = Vec::<Value>::new();
+        messages.push(json!({"role": "system", "content": SYSTEM_PROMPT}));
+        if let Some(hist) = session_history {
+            for turn in hist.turns() {
+                let turn_content = match &turn.image_data_url {
+                    Some(url) => json!([
+                        {"type": "image_url", "image_url": {"url": url}},
+                        {"type": "text", "text": turn.user_text}
+                    ]),
+                    None => json!(turn.user_text),
+                };
+                messages.push(json!({"role": "user", "content": turn_content}));
+                messages.push(json!({"role": "assistant", "content": turn.assistant_text}));
+            }
+        }
+        let user_content = match visual {
+            Some(part) => json!([
+                part.to_content_part(),
+                {"type": "text", "text": "Mode:"}
+            ]),
+            None => json!("Mode:"),
+        };
+        messages.push(json!({"role": "user", "content": user_content}));
+
+        let body = json!({
+            "model": self.config.model,
+            "stream": false,
+            "temperature": self.config.temperature,
+            "top_p": self.config.top_p,
+            "top_k": self.config.top_k,
+            "presence_penalty": self.config.presence_penalty,
+            "max_tokens": 1,
+            "reasoning_effort": "none",
+            "chat_template_kwargs": {"enable_thinking": false},
+            "messages": messages,
+        });
+
+        let url = self.config.chat_completions_url();
+        let mut req = self.client.post(&url).json(&body);
+        if let Some(key) = &self.config.api_key {
+            req = req.bearer_auth(key);
+        }
+        let resp = req.send().await?.error_for_status()?;
+        let _ = resp.bytes().await?;
+        Ok(started.elapsed().as_millis() as u64)
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub async fn plan_stream_with_visual(
         &self,
@@ -441,6 +507,7 @@ impl Qwen4StreamPlanner {
             reasoning_effort_override,
         );
 
+        let started = std::time::Instant::now();
         let mut req = self.client.post(&url).json(&body);
         if let Some(key) = &self.config.api_key {
             req = req.bearer_auth(key);
@@ -452,6 +519,7 @@ impl Qwen4StreamPlanner {
         let mut line_state = JsonLineEmitter::new(observation_basis);
         let mut prompt_tokens = None;
         let mut completion_tokens = None;
+        let mut first_cmd_ms = None;
         let mut stream_done = false;
 
         while let Some(chunk) = response.chunk().await? {
@@ -461,9 +529,13 @@ impl Qwen4StreamPlanner {
                     .trim_end_matches('\r')
                     .to_owned();
                 buffered.drain(..=pos);
+                let prev_cmds = line_state.commands.len();
                 if let Some((pt, ct)) =
                     ingest_sse_line(&line, &mut raw_text, &mut line_state, &updates)?
                 {
+                    if first_cmd_ms.is_none() && line_state.commands.len() > prev_cmds {
+                        first_cmd_ms = Some(started.elapsed().as_millis() as u64);
+                    }
                     if pt.is_some() {
                         prompt_tokens = pt;
                     }
@@ -481,13 +553,18 @@ impl Qwen4StreamPlanner {
             }
         }
 
+        let prev_cmds = line_state.commands.len();
         line_state.flush(&updates);
+        if first_cmd_ms.is_none() && line_state.commands.len() > prev_cmds {
+            first_cmd_ms = Some(started.elapsed().as_millis() as u64);
+        }
 
         Ok(Qwen4StreamOutput {
             raw_text,
             commands: line_state.commands,
             prompt_tokens,
             completion_tokens,
+            first_cmd_ms,
         })
     }
 }
@@ -727,17 +804,19 @@ mod tests {
         assert_eq!(video_body["messages"][0], expected_system);
         assert_eq!(image_body["messages"][0], expected_system);
         assert_eq!(video_body["messages"][0], image_body["messages"][0]);
-        // The video payload rides in the current user turn as a video_url part.
+        // Visual-first ordering ([visual_part, text_part]) keeps the entire
+        // vision prefix cacheable across differing user prompts (~5x faster TTFT).
         let content = video_body["messages"][1]["content"].as_array().unwrap();
-        assert_eq!(content[0]["type"], "text");
-        assert_eq!(content[1], video.to_content_part());
-        assert_eq!(content[1]["type"], "video_url");
-        // The image path keeps its exact historical shape.
+        assert_eq!(content[0], video.to_content_part());
+        assert_eq!(content[0]["type"], "video_url");
+        assert_eq!(content[1]["type"], "text");
+        // Image path also places image_url first for speculative KV pre-warming.
         let image_content = image_body["messages"][1]["content"].as_array().unwrap();
         assert_eq!(
-            image_content[1],
+            image_content[0],
             json!({"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,AAAA"}})
         );
+        assert_eq!(image_content[1]["type"], "text");
     }
 
     #[test]

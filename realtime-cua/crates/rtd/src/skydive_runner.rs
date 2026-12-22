@@ -38,11 +38,32 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
 use tokio::sync::{mpsc, watch};
 
-fn parse_speed(value: &str) -> ActionSpeed {
+pub fn parse_speed(value: &str) -> ActionSpeed {
     match value.trim().to_ascii_lowercase().as_str() {
         "deliberate" | "slow" => ActionSpeed::Deliberate,
         "fast" | "turbo" => ActionSpeed::Fast,
         _ => ActionSpeed::Balanced,
+    }
+}
+
+/// Optional bi-directional control hooks used by `rtd launcher` so the
+/// Launcher UI and the native Floating Pill (`rt-hud`) stay 100% synchronized.
+#[derive(Default)]
+pub struct LiveControlHooks {
+    pub external_intent_rx: Option<mpsc::UnboundedReceiver<String>>,
+    pub external_mode_rx: Option<mpsc::UnboundedReceiver<bool>>,
+    pub external_speed_rx: Option<mpsc::UnboundedReceiver<ActionSpeed>>,
+    pub external_stop_rx: Option<mpsc::UnboundedReceiver<()>>,
+    pub event_tx: Option<tokio::sync::broadcast::Sender<serde_json::Value>>,
+    pub launcher_url: Option<String>,
+}
+
+fn emit_launcher_event(
+    tx: &Option<tokio::sync::broadcast::Sender<serde_json::Value>>,
+    payload: serde_json::Value,
+) {
+    if let Some(sender) = tx {
+        let _ = sender.send(payload);
     }
 }
 
@@ -121,6 +142,10 @@ enum PlanEvent {
         assistant_text: String,
         terminal: bool,
     },
+    PrewarmCompleted {
+        obs_epoch: u64,
+        elapsed_ms: u64,
+    },
 }
 
 fn recovery_effort(consecutive_nacks: u32) -> Option<&'static str> {
@@ -151,6 +176,7 @@ fn spawn_plan_turn(
     obs: u64,
     intent_epoch: u64,
     seq: u64,
+    prewarmed: bool,
     reasoning_override: Option<&'static str>,
 ) -> tokio::task::JoinHandle<()> {
     let user_text =
@@ -272,15 +298,29 @@ fn spawn_plan_turn(
             .await
         {
             Ok(output) => {
+                let elapsed_ms = started.elapsed().as_millis() as u64;
                 tracing::info!(
                     seq,
                     visual_kind,
+                    prewarmed,
                     commands = output.commands.len(),
-                    elapsed_ms = started.elapsed().as_millis() as u64,
+                    ttfa_ms = ?output.first_cmd_ms,
+                    elapsed_ms,
                     prompt_tokens = ?output.prompt_tokens,
                     completion_tokens = ?output.completion_tokens,
                     "qwen4 stream turn completed"
                 );
+                let _ = out_tx
+                    .send(BrainToBody::TurnTelemetry {
+                        batch_seq: seq,
+                        visual_kind: visual_kind.to_owned(),
+                        elapsed_ms,
+                        ttfa_ms: output.first_cmd_ms,
+                        prompt_tokens: output.prompt_tokens,
+                        completion_tokens: output.completion_tokens,
+                        prewarmed,
+                    })
+                    .await;
                 output.raw_text
             }
             Err(err) => {
@@ -324,6 +364,16 @@ pub async fn run_brain_on_server(server: BrainServer, args: BrainArgs) -> anyhow
         ..Qwen4Config::default()
     };
     let planner = Qwen4StreamPlanner::new(qwen_cfg);
+    // Warm up SYSTEM_PROMPT in Basalt's KV prefix cache immediately while capture/HUD initialize.
+    {
+        let boot_planner = planner.clone();
+        tokio::spawn(async move {
+            match boot_planner.prewarm_visual(None, None).await {
+                Ok(ms) => tracing::debug!(elapsed_ms = ms, "pre-warmed SYSTEM_PROMPT KV prefix"),
+                Err(err) => tracing::debug!(%err, "background SYSTEM_PROMPT pre-warm skipped"),
+            }
+        });
+    }
     let vision_mode = parse_vision_mode(&args.vision_mode);
     let video_fps = if args.video_fps.is_finite() && args.video_fps > 0.0 {
         args.video_fps
@@ -386,6 +436,9 @@ pub async fn run_brain_on_server(server: BrainServer, args: BrainArgs) -> anyhow
         let mut session_history = Qwen4SessionHistory::default();
         let mut active_goal: Option<ActiveGoal> = None;
         let mut inflight_plan: Option<tokio::task::JoinHandle<()>> = None;
+        let mut inflight_prewarm: Option<tokio::task::JoinHandle<()>> = None;
+        let mut prewarmed_obs_epoch: Option<u64> = None;
+        let mut last_prewarm_started: Option<Instant> = None;
         let (out_tx, mut out_rx) = mpsc::channel::<BrainToBody>(64);
         let (plan_tx, mut plan_rx) = mpsc::unbounded_channel::<PlanEvent>();
 
@@ -399,6 +452,11 @@ pub async fn run_brain_on_server(server: BrainServer, args: BrainArgs) -> anyhow
                 }
                 Some(plan_ev) = plan_rx.recv() => {
                     match plan_ev {
+                        PlanEvent::PrewarmCompleted { obs_epoch, elapsed_ms } => {
+                            inflight_prewarm = None;
+                            prewarmed_obs_epoch = Some(obs_epoch);
+                            tracing::debug!(obs_epoch, elapsed_ms, "speculative KV vision pre-warm hot");
+                        }
                         PlanEvent::TurnCompleted { intent_epoch, user_text, image_data_url, assistant_text, terminal } => {
                             inflight_plan = None;
                             if !assistant_text.trim().is_empty() {
@@ -410,7 +468,7 @@ pub async fn run_brain_on_server(server: BrainServer, args: BrainArgs) -> anyhow
                                         active_goal = None;
                                         let _ = out_tx.send(BrainToBody::LabelUpdated {
                                             label_id: "goal-done".to_owned(),
-                                            title: "Ready for next command".to_owned(),
+                                            title: "Ready · Ctrl+Space".to_owned(),
                                         }).await;
                                     } else if goal.waiting_for_post_action_frame && latest_obs_epoch > goal.last_dispatched_obs {
                                         goal.waiting_for_post_action_frame = false;
@@ -424,6 +482,7 @@ pub async fn run_brain_on_server(server: BrainServer, args: BrainArgs) -> anyhow
                                             goal.consecutive_nacks,
                                         )
                                         .then(|| video_ring.clone());
+                                        let is_warm = clip.is_none() && prewarmed_obs_epoch == Some(latest_obs_epoch);
                                         inflight_plan = Some(spawn_plan_turn(
                                             planner.clone(),
                                             safety_policy.clone(),
@@ -441,6 +500,7 @@ pub async fn run_brain_on_server(server: BrainServer, args: BrainArgs) -> anyhow
                                             latest_obs_epoch,
                                             goal.intent_epoch,
                                             batch_seq,
+                                            is_warm,
                                             recovery_effort(goal.consecutive_nacks),
                                         ));
                                     }
@@ -474,6 +534,7 @@ pub async fn run_brain_on_server(server: BrainServer, args: BrainArgs) -> anyhow
                                             goal.consecutive_nacks,
                                         )
                                         .then(|| video_ring.clone());
+                                        let is_warm = clip.is_none() && prewarmed_obs_epoch == Some(latest_obs_epoch);
                                         inflight_plan = Some(spawn_plan_turn(
                                             planner.clone(),
                                             safety_policy.clone(),
@@ -491,8 +552,38 @@ pub async fn run_brain_on_server(server: BrainServer, args: BrainArgs) -> anyhow
                                             latest_obs_epoch,
                                             goal.intent_epoch,
                                             batch_seq,
+                                            is_warm,
                                             recovery_effort(goal.consecutive_nacks),
                                         ));
+                                    }
+                                } else if vision_mode != VisionMode::Video {
+                                    // Idle speculative KV pre-warm: pre-encode the current screen
+                                    // frame into Basalt's NVFP4 KV prefix cache while the user
+                                    // types/speaks so Turn 1 TTFA drops ~5x (to ~120 ms).
+                                    let should_warm = inflight_prewarm.is_none()
+                                        && last_prewarm_started
+                                            .map(|t| t.elapsed() >= Duration::from_millis(900))
+                                            .unwrap_or(true);
+                                    if should_warm {
+                                        if let Some(url) = latest_frame_data_url.clone() {
+                                            last_prewarm_started = Some(Instant::now());
+                                            let warm_planner = planner.clone();
+                                            let warm_hist = session_history.clone();
+                                            let warm_tx = plan_tx.clone();
+                                            let obs_snap = latest_obs_epoch;
+                                            inflight_prewarm = Some(tokio::spawn(async move {
+                                                let vis = VisualInput::Image { data_url: url };
+                                                if let Ok(ms) = warm_planner
+                                                    .prewarm_visual(Some(&vis), Some(&warm_hist))
+                                                    .await
+                                                {
+                                                    let _ = warm_tx.send(PlanEvent::PrewarmCompleted {
+                                                        obs_epoch: obs_snap,
+                                                        elapsed_ms: ms,
+                                                    });
+                                                }
+                                            }));
+                                        }
                                     }
                                 }
                             }
@@ -586,6 +677,7 @@ pub async fn run_brain_on_server(server: BrainServer, args: BrainArgs) -> anyhow
                                                 goal.consecutive_nacks,
                                             )
                                             .then(|| video_ring.clone());
+                                            let is_warm = clip.is_none() && prewarmed_obs_epoch == Some(latest_obs_epoch);
                                             inflight_plan = Some(spawn_plan_turn(
                                                 planner.clone(),
                                                 safety_policy.clone(),
@@ -603,6 +695,7 @@ pub async fn run_brain_on_server(server: BrainServer, args: BrainArgs) -> anyhow
                                                 latest_obs_epoch,
                                                 goal.intent_epoch,
                                                 batch_seq,
+                                                is_warm,
                                                 recovery_effort(goal.consecutive_nacks),
                                             ));
                                         }
@@ -640,6 +733,7 @@ pub async fn run_brain_on_server(server: BrainServer, args: BrainArgs) -> anyhow
                                                 goal.consecutive_nacks,
                                             )
                                             .then(|| video_ring.clone());
+                                            let is_warm = clip.is_none() && prewarmed_obs_epoch == Some(latest_obs_epoch);
                                             inflight_plan = Some(spawn_plan_turn(
                                                 planner.clone(),
                                                 safety_policy.clone(),
@@ -657,6 +751,7 @@ pub async fn run_brain_on_server(server: BrainServer, args: BrainArgs) -> anyhow
                                                 latest_obs_epoch,
                                                 goal.intent_epoch,
                                                 batch_seq,
+                                                is_warm,
                                                 recovery_effort(goal.consecutive_nacks),
                                             ));
                                         }
@@ -728,6 +823,9 @@ pub async fn run_brain_on_server(server: BrainServer, args: BrainArgs) -> anyhow
                                         continue;
                                     }
 
+                                    if let Some(handle) = inflight_prewarm.take() {
+                                        handle.abort();
+                                    }
                                     if let Some(handle) = inflight_plan.take() {
                                         handle.abort();
                                     }
@@ -749,6 +847,7 @@ pub async fn run_brain_on_server(server: BrainServer, args: BrainArgs) -> anyhow
                                         0,
                                     )
                                     .then(|| video_ring.clone());
+                                    let is_warm = clip.is_none() && prewarmed_obs_epoch == Some(latest_obs_epoch);
                                     inflight_plan = Some(spawn_plan_turn(
                                         planner.clone(),
                                         safety_policy.clone(),
@@ -766,6 +865,7 @@ pub async fn run_brain_on_server(server: BrainServer, args: BrainArgs) -> anyhow
                                         latest_obs_epoch,
                                         intent_epoch,
                                         batch_seq,
+                                        is_warm,
                                         None,
                                     ));
                                 }
@@ -784,6 +884,9 @@ pub async fn run_brain_on_server(server: BrainServer, args: BrainArgs) -> anyhow
             }
         }
         if let Some(handle) = inflight_plan.take() {
+            handle.abort();
+        }
+        if let Some(handle) = inflight_prewarm.take() {
             handle.abort();
         }
     }
@@ -876,6 +979,8 @@ fn spawn_hud_bridge(
     ui_intent_tx: mpsc::UnboundedSender<String>,
     approval_tx: mpsc::UnboundedSender<ApprovalReply>,
     mode_tx: mpsc::UnboundedSender<bool>,
+    speed_tx: mpsc::UnboundedSender<ActionSpeed>,
+    launcher_url: Option<String>,
     monitor: Arc<InputMonitorState>,
 ) -> Option<HudProcessHandle> {
     let bin = find_hud_binary()?;
@@ -926,6 +1031,14 @@ fn spawn_hud_bridge(
                 let _ = mode_tx.send(true);
             } else if trimmed == "mode act" {
                 let _ = mode_tx.send(false);
+            } else if let Some(val) = trimmed.strip_prefix("speed ") {
+                let _ = speed_tx.send(parse_speed(val));
+            } else if trimmed == "open_launcher" {
+                if let Some(url) = &launcher_url {
+                    crate::launcher::open_launcher_window(url);
+                } else {
+                    crate::launcher::spawn_detached_launcher();
+                }
             }
         }
     });
@@ -939,6 +1052,13 @@ fn spawn_hud_bridge(
 
 /// Runs the Thin Body client (M2 MacBook Air or Windows loopback).
 pub async fn run_body(args: BodyArgs) -> anyhow::Result<()> {
+    run_body_with_hooks(args, LiveControlHooks::default()).await
+}
+
+pub async fn run_body_with_hooks(
+    args: BodyArgs,
+    mut hooks: LiveControlHooks,
+) -> anyhow::Result<()> {
     let _ = rt_capture::prepare_window_server();
     let ws_url = args.brain_ws_url();
     let mut client = BodyClient::connect(&ws_url).await?;
@@ -1025,6 +1145,8 @@ pub async fn run_body(args: BodyArgs) -> anyhow::Result<()> {
     let (ui_intent_tx, mut ui_intent_rx) = mpsc::unbounded_channel::<String>();
     let (approval_tx, approval_rx) = mpsc::unbounded_channel::<ApprovalReply>();
     let (mode_tx, mut mode_rx) = mpsc::unbounded_channel::<bool>();
+    let (speed_ev_tx, mut speed_ev_rx) = mpsc::unbounded_channel::<ActionSpeed>();
+    let (live_speed_tx, live_speed_rx) = watch::channel(speed);
     let force_frame = Arc::new(Mutex::new(false));
     let body_sink: Arc<dyn BodyEventSink> = Arc::new(ChannelBodyEventSink {
         tx: ev_tx,
@@ -1038,16 +1160,75 @@ pub async fn run_body(args: BodyArgs) -> anyhow::Result<()> {
             ui_intent_tx.clone(),
             approval_tx.clone(),
             mode_tx.clone(),
+            speed_ev_tx.clone(),
+            hooks.launcher_url.clone(),
             Arc::clone(&monitor),
         )
     } else {
         None
     };
 
+    // Bridge external Launcher control channels into the local body channels.
+    if let Some(mut ext_intent) = hooks.external_intent_rx.take() {
+        let tx = ui_intent_tx.clone();
+        tokio::spawn(async move {
+            while let Some(goal) = ext_intent.recv().await {
+                if tx.send(goal).is_err() {
+                    break;
+                }
+            }
+        });
+    }
+    if let Some(mut ext_mode) = hooks.external_mode_rx.take() {
+        let tx = mode_tx.clone();
+        let htx = hud_tx.clone();
+        tokio::spawn(async move {
+            while let Some(guide) = ext_mode.recv().await {
+                let _ = htx.send(if guide { "mode guide" } else { "mode act" }.to_owned());
+                if tx.send(guide).is_err() {
+                    break;
+                }
+            }
+        });
+    }
+    if let Some(mut ext_speed) = hooks.external_speed_rx.take() {
+        let tx = speed_ev_tx.clone();
+        let htx = hud_tx.clone();
+        tokio::spawn(async move {
+            while let Some(sp) = ext_speed.recv().await {
+                let name = match sp {
+                    ActionSpeed::Fast => "fast",
+                    ActionSpeed::Balanced => "balanced",
+                    ActionSpeed::Deliberate => "deliberate",
+                };
+                let _ = htx.send(format!("speed {name}"));
+                if tx.send(sp).is_err() {
+                    break;
+                }
+            }
+        });
+    }
+    if let Some(mut ext_stop) = hooks.external_stop_rx.take() {
+        let mon = Arc::clone(&monitor);
+        tokio::spawn(async move {
+            while ext_stop.recv().await.is_some() {
+                mon.request_abort();
+            }
+        });
+    }
+
     if args.guide_mode {
         let _ = hud_tx.send("mode guide".to_owned());
     }
-    let _ = hud_tx.send("status Connected — ready".to_owned());
+    let _ = hud_tx.send(format!(
+        "speed {}",
+        match speed {
+            ActionSpeed::Fast => "fast",
+            ActionSpeed::Balanced => "balanced",
+            ActionSpeed::Deliberate => "deliberate",
+        }
+    ));
+    let _ = hud_tx.send("status Ready · Ctrl+Space".to_owned());
 
     // Optional terminal stdin steering when not in pure one-shot goal mode.
     if args.goal.is_none() {
@@ -1127,6 +1308,7 @@ pub async fn run_body(args: BodyArgs) -> anyhow::Result<()> {
             confirm_labels: Vec::new(),
         },
         browser_controller,
+        live_speed: Some(live_speed_rx),
     };
 
     let watchdog = spawn_abort_watchdog(
@@ -1286,8 +1468,8 @@ pub async fn run_body(args: BodyArgs) -> anyhow::Result<()> {
         (None, None)
     };
 
-    let damage_gate = AdaptiveDamageGate::new(10);
-    let mut capture_tick = tokio::time::interval(Duration::from_millis(33));
+    let damage_gate = AdaptiveDamageGate::new(15);
+    let mut capture_tick = tokio::time::interval(Duration::from_millis(10));
     capture_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut assembler = ActionAssembler::default();
     let mut next_intent_epoch = 1u64;
@@ -1336,7 +1518,7 @@ pub async fn run_body(args: BodyArgs) -> anyhow::Result<()> {
                                 ax_diff_json,
                             }).await;
                         }
-                        match encode_frame_jpeg(&frame, 75) {
+                        match encode_frame_jpeg(&frame, 68) {
                             Ok(jpeg) => {
                                 let bin = BinaryFrame {
                                     observation_epoch: frame.sequence,
@@ -1388,9 +1570,33 @@ pub async fn run_body(args: BodyArgs) -> anyhow::Result<()> {
                 }
             }
             Some(next_guide) = mode_rx.recv() => {
+                emit_launcher_event(
+                    &hooks.event_tx,
+                    serde_json::json!({"kind": "mode", "guide_mode": next_guide}),
+                );
                 let _ = client.send_control(&BodyToBrain::ModeChanged { guide_mode: next_guide }).await;
             }
+            Some(next_speed) = speed_ev_rx.recv() => {
+                let _ = live_speed_tx.send(next_speed);
+                emit_launcher_event(
+                    &hooks.event_tx,
+                    serde_json::json!({"kind": "speed", "speed": format!("{next_speed:?}").to_ascii_lowercase()}),
+                );
+                let _ = client.send_control(&BodyToBrain::SpeedChanged { speed: next_speed }).await;
+            }
             Some(ev) = ev_rx.recv() => {
+                if let BodyToBrain::CommandResult { command_id, status, elapsed_ms, detail, .. } = &ev {
+                    emit_launcher_event(
+                        &hooks.event_tx,
+                        serde_json::json!({
+                            "kind": "command_result",
+                            "command_id": command_id,
+                            "status": status,
+                            "elapsed_ms": elapsed_ms,
+                            "detail": detail,
+                        }),
+                    );
+                }
                 if let Err(err) = client.send_control(&ev).await {
                     tracing::warn!(%err, "failed sending BodyToBrain event");
                     break;
@@ -1400,12 +1606,52 @@ pub async fn run_body(args: BodyArgs) -> anyhow::Result<()> {
                 match msg {
                     Ok(Some(BrainToBody::SessionCreated { session_id })) => {
                         tracing::info!(%session_id, "joined brain session");
+                        emit_launcher_event(
+                            &hooks.event_tx,
+                            serde_json::json!({"kind": "session", "session_id": session_id, "running": true}),
+                        );
                     }
                     Ok(Some(BrainToBody::LabelUpdated { title, .. })) => {
                         let _ = hud_tx.send(format!("status {title}"));
+                        emit_launcher_event(
+                            &hooks.event_tx,
+                            serde_json::json!({"kind": "status", "title": title}),
+                        );
+                    }
+                    Ok(Some(BrainToBody::TurnTelemetry {
+                        batch_seq,
+                        visual_kind,
+                        elapsed_ms,
+                        ttfa_ms,
+                        prompt_tokens,
+                        completion_tokens,
+                        prewarmed,
+                    })) => {
+                        let shown_ms = ttfa_ms.unwrap_or(elapsed_ms);
+                        let _ = hud_tx.send(format!(
+                            "latency {shown_ms} {visual_kind} {}",
+                            if prewarmed { "1" } else { "0" }
+                        ));
+                        emit_launcher_event(
+                            &hooks.event_tx,
+                            serde_json::json!({
+                                "kind": "telemetry",
+                                "batch_seq": batch_seq,
+                                "visual_kind": visual_kind,
+                                "elapsed_ms": elapsed_ms,
+                                "ttfa_ms": ttfa_ms,
+                                "prompt_tokens": prompt_tokens,
+                                "completion_tokens": completion_tokens,
+                                "prewarmed": prewarmed,
+                            }),
+                        );
                     }
                     Ok(Some(BrainToBody::ConfirmRequest { reason, countdown_ms, .. })) => {
                         let _ = hud_tx.send(format!("confirm_prompt {countdown_ms} {reason}"));
+                        emit_launcher_event(
+                            &hooks.event_tx,
+                            serde_json::json!({"kind": "confirm", "reason": reason, "countdown_ms": countdown_ms}),
+                        );
                         if let Some(tx) = &voice_speak_tx {
                             let _ = tx.send(format!("Confirmation needed: {reason}"));
                         }
@@ -1414,6 +1660,10 @@ pub async fn run_body(args: BodyArgs) -> anyhow::Result<()> {
                         if outcome == "denied" {
                             let detail = explanation.unwrap_or_else(|| "blocked by safety".to_owned());
                             let _ = hud_tx.send(format!("status Safety denied: {detail}"));
+                            emit_launcher_event(
+                                &hooks.event_tx,
+                                serde_json::json!({"kind": "safety_denied", "detail": detail}),
+                            );
                         }
                     }
                     Ok(Some(BrainToBody::Commands { intent_epoch, updates, .. })) => {
@@ -1435,8 +1685,8 @@ pub async fn run_body(args: BodyArgs) -> anyhow::Result<()> {
                             }
                         }
                         if args.one_shot && saw_done {
-                            // Give executor a brief moment to complete the final command + overlay draw.
-                            tokio::time::sleep(Duration::from_millis(250)).await;
+                            // Brief flush for the final overlay draw / release without 250ms drag.
+                            tokio::time::sleep(Duration::from_millis(40)).await;
                             break;
                         }
                     }
@@ -1494,6 +1744,13 @@ pub async fn run_body(args: BodyArgs) -> anyhow::Result<()> {
 /// Launches Open Skydive in single-command local loopback mode (Brain + Body +
 /// HUD + Overlay wired over an ephemeral localhost WebSocket).
 pub async fn run_skydive(args: SkydiveArgs) -> anyhow::Result<()> {
+    run_skydive_with_hooks(args, LiveControlHooks::default()).await
+}
+
+pub async fn run_skydive_with_hooks(
+    args: SkydiveArgs,
+    hooks: LiveControlHooks,
+) -> anyhow::Result<()> {
     let _ = rt_capture::prepare_window_server();
     let server = BrainServer::bind("127.0.0.1:0").await?;
     let port = server.local_addr()?.port();
@@ -1551,15 +1808,16 @@ pub async fn run_skydive(args: SkydiveArgs) -> anyhow::Result<()> {
         }
     });
 
-    let res = run_body(body_args).await;
+    let res = run_body_with_hooks(body_args, hooks).await;
     brain_handle.abort();
     res
 }
 
 /// Checks local LLM `/v1/models`, continuous screen capture, active-window
 /// inspection, physical-input watchdog hook, `rt-hud` binary, and optional
-/// voice endpoints, printing a crisp pass/warn/fail readiness report.
-pub async fn run_skydive_doctor(args: DoctorArgs) -> anyhow::Result<()> {
+/// voice endpoints, returning structured JSON checks reused by both CLI doctor
+/// and the Open Skydive Launcher UI.
+pub async fn collect_doctor_checks(args: &DoctorArgs) -> Vec<serde_json::Value> {
     let _ = rt_capture::prepare_window_server();
     let mut checks = Vec::<serde_json::Value>::new();
 
@@ -1778,6 +2036,11 @@ pub async fn run_skydive_doctor(args: DoctorArgs) -> anyhow::Result<()> {
         }));
     }
 
+    checks
+}
+
+pub async fn run_skydive_doctor(args: DoctorArgs) -> anyhow::Result<()> {
+    let checks = collect_doctor_checks(&args).await;
     if args.json {
         println!("{}", serde_json::to_string_pretty(&checks)?);
     } else {

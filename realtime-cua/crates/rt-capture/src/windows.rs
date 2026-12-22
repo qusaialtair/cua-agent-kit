@@ -191,7 +191,7 @@ fn start_dxgi_thread(
                 let hr = unsafe {
                     state
                         .duplication
-                        .AcquireNextFrame(50, &mut frame_info, &mut resource)
+                        .AcquireNextFrame(16, &mut frame_info, &mut resource)
                 };
                 match hr {
                     Err(e) if e.code() == DXGI_ERROR_WAIT_TIMEOUT => {

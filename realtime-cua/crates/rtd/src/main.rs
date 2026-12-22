@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 mod active_window;
+mod launcher;
 mod skydive_cli;
 mod skydive_runner;
 
@@ -405,6 +406,8 @@ enum Command {
     Body(skydive_cli::BodyArgs),
     /// Launch unified local Open Skydive (Brain + Body + HUD + Overlay on loopback).
     Skydive(skydive_cli::SkydiveArgs),
+    /// Open the Open Skydive Launcher & Control Center desktop app window.
+    Launcher(skydive_cli::LauncherArgs),
     /// Check local LLM, capture, input watchdog, HUD, and voice readiness.
     SkydiveDoctor(skydive_cli::DoctorArgs),
 }
@@ -422,6 +425,7 @@ async fn main() -> anyhow::Result<()> {
         Command::Brain(args) => return skydive_runner::run_brain(args).await,
         Command::Body(args) => return skydive_runner::run_body(args).await,
         Command::Skydive(args) => return skydive_runner::run_skydive(args).await,
+        Command::Launcher(args) => return launcher::run_launcher(args).await,
         Command::SkydiveDoctor(args) => return skydive_runner::run_skydive_doctor(args).await,
         _ => {}
     }
@@ -433,6 +437,7 @@ async fn main() -> anyhow::Result<()> {
         Command::Brain(_)
         | Command::Body(_)
         | Command::Skydive(_)
+        | Command::Launcher(_)
         | Command::SkydiveDoctor(_) => unreachable!(),
         Command::Doctor => doctor(&driver).await,
         Command::Windows { app } => windows(&driver, app.as_deref()).await,

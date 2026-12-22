@@ -15,6 +15,9 @@ pub struct BodyClient {
 impl BodyClient {
     pub async fn connect(url: &str) -> anyhow::Result<Self> {
         let (ws, _) = connect_async(url).await?;
+        if let MaybeTlsStream::Plain(tcp) = ws.get_ref() {
+            let _ = tcp.set_nodelay(true);
+        }
         tracing::info!(%url, "connected to brain server");
         Ok(Self { ws })
     }

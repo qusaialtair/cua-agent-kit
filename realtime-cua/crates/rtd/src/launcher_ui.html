@@ -1,0 +1,584 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Open Skydive</title>
+<style>
+  :root {
+    --bg: #0b0e14;
+    --panel: #111622;
+    --panel-2: #161d2b;
+    --border: #232c3d;
+    --border-strong: #32405a;
+    --text: #edf1f7;
+    --muted: #8b97ad;
+    --accent: #38bdf8;
+    --accent-bg: rgba(56, 189, 248, 0.14);
+    --green: #34d399;
+    --green-bg: rgba(52, 211, 153, 0.14);
+    --amber: #f59e0b;
+    --amber-bg: rgba(245, 158, 11, 0.15);
+    --red: #f87171;
+    --red-bg: rgba(248, 113, 113, 0.14);
+    --radius: 12px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+    --mono: ui-monospace, "Cascadia Code", "SF Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--bg); color: var(--text);
+    font-family: var(--font); font-size: 14px; line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+  .shell {
+    max-width: 1020px; margin: 0 auto; padding: 18px 20px 28px;
+    display: flex; flex-direction: column; gap: 14px;
+  }
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 12px 16px; background: var(--panel); border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+  .brand { display: flex; align-items: center; gap: 11px; }
+  .dot {
+    width: 10px; height: 10px; border-radius: 50%; background: var(--muted);
+    box-shadow: 0 0 0 4px rgba(139,151,173,0.16); transition: all 0.2s ease;
+  }
+  .dot.live { background: var(--green); box-shadow: 0 0 0 4px var(--green-bg); }
+  .dot.busy { background: var(--accent); box-shadow: 0 0 0 4px var(--accent-bg); }
+  .brand h1 { margin: 0; font-size: 16px; font-weight: 650; letter-spacing: -0.01em; }
+  .brand .sub { font-size: 12px; color: var(--muted); }
+  .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  button {
+    font: inherit; cursor: pointer; border-radius: 9px; border: 1px solid var(--border);
+    background: var(--panel-2); color: var(--text); padding: 7px 13px; font-weight: 500;
+    transition: background 0.14s, border-color 0.14s, color 0.14s;
+  }
+  button:hover { border-color: var(--border-strong); background: #1c2436; }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  button.primary {
+    background: var(--accent); border-color: var(--accent); color: #07121b; font-weight: 650;
+  }
+  button.primary:hover { background: #56c9fa; border-color: #56c9fa; }
+  button.danger {
+    background: var(--red-bg); border-color: rgba(248,113,113,0.45); color: #fecaca;
+  }
+  button.danger:hover { background: rgba(248,113,113,0.24); }
+  button.ghost { background: transparent; border-color: var(--border); color: var(--muted); }
+  button.ghost:hover { color: var(--text); }
+
+  .steer-bar {
+    display: flex; gap: 8px; padding: 10px; background: var(--panel);
+    border: 1px solid var(--border); border-radius: var(--radius); align-items: center;
+  }
+  .steer-bar input {
+    flex: 1; background: var(--panel-2); border: 1px solid var(--border);
+    border-radius: 9px; padding: 9px 13px; color: var(--text); font: inherit; outline: none;
+  }
+  .steer-bar input:focus { border-color: var(--accent); }
+  .presets { display: flex; gap: 6px; flex-wrap: wrap; margin-top: -6px; }
+  .presets button {
+    font-size: 12px; padding: 4px 10px; border-radius: 999px; color: var(--muted);
+    background: transparent;
+  }
+  .presets button:hover { color: var(--text); background: var(--panel); }
+
+  .metrics {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px;
+  }
+  .metric {
+    background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 12px 14px;
+  }
+  .metric .k { font-size: 12px; color: var(--muted); }
+  .metric .v {
+    font-size: 21px; font-weight: 650; margin-top: 2px;
+    font-variant-numeric: tabular-nums; letter-spacing: -0.02em;
+  }
+  .metric .s { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+
+  .grid { display: grid; grid-template-columns: 1.12fr 0.88fr; gap: 14px; }
+  .card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 14px 16px; display: flex; flex-direction: column; gap: 12px;
+  }
+  .card-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .card h2 { margin: 0; font-size: 14px; font-weight: 600; }
+
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .row label { color: var(--muted); font-size: 13px; }
+  .seg {
+    display: inline-flex; background: var(--panel-2); border: 1px solid var(--border);
+    border-radius: 9px; padding: 2px; gap: 2px;
+  }
+  .seg button {
+    border: none; background: transparent; padding: 5px 11px; font-size: 12.5px;
+    border-radius: 7px; color: var(--muted);
+  }
+  .seg button.active { background: var(--accent-bg); color: var(--accent); font-weight: 600; }
+
+  .checks-row {
+    display: flex; flex-wrap: wrap; gap: 14px; padding-top: 4px;
+    border-top: 1px solid var(--border);
+  }
+  .chk { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text); cursor: pointer; }
+  .chk input { accent-color: var(--accent); width: 14px; height: 14px; }
+
+  .model-box {
+    background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px;
+    padding: 11px 12px; display: flex; flex-direction: column; gap: 8px;
+  }
+  .model-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .model-id { font-family: var(--mono); font-size: 12.5px; }
+  .pill {
+    font-size: 11.5px; padding: 2px 8px; border-radius: 999px; font-weight: 600;
+    border: 1px solid transparent;
+  }
+  .pill.pass { background: var(--green-bg); color: var(--green); border-color: rgba(52,211,153,0.3); }
+  .pill.warn { background: var(--amber-bg); color: var(--amber); border-color: rgba(245,158,11,0.3); }
+  .pill.fail { background: var(--red-bg); color: var(--red); border-color: rgba(248,113,113,0.3); }
+  .pill.opt { background: rgba(139,151,173,0.12); color: var(--muted); border-color: var(--border); }
+
+  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .btn-row button { font-size: 12.5px; padding: 6px 11px; }
+
+  .log {
+    background: #090c12; border: 1px solid var(--border); border-radius: 9px;
+    padding: 10px 12px; height: 210px; overflow-y: auto;
+    font-family: var(--mono); font-size: 12px; line-height: 1.5;
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  .log-item { color: #cbd5e1; white-space: pre-wrap; word-break: break-word; }
+  .log-item .ts { color: #64748b; margin-right: 6px; }
+  .log-item.ok { color: #a7f3d0; }
+  .log-item.err { color: #fca5a5; }
+  .log-item.tel { color: #7dd3fc; }
+
+  .doctor-list {
+    display: flex; flex-direction: column; gap: 6px; max-height: 210px; overflow-y: auto;
+  }
+  .doc-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 7px 10px; background: var(--panel-2); border: 1px solid var(--border);
+    border-radius: 8px; font-size: 12.5px;
+  }
+  .doc-row .name { font-weight: 500; }
+  .doc-row .meta { color: var(--muted); font-size: 11.5px; font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 240px; }
+
+  .bench-out {
+    font-family: var(--mono); font-size: 11.5px; color: #cbd5e1;
+    background: #090c12; border: 1px solid var(--border); border-radius: 8px;
+    padding: 8px 10px; display: none; max-height: 150px; overflow-y: auto;
+  }
+  .keys {
+    display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted);
+    padding-top: 6px; border-top: 1px solid var(--border);
+  }
+  kbd {
+    font-family: var(--mono); font-size: 11px; padding: 1px 6px;
+    border-radius: 5px; background: var(--panel-2); border: 1px solid var(--border-strong);
+    color: var(--text);
+  }
+
+  @media (max-width: 820px) {
+    .metrics { grid-template-columns: repeat(2, 1fr); }
+    .grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <header class="topbar">
+    <div class="brand">
+      <div id="statusDot" class="dot"></div>
+      <div>
+        <h1>Open Skydive</h1>
+        <div id="sessionSub" class="sub">Idle — ready to launch floating capsule &amp; overlay</div>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button id="btnLaunch" class="primary" onclick="toggleSession()">Launch Skydive</button>
+      <button id="btnAbort" class="danger" onclick="abortRun()" disabled>Hard Stop</button>
+      <button class="ghost" onclick="refreshAll()">Refresh</button>
+    </div>
+  </header>
+
+  <section class="steer-bar">
+    <input id="goalInput" type="text" placeholder="Control computer… (press Enter to run or auto-launch Skydive)" onkeydown="if(event.key==='Enter') sendGoal()" />
+    <button class="primary" onclick="sendGoal()">Run</button>
+  </section>
+  <div class="presets">
+    <button onclick="quickGoal('Circle the active window and label what application is open', true)">Guide: circle active window</button>
+    <button onclick="quickGoal('Locate the main search or input box and hover over it', false)">Locate search input</button>
+    <button onclick="quickGoal('clear overlay', false)">Clear overlay</button>
+  </div>
+
+  <section class="metrics">
+    <div class="metric">
+      <div class="k">First Action (TTFA)</div>
+      <div id="mTtfa" class="v">-- ms</div>
+      <div id="mPrewarm" class="s">KV pre-warm standby</div>
+    </div>
+    <div class="metric">
+      <div class="k">Full Turn Latency</div>
+      <div id="mTotal" class="v">-- ms</div>
+      <div id="mTokens" class="s">-- prompt / -- gen tok</div>
+    </div>
+    <div class="metric">
+      <div class="k">Visual Pipeline</div>
+      <div id="mVis" class="v">auto</div>
+      <div id="mRes" class="s">960px · 2 fps video</div>
+    </div>
+    <div class="metric">
+      <div class="k">Local RTX 5080 LLM</div>
+      <div id="mLlm" class="v">checking…</div>
+      <div id="mLlmSub" class="s">127.0.0.1:8080</div>
+    </div>
+  </section>
+
+  <section class="grid">
+    <div class="card">
+      <div class="card-head">
+        <h2>Skydive Controls</h2>
+        <span style="font-size:12px;color:var(--muted)">Mode &amp; speed update live mid-session</span>
+      </div>
+
+      <div class="row">
+        <label>Interaction Mode</label>
+        <div class="seg" id="segMode">
+          <button data-val="act" class="active" onclick="setMode(false)">Act</button>
+          <button data-val="guide" onclick="setMode(true)">Guide (Annotate)</button>
+        </div>
+      </div>
+
+      <div class="row">
+        <label>Action Speed</label>
+        <div class="seg" id="segSpeed">
+          <button data-val="fast" class="active" onclick="setSpeed('fast')">Fast</button>
+          <button data-val="balanced" onclick="setSpeed('balanced')">Balanced</button>
+          <button data-val="deliberate" onclick="setSpeed('deliberate')">Deliberate</button>
+        </div>
+      </div>
+
+      <div class="row">
+        <label>Vision Input</label>
+        <div class="seg" id="segVision">
+          <button data-val="auto" class="active" onclick="setCfg('vision_mode','auto')">Auto (Img→Vid)</button>
+          <button data-val="video" onclick="setCfg('vision_mode','video')">Native Video</button>
+          <button data-val="image" onclick="setCfg('vision_mode','image')">Image Only</button>
+        </div>
+      </div>
+
+      <div class="row">
+        <label>Capture Width</label>
+        <div class="seg" id="segRes">
+          <button data-val="768" onclick="setCfg('max_capture_width',768)">768px Turbo</button>
+          <button data-val="960" class="active" onclick="setCfg('max_capture_width',960)">960px Sharp</button>
+          <button data-val="1280" onclick="setCfg('max_capture_width',1280)">1280px HD</button>
+        </div>
+      </div>
+
+      <div class="row">
+        <label>Browser Fast-Path</label>
+        <div class="seg" id="segBrowser">
+          <button data-val="cua-driver" class="active" onclick="setCfg('browser_fast_path','cua-driver')">cua-driver</button>
+          <button data-val="agent-browser" onclick="setCfg('browser_fast_path','agent-browser')">agent-browser</button>
+          <button data-val="none" onclick="setCfg('browser_fast_path','none')">Off</button>
+        </div>
+      </div>
+
+      <div class="checks-row">
+        <label class="chk"><input id="chkHud" type="checkbox" checked onchange="setCfg('no_hud', !this.checked)" /> Floating Pill HUD</label>
+        <label class="chk"><input id="chkOverlay" type="checkbox" checked onchange="setCfg('no_overlay', !this.checked)" /> Click-Through Overlay</label>
+        <label class="chk"><input id="chkDryRun" type="checkbox" onchange="setCfg('dry_run', this.checked)" /> Dry-Run (no clicks)</label>
+        <label class="chk"><input id="chkVoice" type="checkbox" onchange="setCfg('voice', this.checked)" /> Live Voice (cpal)</label>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>Local Model &amp; Benchmark</h2>
+      </div>
+      <div class="model-box">
+        <div class="model-line">
+          <span id="llmModelName" class="model-id">Checking 127.0.0.1:8080…</span>
+          <span id="llmPill" class="pill opt">probe</span>
+        </div>
+        <div id="llmCaps" style="font-size:12px;color:var(--muted)">Image &amp; native video_url status</div>
+        <div class="btn-row">
+          <button id="btnStartQwen" onclick="modelAction('qwen4')">Start Qwen4 35B</button>
+          <button id="btnStartMistral" onclick="modelAction('mistral')">Start Mistral 5 Nano</button>
+          <button id="btnStopModel" class="ghost" onclick="modelAction('stop')">Stop Model</button>
+        </div>
+      </div>
+
+      <div class="model-box">
+        <div class="model-line">
+          <strong style="font-size:13px">12-Task Live Speed &amp; Accuracy Bench</strong>
+          <span id="benchStatus" class="pill opt">idle</span>
+        </div>
+        <div class="btn-row">
+          <button id="btnBenchVid" onclick="runBench('video')">Run 12-Task (Video)</button>
+          <button id="btnBenchImg" onclick="runBench('image')">Run 12-Task (Image)</button>
+        </div>
+        <div id="benchOut" class="bench-out"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="grid">
+    <div class="card">
+      <div class="card-head">
+        <h2>Live Event &amp; Telemetry Stream</h2>
+        <button class="ghost" style="padding:3px 9px;font-size:12px" onclick="document.getElementById('eventLog').innerHTML=''">Clear</button>
+      </div>
+      <div id="eventLog" class="log"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>System Readiness</h2>
+        <button class="ghost" style="padding:3px 9px;font-size:12px" onclick="loadDoctor()">Re-check</button>
+      </div>
+      <div id="doctorList" class="doctor-list">
+        <div class="doc-row"><span class="name">Running checks…</span></div>
+      </div>
+      <div class="keys">
+        <span><kbd>Ctrl</kbd>+<kbd>Space</kbd> Toggle pill</span>
+        <span><kbd>Ctrl</kbd>+<kbd>D</kbd> Voice / Text</span>
+        <span><kbd>Esc</kbd> <kbd>Esc</kbd> Hard stop</span>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+let state = {
+  running: false,
+  settings: {
+    qwen4_host: '127.0.0.1', qwen4_port: 8080, qwen4_model: 'qwen4-35b-a3b-ud-q4_k_xl',
+    vision_mode: 'auto', video_fps: 2.0, speed: 'fast', guide_mode: false,
+    dry_run: false, allow_shell: false, browser_fast_path: 'cua-driver',
+    max_capture_width: 960, no_hud: false, no_overlay: false, voice: false,
+    blocked_apps: [], confirm_apps: []
+  }
+};
+
+function nowStr() {
+  return new Date().toTimeString().slice(0, 8);
+}
+function appendLog(msg, cls = '') {
+  const el = document.getElementById('eventLog');
+  const row = document.createElement('div');
+  row.className = 'log-item ' + cls;
+  row.innerHTML = `<span class="ts">${nowStr()}</span>${escapeHtml(msg)}`;
+  el.appendChild(row);
+  while (el.children.length > 80) el.removeChild(el.firstChild);
+  el.scrollTop = el.scrollHeight;
+}
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function markSeg(id, val) {
+  const root = document.getElementById(id);
+  if (!root) return;
+  for (const b of root.querySelectorAll('button')) {
+    b.classList.toggle('active', String(b.dataset.val) === String(val));
+  }
+}
+function renderState() {
+  const s = state.settings;
+  const dot = document.getElementById('statusDot');
+  const btn = document.getElementById('btnLaunch');
+  const abortBtn = document.getElementById('btnAbort');
+  dot.className = 'dot ' + (state.running ? 'live' : '');
+  btn.textContent = state.running ? 'Stop Skydive' : 'Launch Skydive';
+  btn.className = state.running ? 'danger' : 'primary';
+  abortBtn.disabled = !state.running;
+  document.getElementById('sessionSub').textContent = state.running
+    ? `Active · ${s.guide_mode ? 'Guide Mode' : 'Act Mode'} · ${s.speed} · ${s.max_capture_width}px`
+    : 'Idle — launch to summon floating capsule & click-through overlay';
+
+  markSeg('segMode', s.guide_mode ? 'guide' : 'act');
+  markSeg('segSpeed', s.speed);
+  markSeg('segVision', s.vision_mode);
+  markSeg('segRes', s.max_capture_width);
+  markSeg('segBrowser', s.browser_fast_path);
+
+  document.getElementById('chkHud').checked = !s.no_hud;
+  document.getElementById('chkOverlay').checked = !s.no_overlay;
+  document.getElementById('chkDryRun').checked = !!s.dry_run;
+  document.getElementById('chkVoice').checked = !!s.voice;
+  document.getElementById('mVis').textContent = s.vision_mode;
+  document.getElementById('mRes').textContent = `${s.max_capture_width}px · ${s.video_fps} fps clip`;
+}
+function applyTelemetry(t) {
+  if (!t) return;
+  const ttfa = t.ttfa_ms != null ? t.ttfa_ms : t.elapsed_ms;
+  document.getElementById('mTtfa').textContent = `${ttfa} ms`;
+  document.getElementById('mPrewarm').textContent = t.prewarmed ? 'KV pre-warm HIT (~5x faster)' : 'Cold visual prefill';
+  document.getElementById('mTotal').textContent = `${t.elapsed_ms} ms`;
+  document.getElementById('mTokens').textContent = `${t.prompt_tokens ?? '--'} prompt / ${t.completion_tokens ?? '--'} gen tok`;
+  document.getElementById('mVis').textContent = t.visual_kind || state.settings.vision_mode;
+}
+function setCfg(key, val) {
+  state.settings[key] = val;
+  renderState();
+}
+async function setMode(guide) {
+  state.settings.guide_mode = guide;
+  renderState();
+  await fetch('/api/mode', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({guide_mode: guide}) });
+}
+async function setSpeed(sp) {
+  state.settings.speed = sp;
+  renderState();
+  await fetch('/api/speed', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({speed: sp}) });
+}
+async function toggleSession() {
+  if (state.running) {
+    await fetch('/api/stop', { method:'POST' });
+    state.running = false;
+    appendLog('Stopped Open Skydive session');
+  } else {
+    appendLog(`Launching Skydive (${state.settings.vision_mode}, ${state.settings.speed}, ${state.settings.max_capture_width}px)…`, 'tel');
+    await fetch('/api/start', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify(state.settings)
+    });
+    state.running = true;
+  }
+  renderState();
+}
+async function abortRun() {
+  await fetch('/api/abort', { method:'POST' });
+  appendLog('Hard stop triggered (ReleaseAll + clear overlay)', 'err');
+}
+async function sendGoal() {
+  const input = document.getElementById('goalInput');
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = '';
+  appendLog(`Goal → ${text}`, 'tel');
+  const r = await fetch('/api/steer', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({text})
+  }).then(x => x.json());
+  if (r.running) state.running = true;
+  renderState();
+}
+async function quickGoal(text, guide) {
+  if (guide !== state.settings.guide_mode) await setMode(guide);
+  document.getElementById('goalInput').value = text;
+  await sendGoal();
+}
+async function modelAction(action) {
+  appendLog(`Model action: ${action}…`, 'tel');
+  const r = await fetch('/api/model', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({action})
+  }).then(x => x.json());
+  appendLog(r.ok ? `Triggered ${r.script}` : `Model error: ${r.error}`, r.ok ? 'ok' : 'err');
+  setTimeout(loadState, 3000);
+}
+async function runBench(mode) {
+  const pill = document.getElementById('benchStatus');
+  const out = document.getElementById('benchOut');
+  const b1 = document.getElementById('btnBenchVid');
+  const b2 = document.getElementById('btnBenchImg');
+  b1.disabled = b2.disabled = true;
+  pill.className = 'pill warn'; pill.textContent = `running (${mode})…`;
+  out.style.display = 'block';
+  out.textContent = `Running live 12-task ${mode} benchmark against local Qwen4…`;
+  try {
+    const r = await fetch('/api/bench', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({mode})
+    }).then(x => x.json());
+    if (r.ok && r.report) {
+      const sr = r.report.suite_report;
+      pill.className = 'pill pass';
+      pill.textContent = `pass@1 ${(sr.pass_at_1*100).toFixed(0)}% · ${sr.median_wall_ms}ms`;
+      const lines = r.report.trials.map(t =>
+        `${t.passed ? 'PASS' : 'FAIL'} ${t.task_id.padEnd(22)} ${String(t.wall_ms).padStart(4)}ms  ${t.prompt_tokens}ptok  (${t.mode})`
+      );
+      out.textContent = lines.join('\n');
+      appendLog(`12-task ${mode} bench: pass@1=${(sr.pass_at_1*100).toFixed(0)}% median=${sr.median_wall_ms}ms`, 'ok');
+    } else {
+      pill.className = 'pill fail'; pill.textContent = 'error';
+      out.textContent = r.error || 'Benchmark failed';
+    }
+  } finally {
+    b1.disabled = b2.disabled = false;
+  }
+}
+async function loadState() {
+  const data = await fetch('/api/state').then(x => x.json());
+  state.running = !!data.running;
+  if (data.settings) state.settings = data.settings;
+  if (data.last_telemetry) applyTelemetry(data.last_telemetry);
+  const llm = data.llm || {};
+  document.getElementById('mLlm').textContent = llm.online ? `${llm.latency_ms} ms` : 'Offline';
+  document.getElementById('mLlmSub').textContent = llm.online ? llm.model : 'Click Start Qwen4 35B';
+  document.getElementById('llmModelName').textContent = llm.online ? llm.model : 'No model serving on :8080';
+  const lp = document.getElementById('llmPill');
+  lp.className = 'pill ' + (llm.online ? 'pass' : 'fail');
+  lp.textContent = llm.online ? 'online' : 'offline';
+  document.getElementById('llmCaps').textContent = llm.online
+    ? `image_url: ${llm.vision_image ? 'yes' : 'no'} · native video_url: ${llm.vision_video ? 'yes' : 'no'} · ping ${llm.latency_ms}ms`
+    : 'Start local Basalt Qwen4-35B-A3B (native video) or Mistral 5 Nano';
+  renderState();
+}
+async function loadDoctor() {
+  const box = document.getElementById('doctorList');
+  box.innerHTML = '<div class="doc-row"><span class="name">Probing system…</span></div>';
+  const data = await fetch('/api/doctor').then(x => x.json());
+  box.innerHTML = '';
+  for (const c of (data.checks || [])) {
+    const st = c.status || 'unknown';
+    const cls = st === 'pass' ? 'pass' : st === 'warn' ? 'warn' : st === 'fail' ? 'fail' : 'opt';
+    const meta = c.model || c.detail || c.cua_driver_socket || c.addr || (c.native ? `${c.native[0]}x${c.native[1]} (${c.jpeg_encode_ms}ms)` : '');
+    const row = document.createElement('div');
+    row.className = 'doc-row';
+    row.innerHTML = `<span class="name">${escapeHtml(c.name)}</span><span class="meta">${escapeHtml(meta)}</span><span class="pill ${cls}">${escapeHtml(st)}</span>`;
+    box.appendChild(row);
+  }
+}
+function connectSse() {
+  const es = new EventSource('/api/events');
+  es.onmessage = (ev) => {
+    try {
+      const msg = JSON.parse(ev.data);
+      if (msg.kind === 'telemetry') {
+        applyTelemetry(msg);
+        appendLog(`Turn #${msg.batch_seq}: ${msg.visual_kind} TTFA=${msg.ttfa_ms ?? msg.elapsed_ms}ms total=${msg.elapsed_ms}ms (${msg.prompt_tokens ?? '?'}ptok${msg.prewarmed ? ', KV-HIT' : ''})`, 'tel');
+      } else if (msg.kind === 'session') {
+        state.running = !!msg.running;
+        renderState();
+        appendLog(state.running ? 'Session connected' : 'Session ended', state.running ? 'ok' : '');
+      } else if (msg.kind === 'status') {
+        appendLog(msg.title || '');
+      } else if (msg.kind === 'command_result') {
+        appendLog(`${msg.command_id} → ${msg.status} (${Number(msg.elapsed_ms || 0).toFixed(1)}ms)${msg.detail ? ' · ' + msg.detail : ''}`, msg.status === 'ok' ? 'ok' : 'err');
+      } else if (msg.kind === 'mode') {
+        state.settings.guide_mode = !!msg.guide_mode; renderState();
+      } else if (msg.kind === 'speed') {
+        state.settings.speed = msg.speed; renderState();
+      } else if (msg.kind === 'error' || msg.kind === 'safety_denied') {
+        appendLog(msg.message || msg.detail || 'error', 'err');
+      }
+    } catch {}
+  };
+  es.onerror = () => { setTimeout(() => { es.close(); connectSse(); }, 2000); };
+}
+function refreshAll() { loadState(); loadDoctor(); }
+refreshAll();
+connectSse();
+</script>
+</body>
+</html>

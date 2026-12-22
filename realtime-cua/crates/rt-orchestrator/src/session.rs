@@ -60,6 +60,17 @@ pub struct SessionConfig {
     /// `None` keeps the honest "controller not attached" error so existing
     /// callers and `SessionConfig::default()` behave exactly as before.
     pub browser_controller: Option<Arc<dyn BrowserController>>,
+    /// Optional live-updated speed profile (from HUD / Launcher) overriding `speed`.
+    pub live_speed: Option<watch::Receiver<ActionSpeed>>,
+}
+
+impl SessionConfig {
+    pub fn effective_speed(&self) -> ActionSpeed {
+        self.live_speed
+            .as_ref()
+            .map(|rx| *rx.borrow())
+            .unwrap_or(self.speed)
+    }
 }
 
 impl Default for SessionConfig {
@@ -74,6 +85,7 @@ impl Default for SessionConfig {
             allow_shell: false,
             safety_policy: SafetyPolicy::default(),
             browser_controller: None,
+            live_speed: None,
         }
     }
 }
@@ -535,7 +547,7 @@ async fn dispatch_command(
     let h = config.display_height;
     let ox = config.origin_x;
     let oy = config.origin_y;
-    let speed = config.speed;
+    let speed = config.effective_speed();
 
     // Animate virtual cursor & click ripples non-blockingly for all pointer actions.
     match cmd {

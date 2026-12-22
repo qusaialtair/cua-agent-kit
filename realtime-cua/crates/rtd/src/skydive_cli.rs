@@ -18,6 +18,8 @@ pub enum SkydiveCommand {
     Body(BodyArgs),
     /// Launch unified local Open Skydive (Brain + Body + HUD + Overlay on loopback).
     Skydive(SkydiveArgs),
+    /// Open the Open Skydive Launcher & Control Center desktop app window.
+    Launcher(LauncherArgs),
     /// Run live readiness checks against local Qwen4/Basalt, capture, hooks, HUD, and cua-driver.
     SkydiveDoctor(DoctorArgs),
 }
@@ -89,7 +91,7 @@ pub struct BodyArgs {
     #[arg(long)]
     pub cua_driver_socket: Option<String>,
     /// Max width for downscaled capture frames
-    #[arg(long, default_value_t = 1280)]
+    #[arg(long, default_value_t = 960)]
     pub max_capture_width: u32,
     /// Optional initial goal sent automatically once the first frame is captured
     #[arg(long)]
@@ -165,7 +167,7 @@ pub struct SkydiveArgs {
     /// Socket or Windows named pipe path for `cua-driver` when `--browser-fast-path cua-driver` is used.
     #[arg(long)]
     pub cua_driver_socket: Option<String>,
-    #[arg(long, default_value_t = 1280)]
+    #[arg(long, default_value_t = 960)]
     pub max_capture_width: u32,
     #[arg(long)]
     pub goal: Option<String>,
@@ -209,6 +211,25 @@ pub struct DoctorArgs {
     /// Output machine-readable JSON instead of a human table.
     #[arg(long, default_value_t = false)]
     pub json: bool,
+}
+
+#[derive(Clone, Debug, Args)]
+pub struct LauncherArgs {
+    /// Localhost port for the Open Skydive Launcher UI & live SSE control API.
+    #[arg(long, default_value_t = 9445)]
+    pub port: u16,
+    /// Serve the Launcher API without automatically opening an app window.
+    #[arg(long, default_value_t = false)]
+    pub no_browser: bool,
+    /// Immediately start the floating Skydive pill & engine when the Launcher boots.
+    #[arg(long, default_value_t = false)]
+    pub autostart: bool,
+    #[arg(long, default_value = "127.0.0.1")]
+    pub qwen4_host: String,
+    #[arg(long, default_value_t = 8080)]
+    pub qwen4_port: u16,
+    #[arg(long, default_value = "qwen4-35b-a3b-ud-q4_k_xl")]
+    pub qwen4_model: String,
 }
 
 impl BrainArgs {

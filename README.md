@@ -10,16 +10,20 @@ cargo build --release -p rtd -p rt-hud -p rt-sim -p rt-bench
 # Optional: enable live cpal microphone + speaker + <1ms VAD barge-in
 cargo build --release -p rtd --features live-audio
 
-# 1. Run the 8-scenario full-stack E2E simulator (zero live desktop side effects)
+# 1. Open the Open Skydive Launcher & Control Center desktop app window (plus 1-click Floating Pill)
+./target/release/rtd launcher
+# On Windows, double-click `Open Skydive` on the Desktop or run `.\launch-skydive.ps1`
+
+# 2. Run the 8-scenario full-stack E2E simulator (zero live desktop side effects)
 cargo run --release -p rt-sim
 
-# 2. Check local LLM (Qwen4-35B-A3B on :8080), native video_url + ffmpeg, DXGI/SCK capture, hook & HUD
+# 3. Check local LLM (Qwen4-35B-A3B on :8080), native video_url + ffmpeg, DXGI/SCK capture, hook & HUD
 ./target/release/rtd skydive-doctor
 
-# 3. Launch unified local Open Skydive (Brain + Body + Floating Pill HUD + Click-Through Overlay)
-#    `--vision-mode auto` uses single-frame image_url on Turn 1 and upgrades to native Qwen4
-#    in-memory H.264 `video_url` rolling micro-clips on multi-step & recovery turns.
-./target/release/rtd skydive --qwen4-port 8080 --vision-mode auto
+# 4. Launch unified local Open Skydive directly (Brain + Body + Floating Pill HUD + Click-Through Overlay)
+#    Defaults to 960px sharp capture with visual-first speculative KV pre-warming (~127ms TTFA)
+#    and `--vision-mode auto` (single-frame image_url on Turn 1 -> native H.264 video_url on multi-step turns).
+./target/release/rtd skydive --qwen4-port 8080 --vision-mode auto --speed fast
 
 # Force native Qwen4 video_url micro-clips or attach cua-driver / agent-browser semantic fast-path
 ./target/release/rtd skydive --vision-mode video --video-fps 1.0 --browser-fast-path cua-driver

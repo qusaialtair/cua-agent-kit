@@ -48,18 +48,19 @@ mod headless {
     }
 }
 
-/// Native Windows Skydive floating pill (`WS_EX_TOPMOST | WS_EX_TOOLWINDOW |
-/// WS_EX_NOACTIVATE` + `WDA_EXCLUDEFROMCAPTURE` + `NonRudeHWND=1` + Win11
-/// rounded corners), event-driven via `PostMessageW(WM_HUD_WAKE)` with OS-level
-/// global hotkeys (`Ctrl+Space` show/hide, `Ctrl+D` voice/text mode toggle),
-/// live text steering input, Act/Guide toggle, Allow/Stop controls, and
-/// drag-to-snap horizontal docking.
+/// Native Windows Open Skydive floating capsule (`WS_EX_TOPMOST |
+/// WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE` + `WDA_EXCLUDEFROMCAPTURE` +
+/// `NonRudeHWND=1` + Win11 rounded corners + custom double-buffered
+/// anti-aliased dark-glass rendering). Zero stock Win95 buttons: every
+/// pill control (`Act/Guide`, `Fast/Bal/Slow`, `Allow`, `Stop`, `UI`, `×`)
+/// is custom-rendered with smooth hover states, live 5-bar waveform, glowing
+/// status orb, live latency badge, and a seamless borderless steering input.
 #[cfg(target_os = "windows")]
 mod windows_hud {
-    use crate::pill::{HudCommand, PillMode, PillState};
+    use crate::pill::{HudCommand, PillMode, PillSpeed, PillState};
     use anyhow::Context;
     use std::io::{BufRead, Write};
-    use std::sync::atomic::{AtomicIsize, Ordering};
+    use std::sync::atomic::{AtomicI32, AtomicIsize, Ordering};
     use std::sync::{Arc, Mutex, OnceLock};
     use windows::core::{w, PCWSTR};
     use windows::Win32::Foundation::{COLORREF, HANDLE, HWND, LPARAM, LRESULT, RECT, WPARAM};
@@ -67,54 +68,95 @@ mod windows_hud {
         DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
     };
     use windows::Win32::Graphics::Gdi::{
-        BeginPaint, CreateFontW, CreateSolidBrush, DeleteObject, DrawTextW, EndPaint, FillRect,
-        InvalidateRect, SelectObject, SetBkColor, SetBkMode, SetTextColor, CLEARTYPE_QUALITY,
-        CLIP_DEFAULT_PRECIS, DEFAULT_CHARSET, DEFAULT_PITCH, DT_LEFT, DT_SINGLELINE, DT_VCENTER,
-        FF_DONTCARE, FW_MEDIUM, HDC, HFONT, OUT_DEFAULT_PRECIS, PAINTSTRUCT, TRANSPARENT,
+        BeginPaint, BitBlt, CreateCompatibleDC, CreateDIBSection, CreateFontW, CreateSolidBrush,
+        DeleteDC, DeleteObject, DrawTextW, EndPaint, InvalidateRect, SelectObject, SetBkColor,
+        SetBkMode, SetTextColor, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, CLEARTYPE_QUALITY,
+        CLIP_DEFAULT_PRECIS, DEFAULT_CHARSET, DEFAULT_PITCH, DIB_RGB_COLORS, DT_CENTER, DT_LEFT,
+        DT_SINGLELINE, DT_VCENTER, FF_DONTCARE, FW_MEDIUM, FW_SEMIBOLD, HDC, HFONT,
+        OUT_DEFAULT_PRECIS, PAINTSTRUCT, SRCCOPY, TRANSPARENT,
     };
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows::Win32::UI::HiDpi::{
         SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
     };
     use windows::Win32::UI::Input::KeyboardAndMouse::{
-        RegisterHotKey, ReleaseCapture, SetFocus, UnregisterHotKey, MOD_CONTROL, VK_ESCAPE,
-        VK_RETURN, VK_SPACE,
+        RegisterHotKey, ReleaseCapture, SetFocus, TrackMouseEvent, UnregisterHotKey, MOD_CONTROL,
+        TME_LEAVE, TRACKMOUSEEVENT, VK_ESCAPE, VK_RETURN, VK_SPACE,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         CallWindowProcW, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW,
         GetClientRect, GetMessageW, GetSystemMetrics, GetWindowRect, GetWindowTextLengthW,
-        GetWindowTextW, KillTimer, PostMessageW, PostQuitMessage, RegisterClassW, RemovePropW,
-        SendMessageW, SetPropW, SetTimer, SetWindowDisplayAffinity, SetWindowLongPtrW,
-        SetWindowPos, SetWindowTextW, ShowWindow, TranslateMessage, BS_PUSHBUTTON, EN_KILLFOCUS,
-        EN_SETFOCUS, ES_AUTOHSCROLL, GWLP_WNDPROC, HMENU, HTCAPTION, MSG, SM_CXSCREEN, SWP_NOACTIVATE,
-        SWP_NOSIZE, SWP_NOZORDER, SW_HIDE, SW_SHOWNOACTIVATE, WINDOW_DISPLAY_AFFINITY,
-        WINDOW_EX_STYLE, WINDOW_STYLE, WM_CHAR, WM_COMMAND, WM_CTLCOLOREDIT, WM_DESTROY,
-        WM_EXITSIZEMOVE, WM_HOTKEY, WM_KEYDOWN, WM_LBUTTONDOWN, WM_NCLBUTTONDOWN, WM_PAINT,
-        WM_SETFONT, WM_TIMER, WNDCLASSW, WNDPROC, WS_CHILD, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
-        WS_EX_TOPMOST, WS_POPUP, WS_VISIBLE,
+        GetWindowTextW, KillTimer, LoadCursorW, PostMessageW, PostQuitMessage, RegisterClassW,
+        RemovePropW, SendMessageW, SetCursor, SetPropW, SetTimer, SetWindowDisplayAffinity,
+        SetWindowLongPtrW, SetWindowPos, SetWindowTextW, ShowWindow, TranslateMessage,
+        EN_KILLFOCUS, EN_SETFOCUS, ES_AUTOHSCROLL, GWLP_WNDPROC, HMENU, HTCAPTION, IDC_ARROW,
+        IDC_HAND, MSG, SM_CXSCREEN, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SW_HIDE,
+        SW_SHOWNOACTIVATE, WINDOW_DISPLAY_AFFINITY, WINDOW_EX_STYLE, WINDOW_STYLE, WM_CHAR,
+        WM_COMMAND, WM_CTLCOLOREDIT, WM_DESTROY, WM_ERASEBKGND, WM_EXITSIZEMOVE, WM_HOTKEY,
+        WM_KEYDOWN, WM_LBUTTONDOWN, WM_MOUSEMOVE, WM_NCLBUTTONDOWN, WM_PAINT,
+        WM_SETCURSOR, WM_SETFONT, WM_TIMER, WNDCLASSW, WNDPROC, WS_CHILD, WS_EX_NOACTIVATE,
+        WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, WS_VISIBLE,
     };
 
     pub const WDA_EXCLUDE_FROM_CAPTURE: u32 = 0x0000_0011;
     pub const WM_HUD_WAKE: u32 = 0x8001; // WM_APP + 1
+    const WM_MOUSELEAVE: u32 = 0x02A3;
     const NON_RUDE_HWND_PROP: PCWSTR = w!("NonRudeHWND");
     const HOTKEY_TOGGLE_HUD: i32 = 1;
     const HOTKEY_TOGGLE_INPUT: i32 = 2;
     const TIMER_COUNTDOWN: usize = 1;
-    const PILL_WIDTH: i32 = 720;
-    const PILL_HEIGHT: i32 = 78;
+    const PILL_WIDTH: i32 = 724;
+    const PILL_HEIGHT: i32 = 82;
 
     const ID_EDIT_INPUT: usize = 101;
-    const ID_BTN_MODE: usize = 102;
-    const ID_BTN_ALLOW: usize = 103;
-    const ID_BTN_STOP: usize = 104;
-    const ID_BTN_HIDE: usize = 105;
+    const BTN_NONE: i32 = 0;
+    const BTN_MODE: i32 = 1;
+    const BTN_SPEED: i32 = 2;
+    const BTN_ALLOW: i32 = 3;
+    const BTN_STOP: i32 = 4;
+    const BTN_LAUNCHER: i32 = 5;
+    const BTN_HIDE: i32 = 6;
+
+    #[derive(Clone, Copy)]
+    struct PillButtonRect {
+        id: i32,
+        x0: i32,
+        y0: i32,
+        x1: i32,
+        y1: i32,
+    }
+
+    impl PillButtonRect {
+        const fn contains(&self, x: i32, y: i32) -> bool {
+            x >= self.x0 && x <= self.x1 && y >= self.y0 && y <= self.y1
+        }
+    }
+
+    const INPUT_RECT: PillButtonRect = PillButtonRect {
+        id: 0,
+        x0: 14,
+        y0: 40,
+        x1: 404,
+        y1: 70,
+    };
+
+    const BUTTONS: [PillButtonRect; 6] = [
+        PillButtonRect { id: BTN_MODE, x0: 412, y0: 40, x1: 472, y1: 70 },
+        PillButtonRect { id: BTN_SPEED, x0: 478, y0: 40, x1: 528, y1: 70 },
+        PillButtonRect { id: BTN_ALLOW, x0: 534, y0: 40, x1: 590, y1: 70 },
+        PillButtonRect { id: BTN_STOP, x0: 596, y0: 40, x1: 646, y1: 70 },
+        PillButtonRect { id: BTN_LAUNCHER, x0: 652, y0: 40, x1: 682, y1: 70 },
+        PillButtonRect { id: BTN_HIDE, x0: 688, y0: 40, x1: 712, y1: 70 },
+    ];
 
     static WIN_PILL_STATE: OnceLock<Arc<Mutex<PillState>>> = OnceLock::new();
     static EDIT_HWND: AtomicIsize = AtomicIsize::new(0);
-    static MODE_BTN_HWND: AtomicIsize = AtomicIsize::new(0);
     static ORIG_EDIT_PROC: AtomicIsize = AtomicIsize::new(0);
     static EDIT_BG_BRUSH: AtomicIsize = AtomicIsize::new(0);
     static UI_FONT: AtomicIsize = AtomicIsize::new(0);
+    static BOLD_FONT: AtomicIsize = AtomicIsize::new(0);
+    static SMALL_FONT: AtomicIsize = AtomicIsize::new(0);
+    static HOVERED_BTN: AtomicI32 = AtomicI32::new(BTN_NONE);
 
     pub fn run() -> anyhow::Result<()> {
         let state = Arc::new(Mutex::new(PillState::default()));
@@ -142,7 +184,7 @@ mod windows_hud {
                 w!("Open Skydive"),
                 WS_POPUP,
                 x,
-                28,
+                22,
                 PILL_WIDTH,
                 PILL_HEIGHT,
                 None,
@@ -152,7 +194,6 @@ mod windows_hud {
             )
             .context("CreateWindowExW failed for rt-hud")?;
 
-            // Native Win11 rounded corners + NonRudeHWND + exclude from capture
             let corner_pref = DWMWCP_ROUND;
             let _ = DwmSetWindowAttribute(
                 hwnd,
@@ -170,37 +211,26 @@ mod windows_hud {
                 WINDOW_DISPLAY_AFFINITY(WDA_EXCLUDE_FROM_CAPTURE),
             );
 
-            // Clean Segoe UI font + dark slate input brush
-            let font = CreateFontW(
-                -15,
-                0,
-                0,
-                0,
-                FW_MEDIUM.0 as i32,
-                0,
-                0,
-                0,
-                DEFAULT_CHARSET.0 as u32,
-                OUT_DEFAULT_PRECIS.0 as u32,
-                CLIP_DEFAULT_PRECIS.0 as u32,
-                CLEARTYPE_QUALITY.0 as u32,
-                (DEFAULT_PITCH.0 | FF_DONTCARE.0) as u32,
-                w!("Segoe UI"),
-            );
+            let font = make_font(-14, FW_MEDIUM.0 as i32);
+            let bold_font = make_font(-13, FW_SEMIBOLD.0 as i32);
+            let small_font = make_font(-12, FW_SEMIBOLD.0 as i32);
             UI_FONT.store(font.0 as isize, Ordering::Release);
-            let edit_brush = CreateSolidBrush(COLORREF(0x0026_1B17)); // dark slate RGB(23,27,38)
+            BOLD_FONT.store(bold_font.0 as isize, Ordering::Release);
+            SMALL_FONT.store(small_font.0 as isize, Ordering::Release);
+
+            // Input well background RGB(22, 27, 38) -> COLORREF 0x00261B16
+            let edit_brush = CreateSolidBrush(COLORREF(0x0026_1B16));
             EDIT_BG_BRUSH.store(edit_brush.0 as isize, Ordering::Release);
 
-            // Child controls along the bottom row (y=36..68)
             let edit = CreateWindowExW(
                 WINDOW_EX_STYLE(0),
                 w!("EDIT"),
                 w!(""),
                 WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | ES_AUTOHSCROLL as u32),
-                14,
-                38,
-                448,
-                28,
+                INPUT_RECT.x0 + 10,
+                INPUT_RECT.y0 + 6,
+                (INPUT_RECT.x1 - INPUT_RECT.x0) - 20,
+                19,
                 hwnd,
                 HMENU(ID_EDIT_INPUT as *mut std::ffi::c_void),
                 hinstance,
@@ -216,14 +246,8 @@ mod windows_hud {
             ORIG_EDIT_PROC.store(prev_proc, Ordering::Release);
             EDIT_HWND.store(edit.0 as isize, Ordering::Release);
 
-            let mode_btn = create_button(hwnd, hinstance, font, "Act", 470, 36, 58, 30, ID_BTN_MODE)?;
-            MODE_BTN_HWND.store(mode_btn.0 as isize, Ordering::Release);
-            let _allow_btn = create_button(hwnd, hinstance, font, "Allow", 534, 36, 62, 30, ID_BTN_ALLOW)?;
-            let _stop_btn = create_button(hwnd, hinstance, font, "Stop", 602, 36, 62, 30, ID_BTN_STOP)?;
-            let _hide_btn = create_button(hwnd, hinstance, font, "x", 672, 36, 32, 30, ID_BTN_HIDE)?;
-
             let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
-            let _ = SetTimer(hwnd, TIMER_COUNTDOWN, 100, None);
+            let _ = SetTimer(hwnd, TIMER_COUNTDOWN, 80, None);
 
             // Global OS hotkeys: Ctrl+Space (toggle pill), Ctrl+D (voice <-> text)
             let _ = RegisterHotKey(hwnd, HOTKEY_TOGGLE_HUD, MOD_CONTROL, u32::from(VK_SPACE.0));
@@ -249,8 +273,10 @@ mod windows_hud {
             let _ = UnregisterHotKey(hwnd, HOTKEY_TOGGLE_INPUT);
             let _ = RemovePropW(hwnd, NON_RUDE_HWND_PROP);
             let _ = DestroyWindow(hwnd);
-            if !font.is_invalid() {
-                let _ = DeleteObject(font);
+            for h in [font, bold_font, small_font] {
+                if !h.is_invalid() {
+                    let _ = DeleteObject(h);
+                }
             }
             if !edit_brush.is_invalid() {
                 let _ = DeleteObject(edit_brush);
@@ -259,35 +285,23 @@ mod windows_hud {
         Ok(())
     }
 
-    unsafe fn create_button(
-        parent: HWND,
-        hinstance: windows::Win32::Foundation::HMODULE,
-        font: HFONT,
-        title: &str,
-        x: i32,
-        y: i32,
-        w_px: i32,
-        h_px: i32,
-        id: usize,
-    ) -> anyhow::Result<HWND> {
-        let wide: Vec<u16> = title.encode_utf16().chain(std::iter::once(0)).collect();
-        let btn = CreateWindowExW(
-            WINDOW_EX_STYLE(0),
-            w!("BUTTON"),
-            PCWSTR(wide.as_ptr()),
-            WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | BS_PUSHBUTTON as u32),
-            x,
-            y,
-            w_px,
-            h_px,
-            parent,
-            HMENU(id as *mut std::ffi::c_void),
-            hinstance,
-            None,
+    unsafe fn make_font(height: i32, weight: i32) -> HFONT {
+        CreateFontW(
+            height,
+            0,
+            0,
+            0,
+            weight,
+            0,
+            0,
+            0,
+            DEFAULT_CHARSET.0 as u32,
+            OUT_DEFAULT_PRECIS.0 as u32,
+            CLIP_DEFAULT_PRECIS.0 as u32,
+            CLEARTYPE_QUALITY.0 as u32,
+            (DEFAULT_PITCH.0 | FF_DONTCARE.0) as u32,
+            w!("Segoe UI"),
         )
-        .context("failed creating HUD button")?;
-        let _ = SendMessageW(btn, WM_SETFONT, WPARAM(font.0 as usize), LPARAM(1));
-        Ok(btn)
     }
 
     fn emit_line(line: &str) {
@@ -328,7 +342,9 @@ mod windows_hud {
                 return LRESULT(0);
             }
         }
-        if msg == WM_CHAR && (wparam.0 == usize::from(VK_RETURN.0) || wparam.0 == usize::from(VK_ESCAPE.0)) {
+        if msg == WM_CHAR
+            && (wparam.0 == usize::from(VK_RETURN.0) || wparam.0 == usize::from(VK_ESCAPE.0))
+        {
             return LRESULT(0);
         }
         let prev = ORIG_EDIT_PROC.load(Ordering::Acquire);
@@ -373,16 +389,455 @@ mod windows_hud {
         }
     }
 
-    unsafe fn sync_mode_button_label(mode: PillMode) {
-        let raw = MODE_BTN_HWND.load(Ordering::Acquire);
-        if raw != 0 {
-            let btn = HWND(raw as *mut std::ffi::c_void);
-            let label = match mode {
-                PillMode::Act => w!("Act"),
-                PillMode::Guide => w!("Guide"),
-            };
-            let _ = SetWindowTextW(btn, label);
+    fn hit_test_button(x: i32, y: i32) -> i32 {
+        for btn in &BUTTONS {
+            if btn.contains(x, y) {
+                return btn.id;
+            }
         }
+        BTN_NONE
+    }
+
+    // --- Anti-aliased software DIB painter (zero flicker, crisp SDF rounded pills) ---
+
+    fn blend_px(buf: &mut [u8], w: i32, h: i32, x: i32, y: i32, rgb: [u8; 3], alpha: f32) {
+        if x < 0 || y < 0 || x >= w || y >= h || alpha <= 0.001 {
+            return;
+        }
+        let a = alpha.clamp(0.0, 1.0);
+        let idx = ((y * w + x) * 4) as usize;
+        let inv = 1.0 - a;
+        buf[idx] = (buf[idx] as f32 * inv + rgb[2] as f32 * a).round() as u8;
+        buf[idx + 1] = (buf[idx + 1] as f32 * inv + rgb[1] as f32 * a).round() as u8;
+        buf[idx + 2] = (buf[idx + 2] as f32 * inv + rgb[0] as f32 * a).round() as u8;
+        buf[idx + 3] = 255;
+    }
+
+    fn fill_rounded_rect_aa(
+        buf: &mut [u8],
+        w: i32,
+        h: i32,
+        x0: i32,
+        y0: i32,
+        x1: i32,
+        y1: i32,
+        radius: f32,
+        fill: [u8; 3],
+        fill_alpha: f32,
+        border: Option<([u8; 3], f32)>,
+    ) {
+        let cx = (x0 + x1) as f32 * 0.5;
+        let cy = (y0 + y1) as f32 * 0.5;
+        let hx = ((x1 - x0) as f32 * 0.5).max(1.0);
+        let hy = ((y1 - y0) as f32 * 0.5).max(1.0);
+        let r = radius.min(hx).min(hy);
+
+        for y in (y0 - 1).max(0)..=(y1 + 1).min(h - 1) {
+            for x in (x0 - 1).max(0)..=(x1 + 1).min(w - 1) {
+                let px = (x as f32 + 0.5 - cx).abs() - (hx - r);
+                let py = (y as f32 + 0.5 - cy).abs() - (hy - r);
+                let outside = px.max(0.0).hypot(py.max(0.0));
+                let inside = px.max(py).min(0.0);
+                let dist = outside + inside - r;
+                if dist < 0.75 {
+                    let cov = (0.5 - dist).clamp(0.0, 1.0);
+                    blend_px(buf, w, h, x, y, fill, cov * fill_alpha);
+                    if let Some((b_rgb, b_alpha)) = border {
+                        let rim = (1.0 - (dist + 0.5).abs()).clamp(0.0, 1.0);
+                        if rim > 0.01 {
+                            blend_px(buf, w, h, x, y, b_rgb, rim * b_alpha);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fn fill_circle_aa(
+        buf: &mut [u8],
+        w: i32,
+        h: i32,
+        cx: f32,
+        cy: f32,
+        radius: f32,
+        rgb: [u8; 3],
+        alpha: f32,
+    ) {
+        let x0 = (cx - radius - 1.5).floor() as i32;
+        let y0 = (cy - radius - 1.5).floor() as i32;
+        let x1 = (cx + radius + 1.5).ceil() as i32;
+        let y1 = (cy + radius + 1.5).ceil() as i32;
+        for y in y0.max(0)..=y1.min(h - 1) {
+            for x in x0.max(0)..=x1.min(w - 1) {
+                let d = (x as f32 + 0.5 - cx).hypot(y as f32 + 0.5 - cy) - radius;
+                if d < 0.75 {
+                    let cov = (0.5 - d).clamp(0.0, 1.0);
+                    blend_px(buf, w, h, x, y, rgb, cov * alpha);
+                }
+            }
+        }
+    }
+
+    unsafe fn draw_label(
+        hdc: HDC,
+        font: HFONT,
+        text: &str,
+        x0: i32,
+        y0: i32,
+        x1: i32,
+        y1: i32,
+        color: COLORREF,
+        center: bool,
+    ) {
+        let old = SelectObject(hdc, font);
+        SetBkMode(hdc, TRANSPARENT);
+        SetTextColor(hdc, color);
+        let mut rc = RECT {
+            left: x0,
+            top: y0,
+            right: x1,
+            bottom: y1,
+        };
+        let mut wide: Vec<u16> = text.encode_utf16().collect();
+        let flags = if center {
+            DT_CENTER | DT_VCENTER | DT_SINGLELINE
+        } else {
+            DT_LEFT | DT_VCENTER | DT_SINGLELINE
+        };
+        DrawTextW(hdc, &mut wide, &mut rc, flags);
+        SelectObject(hdc, old);
+    }
+
+    unsafe fn paint_capsule(_hwnd: HWND, hdc: HDC, w: i32, h: i32) {
+        let state_snap = WIN_PILL_STATE
+            .get()
+            .map(|s| s.lock().unwrap_or_else(|e| e.into_inner()).clone())
+            .unwrap_or_default();
+        let hovered = HOVERED_BTN.load(Ordering::Acquire);
+
+        let mem_dc = CreateCompatibleDC(hdc);
+        let bmi = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: w,
+                biHeight: -h,
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB.0,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut bits: *mut std::ffi::c_void = std::ptr::null_mut();
+        let dib = CreateDIBSection(hdc, &bmi, DIB_RGB_COLORS, &mut bits, None, 0);
+        let Ok(dib) = dib else {
+            let _ = DeleteDC(mem_dc);
+            return;
+        };
+        if bits.is_null() {
+            let _ = DeleteObject(dib);
+            let _ = DeleteDC(mem_dc);
+            return;
+        }
+        let old_bmp = SelectObject(mem_dc, dib);
+        let buf = std::slice::from_raw_parts_mut(bits as *mut u8, (w * h * 4) as usize);
+
+        // 1. Deep obsidian backdrop RGB(15, 19, 28) with subtle vertical sheen
+        for y in 0..h {
+            let t = y as f32 / (h.max(1) as f32);
+            let r = (18.0 - t * 5.0).round() as u8;
+            let g = (22.0 - t * 5.0).round() as u8;
+            let b = (32.0 - t * 6.0).round() as u8;
+            let row = (y * w * 4) as usize;
+            for x in 0..w as usize {
+                let i = row + x * 4;
+                buf[i] = b;
+                buf[i + 1] = g;
+                buf[i + 2] = r;
+                buf[i + 3] = 255;
+            }
+        }
+
+        // Subtle outer border hairline
+        fill_rounded_rect_aa(
+            buf,
+            w,
+            h,
+            0,
+            0,
+            w - 1,
+            h - 1,
+            10.0,
+            [15, 19, 28],
+            0.0,
+            Some(([58, 70, 92], 0.55)),
+        );
+
+        // 2. Top 2px accent bar (sky-cyan normal, sweeping amber countdown during confirm)
+        let confirm_progress = state_snap.confirm_banner.as_ref().map(|b| b.progress());
+        let bar_w = match confirm_progress {
+            Some(frac) => ((w as f64) * frac).round() as i32,
+            None => w,
+        };
+        let bar_rgb = if confirm_progress.is_some() {
+            [245, 158, 11]
+        } else if state_snap.mode == PillMode::Guide {
+            [45, 212, 191]
+        } else {
+            [56, 189, 248]
+        };
+        for y in 0..2.min(h) {
+            for x in 0..bar_w.clamp(0, w) {
+                blend_px(buf, w, h, x, y, bar_rgb, 0.92);
+            }
+        }
+
+        // 3. Glowing status orb (left top strip)
+        let orb_rgb = if confirm_progress.is_some() {
+            [245, 158, 11]
+        } else if state_snap.status_label.contains("Thinking")
+            || state_snap.status_label.contains("Analyzing")
+            || state_snap.status_label.contains("Clicking")
+            || state_snap.status_label.contains("Typing")
+        {
+            [56, 189, 248]
+        } else if state_snap.status_label.contains("Stopped")
+            || state_snap.status_label.contains("Paused")
+        {
+            [248, 113, 113]
+        } else {
+            [52, 211, 153]
+        };
+        fill_circle_aa(buf, w, h, 22.0, 20.0, 8.0, orb_rgb, 0.22);
+        fill_circle_aa(buf, w, h, 22.0, 20.0, 4.2, orb_rgb, 1.0);
+
+        // 4. Compact mode badge pill (ACT / GUIDE)
+        let (badge_bg, badge_border, badge_fg, badge_text) = match state_snap.mode {
+            PillMode::Act => ([22, 42, 62], [56, 189, 248], COLORREF(0x00FC_D47D), "ACT"),
+            PillMode::Guide => ([18, 48, 46], [45, 212, 191], COLORREF(0x00D4_EA5E), "GUIDE"),
+        };
+        fill_rounded_rect_aa(
+            buf,
+            w,
+            h,
+            34,
+            11,
+            84,
+            29,
+            8.0,
+            badge_bg,
+            0.95,
+            Some((badge_border, 0.45)),
+        );
+
+        // 5. Smooth 5-bar live voice waveform
+        let bars = state_snap.waveform_bars();
+        for (idx, &v) in bars.iter().enumerate() {
+            let bx = 94 + (idx as i32) * 5;
+            let bh = (3.0 + v * 13.0).round() as i32;
+            let by0 = 20 - bh / 2;
+            let by1 = by0 + bh;
+            let bar_col = if state_snap.mic_muted {
+                [72, 82, 102]
+            } else if v > 0.08 {
+                [56, 189, 248]
+            } else {
+                [90, 104, 128]
+            };
+            fill_rounded_rect_aa(buf, w, h, bx, by0, bx + 2, by1, 1.2, bar_col, 0.95, None);
+        }
+
+        // 6. Latency telemetry chip (top-right)
+        let latency_badge = state_snap.latency_badge();
+        if latency_badge.is_some() {
+            fill_rounded_rect_aa(
+                buf,
+                w,
+                h,
+                w - 116,
+                11,
+                w - 14,
+                29,
+                8.0,
+                [24, 30, 44],
+                0.95,
+                Some(([62, 76, 102], 0.55)),
+            );
+        }
+
+        // 7. Rounded dark input well with focus highlight ring
+        let input_border = if state_snap.text_field_focused {
+            ([56, 189, 248], 0.85)
+        } else {
+            ([48, 59, 80], 0.70)
+        };
+        fill_rounded_rect_aa(
+            buf,
+            w,
+            h,
+            INPUT_RECT.x0,
+            INPUT_RECT.y0,
+            INPUT_RECT.x1,
+            INPUT_RECT.y1,
+            14.0,
+            [22, 27, 38],
+            1.0,
+            Some(input_border),
+        );
+
+        // 8. Custom anti-aliased pill buttons
+        let has_confirm = state_snap.confirm_banner.is_some();
+        for btn in &BUTTONS {
+            let is_hover = hovered == btn.id;
+            let (bg, border, _fg) = match btn.id {
+                BTN_MODE => match state_snap.mode {
+                    PillMode::Act => (
+                        if is_hover { [30, 56, 82] } else { [22, 42, 62] },
+                        ([56, 189, 248], if is_hover { 0.85 } else { 0.45 }),
+                        COLORREF(0x00FA_F7F5),
+                    ),
+                    PillMode::Guide => (
+                        if is_hover { [24, 66, 62] } else { [18, 48, 46] },
+                        ([45, 212, 191], if is_hover { 0.85 } else { 0.50 }),
+                        COLORREF(0x00FA_F7F5),
+                    ),
+                },
+                BTN_SPEED => {
+                    let accent = match state_snap.speed {
+                        PillSpeed::Fast => [56, 189, 248],
+                        PillSpeed::Balanced => [148, 163, 184],
+                        PillSpeed::Deliberate => [245, 158, 11],
+                    };
+                    (
+                        if is_hover { [38, 46, 64] } else { [27, 33, 48] },
+                        (accent, if is_hover { 0.80 } else { 0.40 }),
+                        COLORREF(0x00FA_F7F5),
+                    )
+                }
+                BTN_ALLOW => {
+                    if has_confirm {
+                        (
+                            if is_hover { [180, 110, 12] } else { [146, 88, 10] },
+                            ([251, 191, 36], 0.95),
+                            COLORREF(0x00FF_FFFF),
+                        )
+                    } else {
+                        (
+                            if is_hover { [38, 46, 64] } else { [26, 32, 45] },
+                            ([64, 78, 102], if is_hover { 0.70 } else { 0.35 }),
+                            COLORREF(0x00B8_A394),
+                        )
+                    }
+                }
+                BTN_STOP => (
+                    if is_hover { [98, 28, 38] } else { [62, 22, 30] },
+                    ([248, 113, 113], if is_hover { 0.90 } else { 0.50 }),
+                    COLORREF(0x00A5_A5FC),
+                ),
+                BTN_LAUNCHER => (
+                    if is_hover { [42, 52, 72] } else { [27, 33, 48] },
+                    ([82, 98, 126], if is_hover { 0.75 } else { 0.35 }),
+                    COLORREF(0x00E8_D8CB),
+                ),
+                BTN_HIDE => (
+                    if is_hover { [46, 54, 72] } else { [24, 29, 42] },
+                    ([74, 86, 110], if is_hover { 0.70 } else { 0.30 }),
+                    COLORREF(0x00B8_A394),
+                ),
+                _ => ([28, 34, 48], ([64, 76, 98], 0.4), COLORREF(0x00FA_F7F5)),
+            };
+            fill_rounded_rect_aa(
+                buf,
+                w,
+                h,
+                btn.x0,
+                btn.y0,
+                btn.x1,
+                btn.y1,
+                14.0,
+                bg,
+                0.98,
+                Some(border),
+            );
+        }
+
+        // 9. Crisp ClearType typography on top of the DIB
+        let ui_font = HFONT(UI_FONT.load(Ordering::Acquire) as *mut std::ffi::c_void);
+        let bold_font = HFONT(BOLD_FONT.load(Ordering::Acquire) as *mut std::ffi::c_void);
+        let small_font = HFONT(SMALL_FONT.load(Ordering::Acquire) as *mut std::ffi::c_void);
+
+        draw_label(mem_dc, small_font, badge_text, 34, 11, 84, 29, badge_fg, true);
+
+        let status_text = if let Some(banner) = &state_snap.confirm_banner {
+            let secs = (banner.remaining_ms as f64 / 1000.0).ceil() as u64;
+            format!("Confirm: {} ({}s)", banner.reason, secs)
+        } else {
+            state_snap.status_label.clone()
+        };
+        let status_right = if latency_badge.is_some() { w - 124 } else { w - 16 };
+        let status_color = if has_confirm {
+            COLORREF(0x0047_D3FC) // warm amber
+        } else {
+            COLORREF(0x00F4_ECE6)
+        };
+        draw_label(
+            mem_dc,
+            ui_font,
+            &status_text,
+            124,
+            8,
+            status_right,
+            32,
+            status_color,
+            false,
+        );
+
+        if let Some(badge) = &latency_badge {
+            draw_label(
+                mem_dc,
+                small_font,
+                badge,
+                w - 116,
+                11,
+                w - 14,
+                29,
+                COLORREF(0x00E8_C994),
+                true,
+            );
+        }
+
+        // Button captions
+        let mode_caption = match state_snap.mode {
+            PillMode::Act => "Act",
+            PillMode::Guide => "Guide",
+        };
+        let speed_caption = state_snap.speed_short_label();
+        for btn in &BUTTONS {
+            let (label, fg) = match btn.id {
+                BTN_MODE => (mode_caption, COLORREF(0x00FA_F7F5)),
+                BTN_SPEED => (speed_caption, COLORREF(0x00EC_E2D8)),
+                BTN_ALLOW => (
+                    "Allow",
+                    if has_confirm {
+                        COLORREF(0x00FF_FFFF)
+                    } else {
+                        COLORREF(0x009E_8E80)
+                    },
+                ),
+                BTN_STOP => ("Stop", COLORREF(0x0099_99FC)),
+                BTN_LAUNCHER => ("UI", COLORREF(0x00E8_D8CB)),
+                BTN_HIDE => ("×", COLORREF(0x00C2_B2A4)),
+                _ => ("", COLORREF(0x00FA_F7F5)),
+            };
+            draw_label(
+                mem_dc, bold_font, label, btn.x0, btn.y0, btn.x1, btn.y1, fg, true,
+            );
+        }
+
+        let _ = BitBlt(hdc, 0, 0, w, h, mem_dc, 0, 0, SRCCOPY);
+        SelectObject(mem_dc, old_bmp);
+        let _ = DeleteObject(dib);
+        let _ = DeleteDC(mem_dc);
     }
 
     unsafe extern "system" fn hud_wnd_proc(
@@ -392,17 +847,17 @@ mod windows_hud {
         lparam: LPARAM,
     ) -> LRESULT {
         match msg {
+            WM_ERASEBKGND => LRESULT(1),
             WM_HUD_WAKE => {
                 if let Some(state) = WIN_PILL_STATE.get() {
-                    let (visible, mode, quit) = {
+                    let (visible, quit) = {
                         let pill = state.lock().unwrap_or_else(|e| e.into_inner());
-                        (pill.visible, pill.mode, pill.quit)
+                        (pill.visible, pill.quit)
                     };
                     if quit {
                         PostQuitMessage(0);
                         return LRESULT(0);
                     }
-                    sync_mode_button_label(mode);
                     let _ = ShowWindow(
                         hwnd,
                         if visible {
@@ -411,7 +866,7 @@ mod windows_hud {
                             SW_HIDE
                         },
                     );
-                    let _ = InvalidateRect(hwnd, None, true);
+                    let _ = InvalidateRect(hwnd, None, false);
                 }
                 LRESULT(0)
             }
@@ -421,7 +876,7 @@ mod windows_hud {
                         let changed = {
                             let mut pill = state.lock().unwrap_or_else(|e| e.into_inner());
                             if let Some(banner) = pill.confirm_banner.as_mut() {
-                                if banner.tick(100) {
+                                if banner.tick(80) {
                                     pill.confirm_banner = None;
                                 }
                                 true
@@ -430,7 +885,7 @@ mod windows_hud {
                             }
                         };
                         if changed {
-                            let _ = InvalidateRect(hwnd, None, true);
+                            let _ = InvalidateRect(hwnd, None, false);
                         }
                     }
                 }
@@ -455,9 +910,44 @@ mod windows_hud {
                         pill.toggle_input_mode();
                         emit_line("hotkey toggle_input");
                     }
-                    let _ = InvalidateRect(hwnd, None, true);
+                    let _ = InvalidateRect(hwnd, None, false);
                 }
                 LRESULT(0)
+            }
+            WM_MOUSEMOVE => {
+                let x = (lparam.0 & 0xFFFF) as i16 as i32;
+                let y = ((lparam.0 >> 16) & 0xFFFF) as i16 as i32;
+                let hit = hit_test_button(x, y);
+                if HOVERED_BTN.swap(hit, Ordering::AcqRel) != hit {
+                    let _ = InvalidateRect(hwnd, None, false);
+                }
+                let mut tme = TRACKMOUSEEVENT {
+                    cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,
+                    dwFlags: TME_LEAVE,
+                    hwndTrack: hwnd,
+                    dwHoverTime: 0,
+                };
+                let _ = TrackMouseEvent(&mut tme);
+                LRESULT(0)
+            }
+            WM_MOUSELEAVE => {
+                if HOVERED_BTN.swap(BTN_NONE, Ordering::AcqRel) != BTN_NONE {
+                    let _ = InvalidateRect(hwnd, None, false);
+                }
+                LRESULT(0)
+            }
+            WM_SETCURSOR => {
+                let hovered = HOVERED_BTN.load(Ordering::Acquire);
+                let cursor_id = if hovered != BTN_NONE {
+                    IDC_HAND
+                } else {
+                    IDC_ARROW
+                };
+                if let Ok(cur) = LoadCursorW(None, cursor_id) {
+                    let _ = SetCursor(cur);
+                    return LRESULT(1);
+                }
+                DefWindowProcW(hwnd, msg, wparam, lparam)
             }
             WM_COMMAND => {
                 let control_id = (wparam.0 & 0xFFFF) as usize;
@@ -468,16 +958,22 @@ mod windows_hud {
                             state.lock().unwrap_or_else(|e| e.into_inner()).text_field_focused = true;
                         }
                         emit_line("editing begin");
+                        let _ = InvalidateRect(hwnd, None, false);
                     } else if notify_code == EN_KILLFOCUS {
                         if let Some(state) = WIN_PILL_STATE.get() {
                             state.lock().unwrap_or_else(|e| e.into_inner()).text_field_focused = false;
                         }
                         emit_line("editing end");
+                        let _ = InvalidateRect(hwnd, None, false);
                     }
-                    return LRESULT(0);
                 }
-                match control_id {
-                    ID_BTN_MODE => {
+                LRESULT(0)
+            }
+            WM_LBUTTONDOWN => {
+                let x = (lparam.0 & 0xFFFF) as i16 as i32;
+                let y = ((lparam.0 >> 16) & 0xFFFF) as i16 as i32;
+                match hit_test_button(x, y) {
+                    BTN_MODE => {
                         if let Some(state) = WIN_PILL_STATE.get() {
                             let new_mode = {
                                 let mut pill = state.lock().unwrap_or_else(|e| e.into_inner());
@@ -488,43 +984,65 @@ mod windows_hud {
                                 pill.set_mode(next);
                                 next
                             };
-                            sync_mode_button_label(new_mode);
                             emit_line(match new_mode {
                                 PillMode::Act => "mode act",
                                 PillMode::Guide => "mode guide",
                             });
-                            let _ = InvalidateRect(hwnd, None, true);
+                            let _ = InvalidateRect(hwnd, None, false);
                         }
                     }
-                    ID_BTN_ALLOW => {
+                    BTN_SPEED => {
+                        if let Some(state) = WIN_PILL_STATE.get() {
+                            let wire = {
+                                let mut pill = state.lock().unwrap_or_else(|e| e.into_inner());
+                                pill.cycle_speed();
+                                pill.speed_wire_name()
+                            };
+                            emit_line(&format!("speed {wire}"));
+                            let _ = InvalidateRect(hwnd, None, false);
+                        }
+                    }
+                    BTN_ALLOW => {
                         if let Some(state) = WIN_PILL_STATE.get() {
                             state.lock().unwrap_or_else(|e| e.into_inner()).confirm_banner = None;
                         }
                         emit_line("confirm");
-                        let _ = InvalidateRect(hwnd, None, true);
+                        let _ = InvalidateRect(hwnd, None, false);
                     }
-                    ID_BTN_STOP => {
+                    BTN_STOP => {
                         if let Some(state) = WIN_PILL_STATE.get() {
                             state.lock().unwrap_or_else(|e| e.into_inner()).confirm_banner = None;
                         }
                         emit_line("stop");
-                        let _ = InvalidateRect(hwnd, None, true);
+                        let _ = InvalidateRect(hwnd, None, false);
                     }
-                    ID_BTN_HIDE => {
+                    BTN_LAUNCHER => {
+                        emit_line("open_launcher");
+                    }
+                    BTN_HIDE => {
                         if let Some(state) = WIN_PILL_STATE.get() {
                             state.lock().unwrap_or_else(|e| e.into_inner()).visible = false;
                         }
                         emit_line("hotkey toggle");
                         let _ = ShowWindow(hwnd, SW_HIDE);
                     }
-                    _ => {}
+                    _ => {
+                        if INPUT_RECT.contains(x, y) {
+                            let raw = EDIT_HWND.load(Ordering::Acquire);
+                            if raw != 0 {
+                                let _ = SetFocus(HWND(raw as *mut std::ffi::c_void));
+                            }
+                        } else {
+                            let _ = ReleaseCapture();
+                            let _ = SendMessageW(
+                                hwnd,
+                                WM_NCLBUTTONDOWN,
+                                WPARAM(HTCAPTION as usize),
+                                LPARAM(0),
+                            );
+                        }
+                    }
                 }
-                LRESULT(0)
-            }
-            WM_LBUTTONDOWN => {
-                // Drag the pill by its top status strip; snaps horizontally on release.
-                let _ = ReleaseCapture();
-                let _ = SendMessageW(hwnd, WM_NCLBUTTONDOWN, WPARAM(HTCAPTION as usize), LPARAM(0));
                 LRESULT(0)
             }
             WM_EXITSIZEMOVE => {
@@ -554,7 +1072,7 @@ mod windows_hud {
             WM_CTLCOLOREDIT => {
                 let hdc = HDC(wparam.0 as *mut std::ffi::c_void);
                 SetTextColor(hdc, COLORREF(0x00FA_F7F5));
-                SetBkColor(hdc, COLORREF(0x0026_1B17));
+                SetBkColor(hdc, COLORREF(0x0026_1B16));
                 let brush_raw = EDIT_BG_BRUSH.load(Ordering::Acquire);
                 LRESULT(brush_raw)
             }
@@ -563,75 +1081,9 @@ mod windows_hud {
                 let hdc = BeginPaint(hwnd, &mut ps);
                 let mut rect = RECT::default();
                 let _ = GetClientRect(hwnd, &mut rect);
-
-                // Dark obsidian background RGB(14, 18, 28) -> COLORREF 0x001C120E
-                let bg_brush = CreateSolidBrush(COLORREF(0x001C_120E));
-                FillRect(hdc, &rect, bg_brush);
-                let _ = DeleteObject(bg_brush);
-
-                // Top accent bar (sky blue normal, amber countdown during confirmation)
-                let (header, progress_opt) = WIN_PILL_STATE
-                    .get()
-                    .map(|s| {
-                        let p = s.lock().unwrap_or_else(|e| e.into_inner());
-                        (
-                            p.formatted_header(),
-                            p.confirm_banner.as_ref().map(|b| b.progress()),
-                        )
-                    })
-                    .unwrap_or_else(|| ("[ACT] Control computer".to_owned(), None));
-
-                let bar_w = match progress_opt {
-                    Some(frac) => ((rect.right as f64) * frac).round() as i32,
-                    None => rect.right,
-                };
-                let bar_color = if progress_opt.is_some() {
-                    COLORREF(0x000B_9EF5) // amber RGB(245, 158, 11)
-                } else {
-                    COLORREF(0x00F8_BD38) // sky-400 RGB(56, 189, 248)
-                };
-                let bar_rect = RECT {
-                    left: 0,
-                    top: 0,
-                    right: bar_w.max(0),
-                    bottom: 3,
-                };
-                let bar_brush = CreateSolidBrush(bar_color);
-                FillRect(hdc, &bar_rect, bar_brush);
-                let _ = DeleteObject(bar_brush);
-
-                let font_raw = UI_FONT.load(Ordering::Acquire);
-                let prev_font = if font_raw != 0 {
-                    Some(SelectObject(hdc, HFONT(font_raw as *mut std::ffi::c_void)))
-                } else {
-                    None
-                };
-
-                let mut text_rect = RECT {
-                    left: 16,
-                    top: 6,
-                    right: rect.right - 16,
-                    bottom: 32,
-                };
-                let mut wide: Vec<u16> = header.encode_utf16().collect();
-                SetBkMode(hdc, TRANSPARENT);
-                SetTextColor(
-                    hdc,
-                    if progress_opt.is_some() {
-                        COLORREF(0x0047_D3FC)
-                    } else {
-                        COLORREF(0x00FA_F7F5)
-                    },
-                );
-                DrawTextW(
-                    hdc,
-                    &mut wide,
-                    &mut text_rect,
-                    DT_LEFT | DT_VCENTER | DT_SINGLELINE,
-                );
-                if let Some(old) = prev_font {
-                    SelectObject(hdc, old);
-                }
+                let w = (rect.right - rect.left).max(1);
+                let h = (rect.bottom - rect.top).max(1);
+                paint_capsule(hwnd, hdc, w, h);
                 let _ = EndPaint(hwnd, &ps);
                 LRESULT(0)
             }

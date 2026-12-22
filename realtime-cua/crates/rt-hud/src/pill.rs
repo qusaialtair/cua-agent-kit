@@ -66,6 +66,11 @@ impl ConfirmationBanner {
 pub enum HudCommand {
     Status(String),
     MicLevel(f32),
+    Latency {
+        ms: u64,
+        visual_kind: String,
+        prewarmed: bool,
+    },
     ConfirmPrompt { reason: String, countdown_ms: u64 },
     ClearConfirm,
     SetMode(PillMode),
@@ -87,6 +92,19 @@ impl HudCommand {
             if let Ok(val) = level.trim().parse::<f32>() {
                 return Some(Self::MicLevel(val.clamp(0.0, 1.0)));
             }
+        }
+        if let Some(rest) = trimmed.strip_prefix("latency ") {
+            let mut parts = rest.split_whitespace();
+            let ms = parts.next()?.parse::<u64>().ok()?;
+            let visual_kind = parts.next().unwrap_or("img").to_owned();
+            let prewarmed = parts
+                .next()
+                .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true") || v.eq_ignore_ascii_case("kv"));
+            return Some(Self::Latency {
+                ms,
+                visual_kind,
+                prewarmed,
+            });
         }
         if let Some(rest) = trimmed.strip_prefix("confirm_prompt ") {
             let mut parts = rest.splitn(2, ' ');
@@ -132,6 +150,9 @@ pub struct PillState {
     pub speed: PillSpeed,
     pub mic_muted: bool,
     pub mic_level: f32,
+    pub last_latency_ms: Option<u64>,
+    pub last_visual_kind: String,
+    pub last_prewarmed: bool,
     pub confirm_banner: Option<ConfirmationBanner>,
     pub draft_text: String,
     pub status_label: String,
@@ -151,9 +172,12 @@ impl Default for PillState {
             speed: PillSpeed::Balanced,
             mic_muted: false,
             mic_level: 0.0,
+            last_latency_ms: None,
+            last_visual_kind: String::new(),
+            last_prewarmed: false,
             confirm_banner: None,
             draft_text: String::new(),
-            status_label: "Control computer".to_owned(),
+            status_label: "Ready · Ctrl+Space".to_owned(),
             anchor_x_norm: 0.5,
             anchor_y_norm: 0.04,
             text_field_focused: false,
@@ -176,6 +200,15 @@ impl PillState {
                 } else {
                     level.clamp(0.0, 1.0)
                 };
+            }
+            HudCommand::Latency {
+                ms,
+                visual_kind,
+                prewarmed,
+            } => {
+                self.last_latency_ms = Some(ms);
+                self.last_visual_kind = visual_kind;
+                self.last_prewarmed = prewarmed;
             }
             HudCommand::ConfirmPrompt {
                 reason,
@@ -225,6 +258,43 @@ impl PillState {
 
     pub fn set_speed(&mut self, speed: PillSpeed) {
         self.speed = speed;
+    }
+
+    pub fn cycle_speed(&mut self) -> PillSpeed {
+        self.speed = match self.speed {
+            PillSpeed::Balanced => PillSpeed::Fast,
+            PillSpeed::Fast => PillSpeed::Deliberate,
+            PillSpeed::Deliberate => PillSpeed::Balanced,
+        };
+        self.speed
+    }
+
+    pub fn speed_short_label(&self) -> &'static str {
+        match self.speed {
+            PillSpeed::Fast => "Fast",
+            PillSpeed::Balanced => "Bal",
+            PillSpeed::Deliberate => "Slow",
+        }
+    }
+
+    pub fn speed_wire_name(&self) -> &'static str {
+        match self.speed {
+            PillSpeed::Fast => "fast",
+            PillSpeed::Balanced => "balanced",
+            PillSpeed::Deliberate => "deliberate",
+        }
+    }
+
+    pub fn latency_badge(&self) -> Option<String> {
+        let ms = self.last_latency_ms?;
+        let tag = if self.last_visual_kind.contains("video") {
+            "VID"
+        } else if self.last_prewarmed {
+            "KV"
+        } else {
+            "IMG"
+        };
+        Some(format!("{ms}ms · {tag}"))
     }
 
     pub fn drag_to(&mut self, x_norm: f64, y_norm: f64) {

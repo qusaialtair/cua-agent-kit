@@ -30,6 +30,7 @@ impl BrainServer {
 
     pub async fn accept(&self) -> anyhow::Result<BrainConnection> {
         let (stream, peer) = self.listener.accept().await?;
+        let _ = stream.set_nodelay(true);
         let ws = accept_async(stream).await?;
         tracing::info!(%peer, "body client connected");
         Ok(BrainConnection { ws })

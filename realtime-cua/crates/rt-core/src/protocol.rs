@@ -35,24 +35,24 @@ pub enum ActionSpeed {
 impl ActionSpeed {
     pub fn cursor_glide_ms(self) -> u64 {
         match self {
-            Self::Deliberate => 160,
-            Self::Balanced => 35,
+            Self::Deliberate => 140,
+            Self::Balanced => 16,
             Self::Fast => 0,
         }
     }
 
     pub fn click_dwell_ms(self) -> u64 {
         match self {
-            Self::Deliberate => 40,
-            Self::Balanced => 10,
-            Self::Fast => 2,
+            Self::Deliberate => 35,
+            Self::Balanced => 4,
+            Self::Fast => 1,
         }
     }
 
     pub fn post_action_beat_ms(self) -> u64 {
         match self {
-            Self::Deliberate => 120,
-            Self::Balanced => 20,
+            Self::Deliberate => 100,
+            Self::Balanced => 8,
             Self::Fast => 0,
         }
     }
@@ -242,6 +242,15 @@ pub enum BrainToBody {
         reason: String,
         countdown_ms: u64,
         observation_epoch: u64,
+    },
+    TurnTelemetry {
+        batch_seq: u64,
+        visual_kind: String,
+        elapsed_ms: u64,
+        ttfa_ms: Option<u64>,
+        prompt_tokens: Option<u64>,
+        completion_tokens: Option<u64>,
+        prewarmed: bool,
     },
     Error {
         code: String,
