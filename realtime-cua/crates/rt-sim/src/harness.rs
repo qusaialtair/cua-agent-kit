@@ -390,6 +390,7 @@ impl Rig {
                                                     ],
                                                 }).await;
                                             }
+                                            ReflexCommand::EnterAutoMode => guide_mode = false,
                                             ReflexCommand::EnterGuideMode => guide_mode = true,
                                             ReflexCommand::EnterActMode => guide_mode = false,
                                             ReflexCommand::ClearOverlay => {

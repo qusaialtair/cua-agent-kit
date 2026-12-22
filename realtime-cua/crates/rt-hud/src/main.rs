@@ -57,7 +57,7 @@ mod headless {
 /// status orb, live latency badge, and a seamless borderless steering input.
 #[cfg(target_os = "windows")]
 mod windows_hud {
-    use crate::pill::{HudCommand, PillMode, PillSpeed, PillState};
+    use crate::pill::{HudCommand, PillMode, PillState};
     use anyhow::Context;
     use std::io::{BufRead, Write};
     use std::sync::atomic::{AtomicI32, AtomicIsize, Ordering};
@@ -105,17 +105,16 @@ mod windows_hud {
     const HOTKEY_TOGGLE_HUD: i32 = 1;
     const HOTKEY_TOGGLE_INPUT: i32 = 2;
     const TIMER_COUNTDOWN: usize = 1;
-    const PILL_WIDTH: i32 = 724;
-    const PILL_HEIGHT: i32 = 82;
+    const PILL_WIDTH: i32 = 604;
+    const PILL_HEIGHT: i32 = 68;
 
     const ID_EDIT_INPUT: usize = 101;
     const BTN_NONE: i32 = 0;
-    const BTN_MODE: i32 = 1;
-    const BTN_SPEED: i32 = 2;
-    const BTN_ALLOW: i32 = 3;
-    const BTN_STOP: i32 = 4;
-    const BTN_LAUNCHER: i32 = 5;
-    const BTN_HIDE: i32 = 6;
+    const BTN_MIC_OR_ALLOW: i32 = 1;
+    const BTN_STOP: i32 = 2;
+    const BTN_LAUNCHER: i32 = 3;
+    const BTN_HIDE: i32 = 4;
+    const BTN_WAVEFORM: i32 = 5;
 
     #[derive(Clone, Copy)]
     struct PillButtonRect {
@@ -134,19 +133,25 @@ mod windows_hud {
 
     const INPUT_RECT: PillButtonRect = PillButtonRect {
         id: 0,
-        x0: 14,
-        y0: 40,
-        x1: 404,
-        y1: 70,
+        x0: 12,
+        y0: 32,
+        x1: 422,
+        y1: 58,
     };
 
-    const BUTTONS: [PillButtonRect; 6] = [
-        PillButtonRect { id: BTN_MODE, x0: 412, y0: 40, x1: 472, y1: 70 },
-        PillButtonRect { id: BTN_SPEED, x0: 478, y0: 40, x1: 528, y1: 70 },
-        PillButtonRect { id: BTN_ALLOW, x0: 534, y0: 40, x1: 590, y1: 70 },
-        PillButtonRect { id: BTN_STOP, x0: 596, y0: 40, x1: 646, y1: 70 },
-        PillButtonRect { id: BTN_LAUNCHER, x0: 652, y0: 40, x1: 682, y1: 70 },
-        PillButtonRect { id: BTN_HIDE, x0: 688, y0: 40, x1: 712, y1: 70 },
+    const WAVEFORM_RECT: PillButtonRect = PillButtonRect {
+        id: BTN_WAVEFORM,
+        x0: 30,
+        y0: 6,
+        x1: 64,
+        y1: 26,
+    };
+
+    const BUTTONS: [PillButtonRect; 4] = [
+        PillButtonRect { id: BTN_MIC_OR_ALLOW, x0: 428, y0: 32, x1: 482, y1: 58 },
+        PillButtonRect { id: BTN_STOP, x0: 488, y0: 32, x1: 534, y1: 58 },
+        PillButtonRect { id: BTN_LAUNCHER, x0: 540, y0: 32, x1: 566, y1: 58 },
+        PillButtonRect { id: BTN_HIDE, x0: 572, y0: 32, x1: 594, y1: 58 },
     ];
 
     static WIN_PILL_STATE: OnceLock<Arc<Mutex<PillState>>> = OnceLock::new();
@@ -228,9 +233,9 @@ mod windows_hud {
                 w!(""),
                 WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | ES_AUTOHSCROLL as u32),
                 INPUT_RECT.x0 + 10,
-                INPUT_RECT.y0 + 6,
+                INPUT_RECT.y0 + 4,
                 (INPUT_RECT.x1 - INPUT_RECT.x0) - 20,
-                19,
+                18,
                 hwnd,
                 HMENU(ID_EDIT_INPUT as *mut std::ffi::c_void),
                 hinstance,
@@ -390,6 +395,9 @@ mod windows_hud {
     }
 
     fn hit_test_button(x: i32, y: i32) -> i32 {
+        if WAVEFORM_RECT.contains(x, y) {
+            return BTN_WAVEFORM;
+        }
         for btn in &BUTTONS {
             if btn.contains(x, y) {
                 return btn.id;
@@ -595,8 +603,14 @@ mod windows_hud {
         // 3. Glowing status orb (left top strip)
         let orb_rgb = if confirm_progress.is_some() {
             [245, 158, 11]
+        } else if state_snap.mode == PillMode::Guide
+            && (state_snap.status_label.contains("Guiding")
+                || state_snap.status_label.contains("Analyzing"))
+        {
+            [45, 212, 191]
         } else if state_snap.status_label.contains("Thinking")
-            || state_snap.status_label.contains("Analyzing")
+            || state_snap.status_label.contains("Working")
+            || state_snap.status_label.contains("Transcribing")
             || state_snap.status_label.contains("Clicking")
             || state_snap.status_label.contains("Typing")
         {
@@ -608,68 +622,36 @@ mod windows_hud {
         } else {
             [52, 211, 153]
         };
-        fill_circle_aa(buf, w, h, 22.0, 20.0, 8.0, orb_rgb, 0.22);
-        fill_circle_aa(buf, w, h, 22.0, 20.0, 4.2, orb_rgb, 1.0);
+        fill_circle_aa(buf, w, h, 20.0, 16.0, 7.5, orb_rgb, 0.22);
+        fill_circle_aa(buf, w, h, 20.0, 16.0, 3.8, orb_rgb, 1.0);
 
-        // 4. Compact mode badge pill (ACT / GUIDE)
-        let (badge_bg, badge_border, badge_fg, badge_text) = match state_snap.mode {
-            PillMode::Act => ([22, 42, 62], [56, 189, 248], COLORREF(0x00FC_D47D), "ACT"),
-            PillMode::Guide => ([18, 48, 46], [45, 212, 191], COLORREF(0x00D4_EA5E), "GUIDE"),
-        };
-        fill_rounded_rect_aa(
-            buf,
-            w,
-            h,
-            34,
-            11,
-            84,
-            29,
-            8.0,
-            badge_bg,
-            0.95,
-            Some((badge_border, 0.45)),
-        );
-
-        // 5. Smooth 5-bar live voice waveform
+        // 4. Interactive 5-bar live rounded voice waveform (click to mute/unmute)
         let bars = state_snap.waveform_bars();
         for (idx, &v) in bars.iter().enumerate() {
-            let bx = 94 + (idx as i32) * 5;
-            let bh = (3.0 + v * 13.0).round() as i32;
-            let by0 = 20 - bh / 2;
+            let bx = 35 + (idx as i32) * 5;
+            let bh = (3.0 + v * 11.0).round() as i32;
+            let by0 = 16 - bh / 2;
             let by1 = by0 + bh;
             let bar_col = if state_snap.mic_muted {
-                [72, 82, 102]
+                [66, 74, 92]
             } else if v > 0.08 {
                 [56, 189, 248]
+            } else if hovered == BTN_WAVEFORM {
+                [148, 163, 184]
             } else {
                 [90, 104, 128]
             };
             fill_rounded_rect_aa(buf, w, h, bx, by0, bx + 2, by1, 1.2, bar_col, 0.95, None);
         }
 
-        // 6. Latency telemetry chip (top-right)
-        let latency_badge = state_snap.latency_badge();
-        if latency_badge.is_some() {
-            fill_rounded_rect_aa(
-                buf,
-                w,
-                h,
-                w - 116,
-                11,
-                w - 14,
-                29,
-                8.0,
-                [24, 30, 44],
-                0.95,
-                Some(([62, 76, 102], 0.55)),
-            );
-        }
+        // 5. Subtle micro-latency readout (no noisy tags)
+        let latency_text = state_snap.last_latency_ms.map(|ms| format!("{ms}ms"));
 
-        // 7. Rounded dark input well with focus highlight ring
+        // 6. Rounded dark input well with subtle focus ring
         let input_border = if state_snap.text_field_focused {
             ([56, 189, 248], 0.85)
         } else {
-            ([48, 59, 80], 0.70)
+            ([44, 54, 74], 0.70)
         };
         fill_rounded_rect_aa(
             buf,
@@ -679,72 +661,48 @@ mod windows_hud {
             INPUT_RECT.y0,
             INPUT_RECT.x1,
             INPUT_RECT.y1,
-            14.0,
-            [22, 27, 38],
+            13.0,
+            [20, 25, 36],
             1.0,
             Some(input_border),
         );
 
-        // 8. Custom anti-aliased pill buttons
+        // 7. Minimalist Skydive controls (Mic/Allow, Stop, •••, ×)
         let has_confirm = state_snap.confirm_banner.is_some();
         for btn in &BUTTONS {
             let is_hover = hovered == btn.id;
-            let (bg, border, _fg) = match btn.id {
-                BTN_MODE => match state_snap.mode {
-                    PillMode::Act => (
-                        if is_hover { [30, 56, 82] } else { [22, 42, 62] },
-                        ([56, 189, 248], if is_hover { 0.85 } else { 0.45 }),
-                        COLORREF(0x00FA_F7F5),
-                    ),
-                    PillMode::Guide => (
-                        if is_hover { [24, 66, 62] } else { [18, 48, 46] },
-                        ([45, 212, 191], if is_hover { 0.85 } else { 0.50 }),
-                        COLORREF(0x00FA_F7F5),
-                    ),
-                },
-                BTN_SPEED => {
-                    let accent = match state_snap.speed {
-                        PillSpeed::Fast => [56, 189, 248],
-                        PillSpeed::Balanced => [148, 163, 184],
-                        PillSpeed::Deliberate => [245, 158, 11],
-                    };
-                    (
-                        if is_hover { [38, 46, 64] } else { [27, 33, 48] },
-                        (accent, if is_hover { 0.80 } else { 0.40 }),
-                        COLORREF(0x00FA_F7F5),
-                    )
-                }
-                BTN_ALLOW => {
+            let (bg, border) = match btn.id {
+                BTN_MIC_OR_ALLOW => {
                     if has_confirm {
                         (
                             if is_hover { [180, 110, 12] } else { [146, 88, 10] },
                             ([251, 191, 36], 0.95),
-                            COLORREF(0x00FF_FFFF),
+                        )
+                    } else if state_snap.mic_muted {
+                        (
+                            if is_hover { [42, 48, 64] } else { [24, 29, 40] },
+                            ([78, 90, 114], if is_hover { 0.70 } else { 0.35 }),
                         )
                     } else {
                         (
-                            if is_hover { [38, 46, 64] } else { [26, 32, 45] },
-                            ([64, 78, 102], if is_hover { 0.70 } else { 0.35 }),
-                            COLORREF(0x00B8_A394),
+                            if is_hover { [24, 52, 64] } else { [18, 38, 48] },
+                            ([56, 189, 248], if is_hover { 0.80 } else { 0.42 }),
                         )
                     }
                 }
                 BTN_STOP => (
-                    if is_hover { [98, 28, 38] } else { [62, 22, 30] },
-                    ([248, 113, 113], if is_hover { 0.90 } else { 0.50 }),
-                    COLORREF(0x00A5_A5FC),
+                    if is_hover { [98, 28, 38] } else { [56, 20, 28] },
+                    ([248, 113, 113], if is_hover { 0.90 } else { 0.48 }),
                 ),
                 BTN_LAUNCHER => (
-                    if is_hover { [42, 52, 72] } else { [27, 33, 48] },
-                    ([82, 98, 126], if is_hover { 0.75 } else { 0.35 }),
-                    COLORREF(0x00E8_D8CB),
+                    if is_hover { [40, 50, 68] } else { [24, 30, 44] },
+                    ([78, 92, 118], if is_hover { 0.75 } else { 0.32 }),
                 ),
                 BTN_HIDE => (
-                    if is_hover { [46, 54, 72] } else { [24, 29, 42] },
-                    ([74, 86, 110], if is_hover { 0.70 } else { 0.30 }),
-                    COLORREF(0x00B8_A394),
+                    if is_hover { [42, 50, 66] } else { [22, 27, 38] },
+                    ([70, 82, 104], if is_hover { 0.70 } else { 0.28 }),
                 ),
-                _ => ([28, 34, 48], ([64, 76, 98], 0.4), COLORREF(0x00FA_F7F5)),
+                _ => ([24, 30, 44], ([64, 76, 98], 0.35)),
             };
             fill_rounded_rect_aa(
                 buf,
@@ -754,19 +712,17 @@ mod windows_hud {
                 btn.y0,
                 btn.x1,
                 btn.y1,
-                14.0,
+                13.0,
                 bg,
                 0.98,
                 Some(border),
             );
         }
 
-        // 9. Crisp ClearType typography on top of the DIB
+        // 8. Crisp ClearType typography on top of the DIB
         let ui_font = HFONT(UI_FONT.load(Ordering::Acquire) as *mut std::ffi::c_void);
         let bold_font = HFONT(BOLD_FONT.load(Ordering::Acquire) as *mut std::ffi::c_void);
         let small_font = HFONT(SMALL_FONT.load(Ordering::Acquire) as *mut std::ffi::c_void);
-
-        draw_label(mem_dc, small_font, badge_text, 34, 11, 84, 29, badge_fg, true);
 
         let status_text = if let Some(banner) = &state_snap.confirm_banner {
             let secs = (banner.remaining_ms as f64 / 1000.0).ceil() as u64;
@@ -774,59 +730,52 @@ mod windows_hud {
         } else {
             state_snap.status_label.clone()
         };
-        let status_right = if latency_badge.is_some() { w - 124 } else { w - 16 };
+        let status_right = if latency_text.is_some() { w - 68 } else { w - 14 };
         let status_color = if has_confirm {
-            COLORREF(0x0047_D3FC) // warm amber
+            COLORREF(0x0047_D3FC)
         } else {
-            COLORREF(0x00F4_ECE6)
+            COLORREF(0x00EC_E6DF)
         };
         draw_label(
             mem_dc,
             ui_font,
             &status_text,
-            124,
-            8,
+            68,
+            5,
             status_right,
-            32,
+            27,
             status_color,
             false,
         );
 
-        if let Some(badge) = &latency_badge {
+        if let Some(ms_label) = &latency_text {
             draw_label(
                 mem_dc,
                 small_font,
-                badge,
-                w - 116,
-                11,
-                w - 14,
-                29,
-                COLORREF(0x00E8_C994),
+                ms_label,
+                w - 64,
+                6,
+                w - 12,
+                26,
+                COLORREF(0x00B4_9E86),
                 true,
             );
         }
 
-        // Button captions
-        let mode_caption = match state_snap.mode {
-            PillMode::Act => "Act",
-            PillMode::Guide => "Guide",
-        };
-        let speed_caption = state_snap.speed_short_label();
         for btn in &BUTTONS {
             let (label, fg) = match btn.id {
-                BTN_MODE => (mode_caption, COLORREF(0x00FA_F7F5)),
-                BTN_SPEED => (speed_caption, COLORREF(0x00EC_E2D8)),
-                BTN_ALLOW => (
-                    "Allow",
+                BTN_MIC_OR_ALLOW => {
                     if has_confirm {
-                        COLORREF(0x00FF_FFFF)
+                        ("Allow", COLORREF(0x00FF_FFFF))
+                    } else if state_snap.mic_muted {
+                        ("Muted", COLORREF(0x009A_8A7E))
                     } else {
-                        COLORREF(0x009E_8E80)
-                    },
-                ),
+                        ("Mic", COLORREF(0x00FC_D47D))
+                    }
+                }
                 BTN_STOP => ("Stop", COLORREF(0x0099_99FC)),
-                BTN_LAUNCHER => ("UI", COLORREF(0x00E8_D8CB)),
-                BTN_HIDE => ("×", COLORREF(0x00C2_B2A4)),
+                BTN_LAUNCHER => ("•••", COLORREF(0x00D8_C8BC)),
+                BTN_HIDE => ("×", COLORREF(0x00B8_A89B)),
                 _ => ("", COLORREF(0x00FA_F7F5)),
             };
             draw_label(
@@ -973,40 +922,32 @@ mod windows_hud {
                 let x = (lparam.0 & 0xFFFF) as i16 as i32;
                 let y = ((lparam.0 >> 16) & 0xFFFF) as i16 as i32;
                 match hit_test_button(x, y) {
-                    BTN_MODE => {
+                    BTN_WAVEFORM => {
                         if let Some(state) = WIN_PILL_STATE.get() {
-                            let new_mode = {
-                                let mut pill = state.lock().unwrap_or_else(|e| e.into_inner());
-                                let next = match pill.mode {
-                                    PillMode::Act => PillMode::Guide,
-                                    PillMode::Guide => PillMode::Act,
-                                };
-                                pill.set_mode(next);
-                                next
-                            };
-                            emit_line(match new_mode {
-                                PillMode::Act => "mode act",
-                                PillMode::Guide => "mode guide",
-                            });
-                            let _ = InvalidateRect(hwnd, None, false);
+                            state.lock().unwrap_or_else(|e| e.into_inner()).toggle_mic();
                         }
+                        emit_line("mic_toggle");
+                        let _ = InvalidateRect(hwnd, None, false);
                     }
-                    BTN_SPEED => {
-                        if let Some(state) = WIN_PILL_STATE.get() {
-                            let wire = {
-                                let mut pill = state.lock().unwrap_or_else(|e| e.into_inner());
-                                pill.cycle_speed();
-                                pill.speed_wire_name()
-                            };
-                            emit_line(&format!("speed {wire}"));
-                            let _ = InvalidateRect(hwnd, None, false);
+                    BTN_MIC_OR_ALLOW => {
+                        let had_confirm = WIN_PILL_STATE
+                            .get()
+                            .map(|s| {
+                                let mut pill = s.lock().unwrap_or_else(|e| e.into_inner());
+                                if pill.confirm_banner.is_some() {
+                                    pill.confirm_banner = None;
+                                    true
+                                } else {
+                                    pill.toggle_mic();
+                                    false
+                                }
+                            })
+                            .unwrap_or(false);
+                        if had_confirm {
+                            emit_line("confirm");
+                        } else {
+                            emit_line("mic_toggle");
                         }
-                    }
-                    BTN_ALLOW => {
-                        if let Some(state) = WIN_PILL_STATE.get() {
-                            state.lock().unwrap_or_else(|e| e.into_inner()).confirm_banner = None;
-                        }
-                        emit_line("confirm");
                         let _ = InvalidateRect(hwnd, None, false);
                     }
                     BTN_STOP => {

@@ -73,7 +73,7 @@ pub struct BodyArgs {
     #[arg(long, default_value_t = 9444)]
     pub brain_port: u16,
     /// Action execution profile: deliberate | balanced | fast
-    #[arg(long, default_value = "balanced")]
+    #[arg(long, default_value = "fast")]
     pub speed: String,
     /// Start in Guide Mode (draw annotations instead of clicking)
     #[arg(long, default_value_t = false)]
@@ -84,8 +84,8 @@ pub struct BodyArgs {
     /// Explicitly opt into executing `DesktopCommand::Shell` fast-path commands
     #[arg(long, default_value_t = false)]
     pub allow_shell: bool,
-    /// Semantic browser fast-path backend (`none`, `cua-driver`, `agent-browser`).
-    #[arg(long, default_value = "none")]
+    /// Semantic browser fast-path backend (`auto`, `cua-driver`, `agent-browser`, `none`).
+    #[arg(long, default_value = "auto")]
     pub browser_fast_path: String,
     /// Socket or Windows named pipe path for `cua-driver` when `--browser-fast-path cua-driver` is used.
     #[arg(long)]
@@ -150,7 +150,7 @@ pub struct SkydiveArgs {
     #[arg(long, default_value_t = 2.0)]
     pub video_fps: f64,
     /// Action execution profile: deliberate | balanced | fast
-    #[arg(long, default_value = "balanced")]
+    #[arg(long, default_value = "fast")]
     pub speed: String,
     /// Start in Guide Mode (draw click-through annotations instead of clicking)
     #[arg(long, default_value_t = false)]
@@ -161,8 +161,8 @@ pub struct SkydiveArgs {
     /// Opt into Shell fast-path commands
     #[arg(long, default_value_t = false)]
     pub allow_shell: bool,
-    /// Semantic browser fast-path backend (`none`, `cua-driver`, `agent-browser`).
-    #[arg(long, default_value = "none")]
+    /// Semantic browser fast-path backend (`auto`, `cua-driver`, `agent-browser`, `none`).
+    #[arg(long, default_value = "auto")]
     pub browser_fast_path: String,
     /// Socket or Windows named pipe path for `cua-driver` when `--browser-fast-path cua-driver` is used.
     #[arg(long)]
@@ -221,9 +221,9 @@ pub struct LauncherArgs {
     /// Serve the Launcher API without automatically opening an app window.
     #[arg(long, default_value_t = false)]
     pub no_browser: bool,
-    /// Immediately start the floating Skydive pill & engine when the Launcher boots.
+    /// Do not automatically start the floating Skydive pill & engine on Launcher boot.
     #[arg(long, default_value_t = false)]
-    pub autostart: bool,
+    pub no_autostart: bool,
     #[arg(long, default_value = "127.0.0.1")]
     pub qwen4_host: String,
     #[arg(long, default_value_t = 8080)]

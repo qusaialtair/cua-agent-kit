@@ -29,7 +29,7 @@ use rt_overlay::{platform_overlay, OverlayBackend};
 use rt_safety::{tier1_command_decision, SafetyDecision, SafetyPolicy};
 use rt_transport::server::IncomingBodyPacket;
 use rt_transport::{BinaryFrame, BodyClient, BrainServer};
-use rt_voice::{route_reflex, ReflexCommand};
+use rt_voice::{infer_guide_intent, route_reflex, ReflexCommand};
 use std::io::BufRead;
 use std::path::PathBuf;
 use std::process::Stdio;
@@ -431,6 +431,8 @@ pub async fn run_brain_on_server(server: BrainServer, args: BrainArgs) -> anyhow
         };
         let mut current_intent_epoch: u64 = 0;
         let mut batch_seq: u64 = 0;
+        // `mode_lock`: None = fully automatic intent-driven Act/Guide per turn!
+        let mut mode_lock: Option<bool> = None;
         let mut guide_mode = false;
         let mut history: Vec<String> = Vec::new();
         let mut session_history = Qwen4SessionHistory::default();
@@ -613,8 +615,9 @@ pub async fn run_brain_on_server(server: BrainServer, args: BrainArgs) -> anyhow
                                     }
                                 }
                                 BodyToBrain::ModeChanged { guide_mode: next } => {
+                                    mode_lock = Some(next);
                                     guide_mode = next;
-                                    tracing::info!(guide_mode, "switched brain mode");
+                                    tracing::info!(guide_mode, "locked brain mode");
                                 }
                                 BodyToBrain::SpeedChanged { speed } => {
                                     tracing::info!(?speed, "body speed changed");
@@ -789,7 +792,16 @@ pub async fn run_brain_on_server(server: BrainServer, args: BrainArgs) -> anyhow
                                                     ],
                                                 }).await;
                                             }
+                                            ReflexCommand::EnterAutoMode => {
+                                                mode_lock = None;
+                                                guide_mode = false;
+                                                let _ = out_tx.send(BrainToBody::LabelUpdated {
+                                                    label_id: "mode".to_owned(),
+                                                    title: "Auto mode active".to_owned(),
+                                                }).await;
+                                            }
                                             ReflexCommand::EnterGuideMode => {
+                                                mode_lock = Some(true);
                                                 guide_mode = true;
                                                 let _ = out_tx.send(BrainToBody::LabelUpdated {
                                                     label_id: "mode".to_owned(),
@@ -797,6 +809,7 @@ pub async fn run_brain_on_server(server: BrainServer, args: BrainArgs) -> anyhow
                                                 }).await;
                                             }
                                             ReflexCommand::EnterActMode => {
+                                                mode_lock = Some(false);
                                                 guide_mode = false;
                                                 let _ = out_tx.send(BrainToBody::LabelUpdated {
                                                     label_id: "mode".to_owned(),
@@ -829,6 +842,9 @@ pub async fn run_brain_on_server(server: BrainServer, args: BrainArgs) -> anyhow
                                     if let Some(handle) = inflight_plan.take() {
                                         handle.abort();
                                     }
+                                    // Automatic intent-driven mode: when unlocked (default),
+                                    // infer Guide vs Act naturally from what the user asked!
+                                    guide_mode = mode_lock.unwrap_or_else(|| infer_guide_intent(&text));
                                     batch_seq += 1;
                                     active_goal = Some(ActiveGoal {
                                         intent_epoch,
@@ -980,6 +996,7 @@ fn spawn_hud_bridge(
     approval_tx: mpsc::UnboundedSender<ApprovalReply>,
     mode_tx: mpsc::UnboundedSender<bool>,
     speed_tx: mpsc::UnboundedSender<ActionSpeed>,
+    mic_muted: Arc<std::sync::atomic::AtomicBool>,
     launcher_url: Option<String>,
     monitor: Arc<InputMonitorState>,
 ) -> Option<HudProcessHandle> {
@@ -1033,6 +1050,9 @@ fn spawn_hud_bridge(
                 let _ = mode_tx.send(false);
             } else if let Some(val) = trimmed.strip_prefix("speed ") {
                 let _ = speed_tx.send(parse_speed(val));
+            } else if trimmed == "mic_toggle" || trimmed == "hotkey toggle_input" {
+                let prev = mic_muted.load(std::sync::atomic::Ordering::Relaxed);
+                mic_muted.store(!prev, std::sync::atomic::Ordering::Relaxed);
             } else if trimmed == "open_launcher" {
                 if let Some(url) = &launcher_url {
                     crate::launcher::open_launcher_window(url);
@@ -1147,6 +1167,7 @@ pub async fn run_body_with_hooks(
     let (mode_tx, mut mode_rx) = mpsc::unbounded_channel::<bool>();
     let (speed_ev_tx, mut speed_ev_rx) = mpsc::unbounded_channel::<ActionSpeed>();
     let (live_speed_tx, live_speed_rx) = watch::channel(speed);
+    let mic_muted = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let force_frame = Arc::new(Mutex::new(false));
     let body_sink: Arc<dyn BodyEventSink> = Arc::new(ChannelBodyEventSink {
         tx: ev_tx,
@@ -1161,6 +1182,7 @@ pub async fn run_body_with_hooks(
             approval_tx.clone(),
             mode_tx.clone(),
             speed_ev_tx.clone(),
+            Arc::clone(&mic_muted),
             hooks.launcher_url.clone(),
             Arc::clone(&monitor),
         )
@@ -1267,7 +1289,7 @@ pub async fn run_body_with_hooks(
 
     let browser_controller: Option<Arc<dyn BrowserController>> =
         match args.browser_fast_path.trim().to_ascii_lowercase().as_str() {
-            "cua-driver" | "cua_driver" | "driver" => {
+            "auto" | "cua-driver" | "cua_driver" | "driver" => {
                 let sock = args
                     .cua_driver_socket
                     .clone()
@@ -1278,11 +1300,15 @@ pub async fn run_body_with_hooks(
                         Some(Arc::new(ctrl) as Arc<dyn BrowserController>)
                     }
                     Err(err) => {
-                        tracing::warn!(
-                            socket = %sock,
-                            %err,
-                            "cua-driver browser fast-path unavailable; continuing without browser controller"
-                        );
+                        if args.browser_fast_path.eq_ignore_ascii_case("auto") {
+                            tracing::debug!(socket = %sock, %err, "auto browser fast-path: cua-driver offline");
+                        } else {
+                            tracing::warn!(
+                                socket = %sock,
+                                %err,
+                                "cua-driver browser fast-path unavailable; continuing without browser controller"
+                            );
+                        }
                         None
                     }
                 }
@@ -1360,7 +1386,6 @@ pub async fn run_body_with_hooks(
                 },
                 vad: rt_voice::VadConfig::default(),
             };
-            let mic_muted = Arc::new(std::sync::atomic::AtomicBool::new(false));
             let (mic_tx, mut mic_rx) = mpsc::channel::<Vec<i16>>(64);
             match rt_voice::audio_io::live::start_live_mic(Arc::clone(&mic_muted), mic_tx) {
                 Ok(mic_stream) => {
@@ -1406,6 +1431,8 @@ pub async fn run_body_with_hooks(
                     let voice_input = Arc::clone(&input);
                     let voice_overlay = Arc::clone(&overlay_backend);
                     let voice_hud = hud_tx.clone();
+                    let voice_events = hooks.event_tx.clone();
+                    let _ = voice_hud.send("status Listening · Ctrl+Space".to_owned());
                     let mic_task = tokio::spawn(async move {
                         let _keep_mic = mic_stream;
                         let mut next_intent_epoch = 1000u64;
@@ -1414,10 +1441,12 @@ pub async fn run_body_with_hooks(
                             let _ = voice_hud.send(format!("mic_level {level:.3}"));
                             let (_vad_ev, maybe_wav) = pipeline.push_audio_frame(&frame);
                             if let Some(wav) = maybe_wav {
+                                let _ = voice_hud.send("status Transcribing…".to_owned());
                                 match pipeline.process_utterance_wav(&wav).await {
                                     Ok(rt_voice::VoiceTurnOutcome::Reflex(ReflexCommand::Stop)) => {
                                         let _ = voice_input.release_all();
                                         voice_overlay.apply(OverlayCommand::ClearAll);
+                                        let _ = voice_hud.send("status Stopped".to_owned());
                                         voice_sink.send_body_event(BodyToBrain::StopRequested {
                                             reason: "voice reflex stop".to_owned(),
                                         });
@@ -1426,11 +1455,21 @@ pub async fn run_body_with_hooks(
                                         ReflexCommand::ClearOverlay,
                                     )) => {
                                         voice_overlay.apply(OverlayCommand::ClearAll);
+                                        let _ = voice_hud.send("status Listening · Ctrl+Space".to_owned());
                                     }
                                     Ok(rt_voice::VoiceTurnOutcome::Reflex(other)) => {
                                         tracing::info!(?other, "handled local voice reflex");
                                     }
-                                    Ok(rt_voice::VoiceTurnOutcome::Intent { text, .. }) => {
+                                    Ok(rt_voice::VoiceTurnOutcome::Intent { text, language }) => {
+                                        let _ = voice_hud.send(format!("status Heard: {text}"));
+                                        emit_launcher_event(
+                                            &voice_events,
+                                            serde_json::json!({
+                                                "kind": "voice_transcript",
+                                                "text": text,
+                                                "language": language,
+                                            }),
+                                        );
                                         voice_sink.send_body_event(BodyToBrain::UserIntent {
                                             intent_epoch: next_intent_epoch,
                                             source: "voice".to_owned(),
@@ -1438,9 +1477,12 @@ pub async fn run_body_with_hooks(
                                         });
                                         next_intent_epoch += 1;
                                     }
-                                    Ok(rt_voice::VoiceTurnOutcome::Empty) => {}
+                                    Ok(rt_voice::VoiceTurnOutcome::Empty) => {
+                                        let _ = voice_hud.send("status Listening · Ctrl+Space".to_owned());
+                                    }
                                     Err(err) => {
-                                        tracing::warn!(%err, "ASR transcription failed");
+                                        tracing::debug!(%err, "ASR transcription skipped (endpoint offline?)");
+                                        let _ = voice_hud.send("status Ready · Ctrl+Space".to_owned());
                                     }
                                 }
                             }
@@ -1559,7 +1601,9 @@ pub async fn run_body_with_hooks(
                 let epoch = next_intent_epoch;
                 next_intent_epoch += 1;
                 let _ = intent_tx.send(epoch);
-                let _ = hud_tx.send(format!("status Goal: {goal_text}"));
+                let auto_guide = infer_guide_intent(&goal_text);
+                let _ = hud_tx.send(if auto_guide { "mode guide" } else { "mode act" }.to_owned());
+                let _ = hud_tx.send(format!("status {}", if auto_guide { "Guiding…" } else { "Working…" }));
                 if let Err(err) = client.send_control(&BodyToBrain::UserIntent {
                     intent_epoch: epoch,
                     source: "typed".to_owned(),

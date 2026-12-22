@@ -59,11 +59,11 @@ impl Default for SessionSettings {
             guide_mode: false,
             dry_run: false,
             allow_shell: false,
-            browser_fast_path: "cua-driver".to_owned(),
+            browser_fast_path: "auto".to_owned(),
             max_capture_width: 960,
             no_hud: false,
             no_overlay: false,
-            voice: false,
+            voice: true,
             blocked_apps: Vec::new(),
             confirm_apps: Vec::new(),
         }
@@ -210,7 +210,19 @@ pub async fn run_launcher(args: LauncherArgs) -> anyhow::Result<()> {
         });
     }
 
-    if args.autostart {
+    // Auto-start Cohere Transcribe 2 Nano CPU ASR (:8091, 0 MB VRAM) in the
+    // background if offline so voice works seamlessly out-of-the-box.
+    tokio::task::spawn_blocking(|| {
+        if !probe_asr_endpoint("127.0.0.1", 8091)
+            .get("online")
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+        {
+            let _ = trigger_local_model_script("cohere_asr");
+        }
+    });
+
+    if !args.no_autostart {
         let _ = start_session_inner(&state, None, None).await;
     }
 
@@ -349,18 +361,81 @@ fn probe_local_llm(host: &str, port: u16) -> Value {
     }
 }
 
+fn probe_asr_endpoint(host: &str, port: u16) -> Value {
+    let url = format!("http://{host}:{port}/health");
+    let t0 = Instant::now();
+    match ureq::get(&url)
+        .config()
+        .timeout_global(Some(Duration::from_millis(500)))
+        .build()
+        .call()
+    {
+        Ok(mut resp) => {
+            let body = resp.body_mut().read_to_string().unwrap_or_default();
+            let parsed: Value = serde_json::from_str(&body).unwrap_or_default();
+            json!({
+                "online": true,
+                "model": parsed.get("model").and_then(Value::as_str).unwrap_or("cohere-transcribe-2-nano"),
+                "backend": parsed.get("backend").and_then(Value::as_str).unwrap_or("onnx-int8-cpu"),
+                "latency_ms": t0.elapsed().as_millis() as u64,
+            })
+        }
+        Err(_) => json!({
+            "online": false,
+            "model": "cohere-transcribe-2-nano",
+            "backend": "onnx-int8-cpu",
+            "latency_ms": null,
+        }),
+    }
+}
+
+fn find_cohere_asr_script() -> Option<String> {
+    let candidates = [
+        r"D:\cua-agent-kit\services\cohere_asr_server.py",
+        "services/cohere_asr_server.py",
+        "../services/cohere_asr_server.py",
+    ];
+    for c in candidates {
+        if Path::new(c).exists() {
+            return Some(c.to_owned());
+        }
+    }
+    None
+}
+
 fn available_model_scripts() -> Value {
     let qwen4 = Path::new(r"D:\inference-launchers\start-qwen4.ps1").exists();
     let mistral = Path::new(r"D:\inference-launchers\start-mistral-nemochonk.ps1").exists();
     let stop = Path::new(r"D:\inference-launchers\stop-inference.ps1").exists();
+    let cohere_asr = find_cohere_asr_script().is_some();
     json!({
         "qwen4": qwen4,
         "mistral": mistral,
         "stop": stop,
+        "cohere_asr": cohere_asr,
     })
 }
 
 fn trigger_local_model_script(action: &str) -> Value {
+    if action == "cohere_asr" {
+        if let Some(script) = find_cohere_asr_script() {
+            let mut cmd = StdCommand::new(if cfg!(windows) { "python" } else { "python3" });
+            cmd.args([&script, "--host", "127.0.0.1", "--port", "8091"])
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null());
+            #[cfg(windows)]
+            {
+                use std::os::windows::process::CommandExt;
+                cmd.creation_flags(0x0800_0000);
+            }
+            return match cmd.spawn() {
+                Ok(_) => json!({"ok": true, "action": "cohere_asr", "script": script}),
+                Err(err) => json!({"ok": false, "error": err.to_string()}),
+            };
+        }
+        return json!({"ok": false, "error": "services/cohere_asr_server.py not found"});
+    }
     #[cfg(target_os = "windows")]
     {
         let script = match action {
@@ -488,15 +563,18 @@ async fn handle_http_client(
             };
             let host = settings.qwen4_host.clone();
             let port = settings.qwen4_port;
-            let llm = tokio::task::spawn_blocking(move || probe_local_llm(&host, port))
-                .await
-                .unwrap_or_else(|_| json!({"online": false}));
+            let (llm, asr) = tokio::task::spawn_blocking(move || {
+                (probe_local_llm(&host, port), probe_asr_endpoint("127.0.0.1", 8091))
+            })
+            .await
+            .unwrap_or_else(|_| (json!({"online": false}), json!({"online": false})));
             json!({
                 "running": running,
                 "settings": settings,
                 "last_telemetry": last_telemetry,
                 "bench_running": bench_running,
                 "llm": llm,
+                "asr": asr,
                 "scripts": available_model_scripts(),
                 "platform": std::env::consts::OS,
             })
