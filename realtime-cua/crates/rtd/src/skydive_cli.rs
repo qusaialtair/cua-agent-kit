@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: MIT
 
-//! Thin-Body / Fat-Brain CLI entry configuration for CUA+ Open Skydive.
+//! Thin-Body / Fat-Brain + Single-Command Local CLI configuration for CUA+ Open Skydive.
 //!
-//! Designed to be mounted from `rtd`'s clap parser as:
-//! - `rtd brain --bind 127.0.0.1:9444 --qwen4-host 127.0.0.1 --qwen4-port 8000`
+//! Supported subcommands mounted in `rtd`:
+//! - `rtd skydive` (single-command loopback: Brain + Body + HUD + Overlay)
+//! - `rtd skydive-doctor` (hardware, local LLM, capture, hook, and HUD readiness check)
+//! - `rtd brain --bind-host 0.0.0.0 --bind-port 9444 --qwen4-port 8080`
 //! - `rtd body --brain-host <pc-ip> --brain-port 9444 --speed balanced`
 
 use clap::{Args, Subcommand};
@@ -12,8 +14,12 @@ use clap::{Args, Subcommand};
 pub enum SkydiveCommand {
     /// Run the PC/server brain: Qwen4-35B-A3B streaming planner + voice + WS server.
     Brain(BrainArgs),
-    /// Run the thin desktop body (macOS or Windows): capture + input + overlay + WS client.
+    /// Run the thin desktop body (macOS or Windows): capture + input + overlay + HUD + WS client.
     Body(BodyArgs),
+    /// Launch unified local Open Skydive (Brain + Body + HUD + Overlay on loopback).
+    Skydive(SkydiveArgs),
+    /// Run live readiness checks against local Qwen4/Basalt, capture, hooks, HUD, and cua-driver.
+    SkydiveDoctor(DoctorArgs),
 }
 
 #[derive(Clone, Debug, Args)]
@@ -24,14 +30,29 @@ pub struct BrainArgs {
     pub bind_port: u16,
     #[arg(long, default_value = "127.0.0.1")]
     pub qwen4_host: String,
-    #[arg(long, default_value_t = 8000)]
+    #[arg(long, default_value_t = 8080)]
     pub qwen4_port: u16,
-    #[arg(long, default_value = "qwen4-35b-a3b")]
+    #[arg(long, default_value = "qwen4-35b-a3b-ud-q4_k_xl")]
     pub qwen4_model: String,
     #[arg(long, default_value_t = 8091)]
     pub asr_port: u16,
     #[arg(long, default_value_t = 8092)]
     pub tts_port: u16,
+    /// Optional API key for remote OpenAI-compatible vision endpoints.
+    #[arg(long)]
+    pub api_key: Option<String>,
+    /// Use HTTPS for the LLM endpoint.
+    #[arg(long, default_value_t = false)]
+    pub qwen4_tls: bool,
+    /// Default reasoning effort (`none`, `low`, `high`).
+    #[arg(long, default_value = "none")]
+    pub reasoning_effort: String,
+    /// Apps where all mutating actions are denied by Tier-1 safety (repeatable).
+    #[arg(long = "blocked-app")]
+    pub blocked_apps: Vec<String>,
+    /// Apps requiring explicit confirmation before mutating actions (repeatable).
+    #[arg(long = "confirm-app")]
+    pub confirm_apps: Vec<String>,
 }
 
 #[derive(Clone, Debug, Args)]
@@ -46,9 +67,30 @@ pub struct BodyArgs {
     /// Start in Guide Mode (draw annotations instead of clicking)
     #[arg(long, default_value_t = false)]
     pub guide_mode: bool,
+    /// Dry-run mode: animate virtual cursor & log actions without OS input injection
+    #[arg(long, default_value_t = false)]
+    pub dry_run: bool,
+    /// Explicitly opt into executing `DesktopCommand::Shell` fast-path commands
+    #[arg(long, default_value_t = false)]
+    pub allow_shell: bool,
     /// Max width for downscaled capture frames
     #[arg(long, default_value_t = 1280)]
     pub max_capture_width: u32,
+    /// Optional initial goal sent automatically once the first frame is captured
+    #[arg(long)]
+    pub goal: Option<String>,
+    /// Exit cleanly after the initial `--goal` reaches Done/Infeasible/Stop
+    #[arg(long, default_value_t = false)]
+    pub one_shot: bool,
+    /// Maximum seconds to wait in `--one-shot` mode before timing out
+    #[arg(long, default_value_t = 60)]
+    pub timeout_secs: u64,
+    /// Disable spawning the floating `rt-hud` pill
+    #[arg(long, default_value_t = false)]
+    pub no_hud: bool,
+    /// Disable spawning the fullscreen click-through overlay window
+    #[arg(long, default_value_t = false)]
+    pub no_overlay: bool,
     /// Enable live microphone & speaker audio I/O (requires `--features live-audio`)
     #[arg(long, default_value_t = false)]
     pub voice: bool,
@@ -61,6 +103,81 @@ pub struct BodyArgs {
     /// Kyutai Pocket TTS port
     #[arg(long, default_value_t = 8092)]
     pub tts_port: u16,
+    /// Apps blocked by Tier-1 safety (repeatable)
+    #[arg(long = "blocked-app")]
+    pub blocked_apps: Vec<String>,
+    /// Apps requiring confirmation by Tier-1 safety (repeatable)
+    #[arg(long = "confirm-app")]
+    pub confirm_apps: Vec<String>,
+}
+
+#[derive(Clone, Debug, Args)]
+pub struct SkydiveArgs {
+    #[arg(long, default_value = "127.0.0.1")]
+    pub qwen4_host: String,
+    #[arg(long, default_value_t = 8080)]
+    pub qwen4_port: u16,
+    #[arg(long, default_value = "qwen4-35b-a3b-ud-q4_k_xl")]
+    pub qwen4_model: String,
+    #[arg(long)]
+    pub api_key: Option<String>,
+    #[arg(long, default_value_t = false)]
+    pub qwen4_tls: bool,
+    #[arg(long, default_value = "none")]
+    pub reasoning_effort: String,
+    /// Action execution profile: deliberate | balanced | fast
+    #[arg(long, default_value = "balanced")]
+    pub speed: String,
+    /// Start in Guide Mode (draw click-through annotations instead of clicking)
+    #[arg(long, default_value_t = false)]
+    pub guide_mode: bool,
+    /// Dry-run mode (no OS mouse/keyboard injection)
+    #[arg(long, default_value_t = false)]
+    pub dry_run: bool,
+    /// Opt into Shell fast-path commands
+    #[arg(long, default_value_t = false)]
+    pub allow_shell: bool,
+    #[arg(long, default_value_t = 1280)]
+    pub max_capture_width: u32,
+    #[arg(long)]
+    pub goal: Option<String>,
+    #[arg(long, default_value_t = false)]
+    pub one_shot: bool,
+    #[arg(long, default_value_t = 60)]
+    pub timeout_secs: u64,
+    #[arg(long, default_value_t = false)]
+    pub no_hud: bool,
+    #[arg(long, default_value_t = false)]
+    pub no_overlay: bool,
+    #[arg(long, default_value_t = false)]
+    pub voice: bool,
+    #[arg(long, default_value = "127.0.0.1")]
+    pub asr_host: String,
+    #[arg(long, default_value_t = 8091)]
+    pub asr_port: u16,
+    #[arg(long, default_value_t = 8092)]
+    pub tts_port: u16,
+    #[arg(long = "blocked-app")]
+    pub blocked_apps: Vec<String>,
+    #[arg(long = "confirm-app")]
+    pub confirm_apps: Vec<String>,
+}
+
+#[derive(Clone, Debug, Args)]
+pub struct DoctorArgs {
+    #[arg(long, default_value = "127.0.0.1")]
+    pub qwen4_host: String,
+    #[arg(long, default_value_t = 8080)]
+    pub qwen4_port: u16,
+    #[arg(long, default_value = "127.0.0.1")]
+    pub asr_host: String,
+    #[arg(long, default_value_t = 8091)]
+    pub asr_port: u16,
+    #[arg(long, default_value_t = 8092)]
+    pub tts_port: u16,
+    /// Output machine-readable JSON instead of a human table.
+    #[arg(long, default_value_t = false)]
+    pub json: bool,
 }
 
 impl BrainArgs {

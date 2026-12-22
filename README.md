@@ -1,6 +1,37 @@
-# cua-agent-kit — the Cua+ kit
+# cua-agent-kit — CUA+ & Open Skydive
 
-**Cua+** is a computer-use framework for coding agents: a hardened fork of [trycua/cua](https://github.com/trycua/cua)'s cua-driver (element_index targeting, working verify_state on native documents, a keyboard fallback chain, action auto-observe), this installable kit, a hybrid MCP+computer-use skills network, and a reproducible Windows eval harness.
+**CUA+ Open Skydive** (`realtime-cua/`) is a clean-room, local-first, cross-platform Rust real-time desktop agent inspired by OpenAI Skydive — built on continuous damage-gated screen capture, speculative streaming `DesktopCommand` execution, a click-through Guide Mode annotation overlay, an interactive floating control pill (`WDA_EXCLUDEFROMCAPTURE` / `NSWindowSharingNone` + `NonRudeHWND`), physical mouse/keyboard takeover + Double-`Esc` kill switch, single-use screen-epoch-bound approvals, and pre-dispatch action journaling.
+
+### Open Skydive Quickstart (Windows & macOS)
+
+```bash
+cd realtime-cua
+cargo build --release -p rtd -p rt-hud -p rt-sim
+
+# 1. Run the 8-scenario full-stack E2E simulator (zero live desktop side effects)
+cargo run --release -p rt-sim
+
+# 2. Check local LLM (Qwen4-35B-A3B / Mistral 5 Nano on :8080), DXGI/SCK capture, input hook & HUD
+./target/release/rtd skydive-doctor
+
+# 3. Launch unified local Open Skydive (Brain + Body + Floating Pill HUD + Click-Through Overlay)
+./target/release/rtd skydive --qwen4-port 8080
+
+# Guide Mode only (draws glowing circles/arrows/labels with hover-X dismiss; zero clicks)
+./target/release/rtd skydive --guide-mode --goal "Circle the active window and explain what is open"
+
+# Split Thin-Body (e.g. M2 MacBook Air) / Fat-Brain (RTX 5080 PC) over LAN or Tailscale
+./target/release/rtd brain --bind-host 0.0.0.0 --bind-port 9444 --qwen4-port 8080
+./target/release/rtd body  --brain-host <pc-lan-ip> --brain-port 9444 --speed balanced
+```
+
+See [`OPEN_SKYDIVE_PLAN.md`](OPEN_SKYDIVE_PLAN.md), [`ARCHITECTURE.md`](ARCHITECTURE.md), and [`docs/IMPLEMENTATION_PLAYBOOK.md`](docs/IMPLEMENTATION_PLAYBOOK.md) for the full architecture and work orders (`WO-01`–`WO-17`).
+
+---
+
+## Cua+ Kit (MCP Driver, Installers, Hybrid Skills & Evals)
+
+**Cua+** is also a computer-use framework for coding agents: a hardened fork of [trycua/cua](https://github.com/trycua/cua)'s cua-driver (element_index targeting, working verify_state on native documents, a keyboard fallback chain, action auto-observe), this installable kit, a hybrid MCP+computer-use skills network, and a reproducible Windows eval harness.
 
 The measured result on the kit's 16-task Windows eval: **14 pass / 0 fail / 2 unknown for Cua+ vs 8/6/2 for the official 0.68.0 driver** — the two unknowns are intentional ownership refusals (non-empty clipboard, pre-existing Settings window), every number reproducible with `evals/run.py`.
 

@@ -12,7 +12,7 @@ pub mod windows;
 pub use raster::{rasterize_overlay_bgra, rasterize_overlay_into};
 pub use scene::{OverlayItem, OverlayScene, OverlayTheme};
 
-use rt_core::OverlayCommand;
+use rt_core::{OverlayCommand, Point2D};
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -26,6 +26,21 @@ pub enum OverlayError {
 pub trait OverlayBackend: Send + Sync {
     fn apply(&self, cmd: OverlayCommand);
     fn clear(&self);
+
+    /// Updates the smooth virtual cursor target in normalized `[0.0, 1.0]`
+    /// display coordinates.
+    fn move_virtual_cursor(&self, _to: Point2D, _glide_ms: u64) {}
+
+    /// Triggers an expanding click ripple animation at normalized `at`.
+    fn pulse_click(&self, _at: Point2D) {}
+
+    /// Starts the native fullscreen click-through overlay window if supported.
+    fn start_window(&self) {}
+
+    /// Starts the native overlay window bound to a specific display rectangle.
+    fn start_window_on_rect(&self, _left: i32, _top: i32, _width: i32, _height: i32) {
+        self.start_window();
+    }
 }
 
 #[cfg(target_os = "macos")]

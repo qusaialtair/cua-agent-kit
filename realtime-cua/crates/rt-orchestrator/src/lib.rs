@@ -7,8 +7,8 @@ pub mod session;
 pub use freshness::{check_command_freshness, FreshnessCheck};
 pub use journal::{ActionJournal, JournalEntry, JournalStatus};
 pub use session::{
-    run_executor_actor, spawn_abort_watchdog, ActionAssembler, AgentState, BodyEventSink,
-    OverlaySink, QueuedCommand, SessionConfig,
+    run_executor_actor, run_executor_actor_with_state, spawn_abort_watchdog, ActionAssembler,
+    AgentState, ApprovalReply, BodyEventSink, OverlaySink, QueuedCommand, SessionConfig,
 };
 
 #[cfg(test)]
@@ -162,5 +162,86 @@ mod tests {
         handle.await.unwrap();
 
         assert!(*input.releases.lock().unwrap() >= 1);
+    }
+
+    #[tokio::test]
+    async fn approval_ledger_blocks_stale_screen_shift_and_journal_records_commit() {
+        let input = Arc::new(MockInput::default());
+        let sink = Arc::new(MockSink::default());
+        let monitor = Arc::new(InputMonitorState::new());
+        let ring = Arc::new(ObservationRing::new(4));
+        let journal = Arc::new(ActionJournal::new());
+        let (tx, rx) = mpsc::channel(8);
+        let (obs_tx, obs_rx) = watch::channel(10u64);
+        let (_int_tx, int_rx) = watch::channel(1u64);
+        let (app_tx, app_rx) = mpsc::unbounded_channel();
+
+        let handle = tokio::spawn(run_executor_actor_with_state(
+            rx,
+            obs_rx,
+            int_rx,
+            input.clone(),
+            monitor.clone(),
+            ring,
+            Arc::new(MockOverlay),
+            sink.clone(),
+            journal.clone(),
+            Some(app_rx),
+            SessionConfig::default(),
+        ));
+
+        // 1) Destructive hotkey requires approval; advance screen epoch BEFORE approving -> MUST nack!
+        tx.send(QueuedCommand {
+            batch_seq: 1,
+            command_id: "del-1".into(),
+            observation_basis: Some(10),
+            intent_epoch: 1,
+            command: DesktopCommand::Hotkey {
+                modifiers: vec![Modifier::Shift],
+                key: "delete".into(),
+            },
+        })
+        .await
+        .unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(30)).await;
+        let _ = obs_tx.send(11);
+        app_tx
+            .send(ApprovalReply {
+                batch_seq: 1,
+                command_id: "del-1".into(),
+                approved: true,
+            })
+            .unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(40)).await;
+        assert!(input.events.lock().unwrap().is_empty());
+
+        // 2) Same hotkey approved while screen epoch stays at 11 -> executes once and journals Committed!
+        tx.send(QueuedCommand {
+            batch_seq: 2,
+            command_id: "del-2".into(),
+            observation_basis: Some(11),
+            intent_epoch: 1,
+            command: DesktopCommand::Hotkey {
+                modifiers: vec![Modifier::Shift],
+                key: "delete".into(),
+            },
+        })
+        .await
+        .unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(30)).await;
+        app_tx
+            .send(ApprovalReply {
+                batch_seq: 2,
+                command_id: "del-2".into(),
+                approved: true,
+            })
+            .unwrap();
+        drop(tx);
+        handle.await.unwrap();
+
+        assert_eq!(input.events.lock().unwrap().as_slice(), &["hotkey:delete"]);
+        let entries = journal.snapshot();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].status, JournalStatus::Committed);
     }
 }

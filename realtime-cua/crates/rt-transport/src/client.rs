@@ -51,4 +51,8 @@ impl BodyClient {
         }
         Ok(None)
     }
+
+    pub async fn close(mut self) {
+        let _ = self.ws.close(None).await;
+    }
 }

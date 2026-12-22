@@ -49,42 +49,72 @@ mod headless {
 }
 
 /// Native Windows Skydive floating pill (`WS_EX_TOPMOST | WS_EX_TOOLWINDOW |
-/// WS_EX_NOACTIVATE` + `WDA_EXCLUDEFROMCAPTURE`), event-driven via
-/// `PostMessageW(WM_HUD_WAKE)` with OS-level global hotkeys (`Ctrl+Space`
-/// show/hide, `Ctrl+D` voice/text mode toggle).
+/// WS_EX_NOACTIVATE` + `WDA_EXCLUDEFROMCAPTURE` + `NonRudeHWND=1` + Win11
+/// rounded corners), event-driven via `PostMessageW(WM_HUD_WAKE)` with OS-level
+/// global hotkeys (`Ctrl+Space` show/hide, `Ctrl+D` voice/text mode toggle),
+/// live text steering input, Act/Guide toggle, Allow/Stop controls, and
+/// drag-to-snap horizontal docking.
 #[cfg(target_os = "windows")]
 mod windows_hud {
-    use crate::pill::{HudCommand, PillState};
+    use crate::pill::{HudCommand, PillMode, PillState};
     use anyhow::Context;
     use std::io::{BufRead, Write};
     use std::sync::atomic::{AtomicIsize, Ordering};
     use std::sync::{Arc, Mutex, OnceLock};
-    use windows::core::PCWSTR;
-    use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, RECT, WPARAM};
+    use windows::core::{w, PCWSTR};
+    use windows::Win32::Foundation::{COLORREF, HANDLE, HWND, LPARAM, LRESULT, RECT, WPARAM};
+    use windows::Win32::Graphics::Dwm::{
+        DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
+    };
     use windows::Win32::Graphics::Gdi::{
-        BeginPaint, CreateSolidBrush, DeleteObject, DrawTextW, EndPaint, FillRect, InvalidateRect,
-        SetBkMode, SetTextColor, DT_CENTER, DT_SINGLELINE, DT_VCENTER, PAINTSTRUCT, TRANSPARENT,
+        BeginPaint, CreateFontW, CreateSolidBrush, DeleteObject, DrawTextW, EndPaint, FillRect,
+        InvalidateRect, SelectObject, SetBkColor, SetBkMode, SetTextColor, CLEARTYPE_QUALITY,
+        CLIP_DEFAULT_PRECIS, DEFAULT_CHARSET, DEFAULT_PITCH, DT_LEFT, DT_SINGLELINE, DT_VCENTER,
+        FF_DONTCARE, FW_MEDIUM, HDC, HFONT, OUT_DEFAULT_PRECIS, PAINTSTRUCT, TRANSPARENT,
     };
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows::Win32::UI::HiDpi::{
+        SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
+    };
     use windows::Win32::UI::Input::KeyboardAndMouse::{
-        RegisterHotKey, UnregisterHotKey, MOD_CONTROL, VK_SPACE,
+        RegisterHotKey, ReleaseCapture, SetFocus, UnregisterHotKey, MOD_CONTROL, VK_ESCAPE,
+        VK_RETURN, VK_SPACE,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetClientRect,
-        GetMessageW, GetSystemMetrics, PostMessageW, PostQuitMessage, RegisterClassW,
-        SetWindowDisplayAffinity, ShowWindow, TranslateMessage, MSG, SM_CXSCREEN, SW_HIDE,
-        SW_SHOWNOACTIVATE, WINDOW_DISPLAY_AFFINITY, WINDOW_EX_STYLE, WM_DESTROY, WM_HOTKEY,
-        WM_PAINT, WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+        CallWindowProcW, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW,
+        GetClientRect, GetMessageW, GetSystemMetrics, GetWindowRect, GetWindowTextLengthW,
+        GetWindowTextW, KillTimer, PostMessageW, PostQuitMessage, RegisterClassW, RemovePropW,
+        SendMessageW, SetPropW, SetTimer, SetWindowDisplayAffinity, SetWindowLongPtrW,
+        SetWindowPos, SetWindowTextW, ShowWindow, TranslateMessage, BS_PUSHBUTTON, EN_KILLFOCUS,
+        EN_SETFOCUS, ES_AUTOHSCROLL, GWLP_WNDPROC, HMENU, HTCAPTION, MSG, SM_CXSCREEN, SWP_NOACTIVATE,
+        SWP_NOSIZE, SWP_NOZORDER, SW_HIDE, SW_SHOWNOACTIVATE, WINDOW_DISPLAY_AFFINITY,
+        WINDOW_EX_STYLE, WINDOW_STYLE, WM_CHAR, WM_COMMAND, WM_CTLCOLOREDIT, WM_DESTROY,
+        WM_EXITSIZEMOVE, WM_HOTKEY, WM_KEYDOWN, WM_LBUTTONDOWN, WM_NCLBUTTONDOWN, WM_PAINT,
+        WM_SETFONT, WM_TIMER, WNDCLASSW, WNDPROC, WS_CHILD, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+        WS_EX_TOPMOST, WS_POPUP, WS_VISIBLE,
     };
 
     pub const WDA_EXCLUDE_FROM_CAPTURE: u32 = 0x0000_0011;
     pub const WM_HUD_WAKE: u32 = 0x8001; // WM_APP + 1
+    const NON_RUDE_HWND_PROP: PCWSTR = w!("NonRudeHWND");
     const HOTKEY_TOGGLE_HUD: i32 = 1;
     const HOTKEY_TOGGLE_INPUT: i32 = 2;
-    const PILL_WIDTH: i32 = 680;
-    const PILL_HEIGHT: i32 = 64;
+    const TIMER_COUNTDOWN: usize = 1;
+    const PILL_WIDTH: i32 = 720;
+    const PILL_HEIGHT: i32 = 78;
+
+    const ID_EDIT_INPUT: usize = 101;
+    const ID_BTN_MODE: usize = 102;
+    const ID_BTN_ALLOW: usize = 103;
+    const ID_BTN_STOP: usize = 104;
+    const ID_BTN_HIDE: usize = 105;
 
     static WIN_PILL_STATE: OnceLock<Arc<Mutex<PillState>>> = OnceLock::new();
+    static EDIT_HWND: AtomicIsize = AtomicIsize::new(0);
+    static MODE_BTN_HWND: AtomicIsize = AtomicIsize::new(0);
+    static ORIG_EDIT_PROC: AtomicIsize = AtomicIsize::new(0);
+    static EDIT_BG_BRUSH: AtomicIsize = AtomicIsize::new(0);
+    static UI_FONT: AtomicIsize = AtomicIsize::new(0);
 
     pub fn run() -> anyhow::Result<()> {
         let state = Arc::new(Mutex::new(PillState::default()));
@@ -92,6 +122,7 @@ mod windows_hud {
         let hwnd_raw = Arc::new(AtomicIsize::new(0));
 
         unsafe {
+            let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
             let hinstance = GetModuleHandleW(None).context("GetModuleHandleW failed")?;
             let class_name: Vec<u16> = "RealtimeCuaHudPillWnd\0".encode_utf16().collect();
             let wc = WNDCLASSW {
@@ -108,10 +139,10 @@ mod windows_hud {
             let hwnd = CreateWindowExW(
                 ex_style,
                 PCWSTR(class_name.as_ptr()),
-                PCWSTR::null(),
+                w!("Open Skydive"),
                 WS_POPUP,
                 x,
-                34,
+                28,
                 PILL_WIDTH,
                 PILL_HEIGHT,
                 None,
@@ -121,11 +152,78 @@ mod windows_hud {
             )
             .context("CreateWindowExW failed for rt-hud")?;
 
+            // Native Win11 rounded corners + NonRudeHWND + exclude from capture
+            let corner_pref = DWMWCP_ROUND;
+            let _ = DwmSetWindowAttribute(
+                hwnd,
+                DWMWA_WINDOW_CORNER_PREFERENCE,
+                &corner_pref as *const _ as *const std::ffi::c_void,
+                std::mem::size_of_val(&corner_pref) as u32,
+            );
+            let _ = SetPropW(
+                hwnd,
+                NON_RUDE_HWND_PROP,
+                HANDLE(1 as *mut std::ffi::c_void),
+            );
             let _ = SetWindowDisplayAffinity(
                 hwnd,
                 WINDOW_DISPLAY_AFFINITY(WDA_EXCLUDE_FROM_CAPTURE),
             );
+
+            // Clean Segoe UI font + dark slate input brush
+            let font = CreateFontW(
+                -15,
+                0,
+                0,
+                0,
+                FW_MEDIUM.0 as i32,
+                0,
+                0,
+                0,
+                DEFAULT_CHARSET.0 as u32,
+                OUT_DEFAULT_PRECIS.0 as u32,
+                CLIP_DEFAULT_PRECIS.0 as u32,
+                CLEARTYPE_QUALITY.0 as u32,
+                (DEFAULT_PITCH.0 | FF_DONTCARE.0) as u32,
+                w!("Segoe UI"),
+            );
+            UI_FONT.store(font.0 as isize, Ordering::Release);
+            let edit_brush = CreateSolidBrush(COLORREF(0x0026_1B17)); // dark slate RGB(23,27,38)
+            EDIT_BG_BRUSH.store(edit_brush.0 as isize, Ordering::Release);
+
+            // Child controls along the bottom row (y=36..68)
+            let edit = CreateWindowExW(
+                WINDOW_EX_STYLE(0),
+                w!("EDIT"),
+                w!(""),
+                WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | ES_AUTOHSCROLL as u32),
+                14,
+                38,
+                448,
+                28,
+                hwnd,
+                HMENU(ID_EDIT_INPUT as *mut std::ffi::c_void),
+                hinstance,
+                None,
+            )
+            .context("failed creating HUD edit control")?;
+            let _ = SendMessageW(edit, WM_SETFONT, WPARAM(font.0 as usize), LPARAM(1));
+            let prev_proc = SetWindowLongPtrW(
+                edit,
+                GWLP_WNDPROC,
+                edit_subclass_proc as *const () as isize,
+            );
+            ORIG_EDIT_PROC.store(prev_proc, Ordering::Release);
+            EDIT_HWND.store(edit.0 as isize, Ordering::Release);
+
+            let mode_btn = create_button(hwnd, hinstance, font, "Act", 470, 36, 58, 30, ID_BTN_MODE)?;
+            MODE_BTN_HWND.store(mode_btn.0 as isize, Ordering::Release);
+            let _allow_btn = create_button(hwnd, hinstance, font, "Allow", 534, 36, 62, 30, ID_BTN_ALLOW)?;
+            let _stop_btn = create_button(hwnd, hinstance, font, "Stop", 602, 36, 62, 30, ID_BTN_STOP)?;
+            let _hide_btn = create_button(hwnd, hinstance, font, "x", 672, 36, 32, 30, ID_BTN_HIDE)?;
+
             let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+            let _ = SetTimer(hwnd, TIMER_COUNTDOWN, 100, None);
 
             // Global OS hotkeys: Ctrl+Space (toggle pill), Ctrl+D (voice <-> text)
             let _ = RegisterHotKey(hwnd, HOTKEY_TOGGLE_HUD, MOD_CONTROL, u32::from(VK_SPACE.0));
@@ -146,11 +244,99 @@ mod windows_hud {
                 DispatchMessageW(&msg);
             }
 
+            let _ = KillTimer(hwnd, TIMER_COUNTDOWN);
             let _ = UnregisterHotKey(hwnd, HOTKEY_TOGGLE_HUD);
             let _ = UnregisterHotKey(hwnd, HOTKEY_TOGGLE_INPUT);
+            let _ = RemovePropW(hwnd, NON_RUDE_HWND_PROP);
             let _ = DestroyWindow(hwnd);
+            if !font.is_invalid() {
+                let _ = DeleteObject(font);
+            }
+            if !edit_brush.is_invalid() {
+                let _ = DeleteObject(edit_brush);
+            }
         }
         Ok(())
+    }
+
+    unsafe fn create_button(
+        parent: HWND,
+        hinstance: windows::Win32::Foundation::HMODULE,
+        font: HFONT,
+        title: &str,
+        x: i32,
+        y: i32,
+        w_px: i32,
+        h_px: i32,
+        id: usize,
+    ) -> anyhow::Result<HWND> {
+        let wide: Vec<u16> = title.encode_utf16().chain(std::iter::once(0)).collect();
+        let btn = CreateWindowExW(
+            WINDOW_EX_STYLE(0),
+            w!("BUTTON"),
+            PCWSTR(wide.as_ptr()),
+            WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | BS_PUSHBUTTON as u32),
+            x,
+            y,
+            w_px,
+            h_px,
+            parent,
+            HMENU(id as *mut std::ffi::c_void),
+            hinstance,
+            None,
+        )
+        .context("failed creating HUD button")?;
+        let _ = SendMessageW(btn, WM_SETFONT, WPARAM(font.0 as usize), LPARAM(1));
+        Ok(btn)
+    }
+
+    fn emit_line(line: &str) {
+        println!("{line}");
+        let _ = std::io::stdout().flush();
+    }
+
+    unsafe fn submit_edit_text(edit: HWND) {
+        let len = GetWindowTextLengthW(edit);
+        if len <= 0 {
+            return;
+        }
+        let mut buf = vec![0u16; (len as usize) + 1];
+        let copied = GetWindowTextW(edit, &mut buf) as usize;
+        let text = String::from_utf16_lossy(&buf[..copied])
+            .trim()
+            .replace(['\n', '\r', '\t'], " ");
+        if !text.is_empty() {
+            emit_line(&format!("steer {text}"));
+            let _ = SetWindowTextW(edit, w!(""));
+        }
+    }
+
+    unsafe extern "system" fn edit_subclass_proc(
+        hwnd: HWND,
+        msg: u32,
+        wparam: WPARAM,
+        lparam: LPARAM,
+    ) -> LRESULT {
+        if msg == WM_KEYDOWN {
+            let vk = wparam.0 as u16;
+            if vk == VK_RETURN.0 {
+                submit_edit_text(hwnd);
+                return LRESULT(0);
+            }
+            if vk == VK_ESCAPE.0 {
+                let _ = SetFocus(HWND::default());
+                return LRESULT(0);
+            }
+        }
+        if msg == WM_CHAR && (wparam.0 == usize::from(VK_RETURN.0) || wparam.0 == usize::from(VK_ESCAPE.0)) {
+            return LRESULT(0);
+        }
+        let prev = ORIG_EDIT_PROC.load(Ordering::Acquire);
+        if prev != 0 {
+            let proc_fn: WNDPROC = std::mem::transmute(prev);
+            return CallWindowProcW(proc_fn, hwnd, msg, wparam, lparam);
+        }
+        DefWindowProcW(hwnd, msg, wparam, lparam)
     }
 
     fn read_stdin(state: Arc<Mutex<PillState>>, hwnd_raw: Arc<AtomicIsize>) {
@@ -187,6 +373,18 @@ mod windows_hud {
         }
     }
 
+    unsafe fn sync_mode_button_label(mode: PillMode) {
+        let raw = MODE_BTN_HWND.load(Ordering::Acquire);
+        if raw != 0 {
+            let btn = HWND(raw as *mut std::ffi::c_void);
+            let label = match mode {
+                PillMode::Act => w!("Act"),
+                PillMode::Guide => w!("Guide"),
+            };
+            let _ = SetWindowTextW(btn, label);
+        }
+    }
+
     unsafe extern "system" fn hud_wnd_proc(
         hwnd: HWND,
         msg: u32,
@@ -196,14 +394,15 @@ mod windows_hud {
         match msg {
             WM_HUD_WAKE => {
                 if let Some(state) = WIN_PILL_STATE.get() {
-                    let (visible, quit) = {
+                    let (visible, mode, quit) = {
                         let pill = state.lock().unwrap_or_else(|e| e.into_inner());
-                        (pill.visible, pill.quit)
+                        (pill.visible, pill.mode, pill.quit)
                     };
                     if quit {
                         PostQuitMessage(0);
                         return LRESULT(0);
                     }
+                    sync_mode_button_label(mode);
                     let _ = ShowWindow(
                         hwnd,
                         if visible {
@@ -216,14 +415,34 @@ mod windows_hud {
                 }
                 LRESULT(0)
             }
+            WM_TIMER => {
+                if wparam.0 == TIMER_COUNTDOWN {
+                    if let Some(state) = WIN_PILL_STATE.get() {
+                        let changed = {
+                            let mut pill = state.lock().unwrap_or_else(|e| e.into_inner());
+                            if let Some(banner) = pill.confirm_banner.as_mut() {
+                                if banner.tick(100) {
+                                    pill.confirm_banner = None;
+                                }
+                                true
+                            } else {
+                                false
+                            }
+                        };
+                        if changed {
+                            let _ = InvalidateRect(hwnd, None, true);
+                        }
+                    }
+                }
+                LRESULT(0)
+            }
             WM_HOTKEY => {
                 if let Some(state) = WIN_PILL_STATE.get() {
                     let id = wparam.0 as i32;
                     let mut pill = state.lock().unwrap_or_else(|e| e.into_inner());
                     if id == HOTKEY_TOGGLE_HUD {
                         pill.toggle_visibility();
-                        println!("hotkey toggle");
-                        let _ = std::io::stdout().flush();
+                        emit_line("hotkey toggle");
                         let _ = ShowWindow(
                             hwnd,
                             if pill.visible {
@@ -234,36 +453,185 @@ mod windows_hud {
                         );
                     } else if id == HOTKEY_TOGGLE_INPUT {
                         pill.toggle_input_mode();
-                        println!("hotkey toggle_input");
-                        let _ = std::io::stdout().flush();
+                        emit_line("hotkey toggle_input");
                     }
                     let _ = InvalidateRect(hwnd, None, true);
                 }
                 LRESULT(0)
+            }
+            WM_COMMAND => {
+                let control_id = (wparam.0 & 0xFFFF) as usize;
+                let notify_code = ((wparam.0 >> 16) & 0xFFFF) as u32;
+                if control_id == ID_EDIT_INPUT {
+                    if notify_code == EN_SETFOCUS {
+                        if let Some(state) = WIN_PILL_STATE.get() {
+                            state.lock().unwrap_or_else(|e| e.into_inner()).text_field_focused = true;
+                        }
+                        emit_line("editing begin");
+                    } else if notify_code == EN_KILLFOCUS {
+                        if let Some(state) = WIN_PILL_STATE.get() {
+                            state.lock().unwrap_or_else(|e| e.into_inner()).text_field_focused = false;
+                        }
+                        emit_line("editing end");
+                    }
+                    return LRESULT(0);
+                }
+                match control_id {
+                    ID_BTN_MODE => {
+                        if let Some(state) = WIN_PILL_STATE.get() {
+                            let new_mode = {
+                                let mut pill = state.lock().unwrap_or_else(|e| e.into_inner());
+                                let next = match pill.mode {
+                                    PillMode::Act => PillMode::Guide,
+                                    PillMode::Guide => PillMode::Act,
+                                };
+                                pill.set_mode(next);
+                                next
+                            };
+                            sync_mode_button_label(new_mode);
+                            emit_line(match new_mode {
+                                PillMode::Act => "mode act",
+                                PillMode::Guide => "mode guide",
+                            });
+                            let _ = InvalidateRect(hwnd, None, true);
+                        }
+                    }
+                    ID_BTN_ALLOW => {
+                        if let Some(state) = WIN_PILL_STATE.get() {
+                            state.lock().unwrap_or_else(|e| e.into_inner()).confirm_banner = None;
+                        }
+                        emit_line("confirm");
+                        let _ = InvalidateRect(hwnd, None, true);
+                    }
+                    ID_BTN_STOP => {
+                        if let Some(state) = WIN_PILL_STATE.get() {
+                            state.lock().unwrap_or_else(|e| e.into_inner()).confirm_banner = None;
+                        }
+                        emit_line("stop");
+                        let _ = InvalidateRect(hwnd, None, true);
+                    }
+                    ID_BTN_HIDE => {
+                        if let Some(state) = WIN_PILL_STATE.get() {
+                            state.lock().unwrap_or_else(|e| e.into_inner()).visible = false;
+                        }
+                        emit_line("hotkey toggle");
+                        let _ = ShowWindow(hwnd, SW_HIDE);
+                    }
+                    _ => {}
+                }
+                LRESULT(0)
+            }
+            WM_LBUTTONDOWN => {
+                // Drag the pill by its top status strip; snaps horizontally on release.
+                let _ = ReleaseCapture();
+                let _ = SendMessageW(hwnd, WM_NCLBUTTONDOWN, WPARAM(HTCAPTION as usize), LPARAM(0));
+                LRESULT(0)
+            }
+            WM_EXITSIZEMOVE => {
+                let mut wr = RECT::default();
+                if GetWindowRect(hwnd, &mut wr).is_ok() {
+                    let screen_w = GetSystemMetrics(SM_CXSCREEN).max(PILL_WIDTH);
+                    let cx = (wr.left + wr.right) / 2;
+                    let snapped_x = if cx < screen_w / 3 {
+                        20
+                    } else if cx > (screen_w * 2) / 3 {
+                        screen_w - PILL_WIDTH - 20
+                    } else {
+                        (screen_w - PILL_WIDTH) / 2
+                    };
+                    let _ = SetWindowPos(
+                        hwnd,
+                        None,
+                        snapped_x,
+                        wr.top.clamp(12, 160),
+                        0,
+                        0,
+                        SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+                    );
+                }
+                LRESULT(0)
+            }
+            WM_CTLCOLOREDIT => {
+                let hdc = HDC(wparam.0 as *mut std::ffi::c_void);
+                SetTextColor(hdc, COLORREF(0x00FA_F7F5));
+                SetBkColor(hdc, COLORREF(0x0026_1B17));
+                let brush_raw = EDIT_BG_BRUSH.load(Ordering::Acquire);
+                LRESULT(brush_raw)
             }
             WM_PAINT => {
                 let mut ps = PAINTSTRUCT::default();
                 let hdc = BeginPaint(hwnd, &mut ps);
                 let mut rect = RECT::default();
                 let _ = GetClientRect(hwnd, &mut rect);
-                // Dark slate background RGB(14, 18, 28) -> COLORREF 0x001C120E
+
+                // Dark obsidian background RGB(14, 18, 28) -> COLORREF 0x001C120E
                 let bg_brush = CreateSolidBrush(COLORREF(0x001C_120E));
                 FillRect(hdc, &rect, bg_brush);
                 let _ = DeleteObject(bg_brush);
 
-                let header = WIN_PILL_STATE
+                // Top accent bar (sky blue normal, amber countdown during confirmation)
+                let (header, progress_opt) = WIN_PILL_STATE
                     .get()
-                    .map(|s| s.lock().unwrap_or_else(|e| e.into_inner()).formatted_header())
-                    .unwrap_or_else(|| "Control computer".to_owned());
+                    .map(|s| {
+                        let p = s.lock().unwrap_or_else(|e| e.into_inner());
+                        (
+                            p.formatted_header(),
+                            p.confirm_banner.as_ref().map(|b| b.progress()),
+                        )
+                    })
+                    .unwrap_or_else(|| ("[ACT] Control computer".to_owned(), None));
+
+                let bar_w = match progress_opt {
+                    Some(frac) => ((rect.right as f64) * frac).round() as i32,
+                    None => rect.right,
+                };
+                let bar_color = if progress_opt.is_some() {
+                    COLORREF(0x000B_9EF5) // amber RGB(245, 158, 11)
+                } else {
+                    COLORREF(0x00F8_BD38) // sky-400 RGB(56, 189, 248)
+                };
+                let bar_rect = RECT {
+                    left: 0,
+                    top: 0,
+                    right: bar_w.max(0),
+                    bottom: 3,
+                };
+                let bar_brush = CreateSolidBrush(bar_color);
+                FillRect(hdc, &bar_rect, bar_brush);
+                let _ = DeleteObject(bar_brush);
+
+                let font_raw = UI_FONT.load(Ordering::Acquire);
+                let prev_font = if font_raw != 0 {
+                    Some(SelectObject(hdc, HFONT(font_raw as *mut std::ffi::c_void)))
+                } else {
+                    None
+                };
+
+                let mut text_rect = RECT {
+                    left: 16,
+                    top: 6,
+                    right: rect.right - 16,
+                    bottom: 32,
+                };
                 let mut wide: Vec<u16> = header.encode_utf16().collect();
                 SetBkMode(hdc, TRANSPARENT);
-                SetTextColor(hdc, COLORREF(0x00FA_F7F5));
+                SetTextColor(
+                    hdc,
+                    if progress_opt.is_some() {
+                        COLORREF(0x0047_D3FC)
+                    } else {
+                        COLORREF(0x00FA_F7F5)
+                    },
+                );
                 DrawTextW(
                     hdc,
                     &mut wide,
-                    &mut rect,
-                    DT_CENTER | DT_VCENTER | DT_SINGLELINE,
+                    &mut text_rect,
+                    DT_LEFT | DT_VCENTER | DT_SINGLELINE,
                 );
+                if let Some(old) = prev_font {
+                    SelectObject(hdc, old);
+                }
                 let _ = EndPaint(hwnd, &ps);
                 LRESULT(0)
             }

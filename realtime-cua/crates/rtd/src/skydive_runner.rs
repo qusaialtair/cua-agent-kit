@@ -1,38 +1,38 @@
 // SPDX-License-Identifier: MIT
 
-//! End-to-end async runners for Open Skydive's Thin-Body / Fat-Brain split.
-//!
-//! - `run_brain(args)`: Hosts `BrainServer` (WebSocket), routes instant local
-//!   voice/text reflexes via `rt-voice::route_reflex`, streams `Qwen4StreamPlanner`
-//!   SSE commands, applies `rt-safety::tier1_command_decision` policy checks,
-//!   and dispatches `BrainToBody::Commands` batches to the connected desktop body.
-//! - `run_body(args)`: Connects `BodyClient` to the brain, wires `DesktopInput`
-//!   (`MacosInput` / `WindowsInput`), `OverlayBackend` (`MacosOverlayHost` /
-//!   `WindowsOverlayHost`), `ObservationRing`, `ActionAssembler`, abort watchdog,
-//!   and the speculative executor actor.
+//! End-to-end async runners for Open Skydive's Thin-Body / Fat-Brain split
+//! plus single-command local loopback (`rtd skydive`) and hardware/model
+//! diagnostics (`rtd skydive-doctor`).
 
-use crate::skydive_cli::{BodyArgs, BrainArgs};
+use crate::active_window::{
+    capture_active_context_json, capture_active_window, parse_window_target_from_context,
+};
+use crate::skydive_cli::{BodyArgs, BrainArgs, DoctorArgs, SkydiveArgs};
 use base64::Engine;
+use rt_capture::{encode_frame_jpeg, AdaptiveDamageGate};
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+use rt_capture::{CaptureConfig, CaptureTarget};
 use rt_core::{
     ActionSpeed, ActionUpdate, ActionUpdateOp, BodyToBrain, BrainToBody, DesktopCommand,
-    ObservationRing, OverlayCommand,
+    ObservationRing, OverlayCommand, Point2D, WindowBounds, WindowTarget,
 };
 use rt_input::{DesktopInput, InputMonitorState};
 use rt_model::qwen4_stream::{Qwen4Config, Qwen4SessionHistory, Qwen4StreamPlanner};
 use rt_orchestrator::{
-    run_executor_actor, spawn_abort_watchdog, ActionAssembler, BodyEventSink, OverlaySink,
-    SessionConfig,
+    run_executor_actor_with_state, spawn_abort_watchdog, ActionAssembler, ActionJournal,
+    ApprovalReply, BodyEventSink, OverlaySink, SessionConfig,
 };
 use rt_overlay::{platform_overlay, OverlayBackend};
-use rt_capture::{encode_frame_jpeg, AdaptiveDamageGate};
-#[cfg(any(target_os = "macos", target_os = "windows"))]
-use rt_capture::{CaptureConfig, CaptureTarget};
+use rt_safety::{tier1_command_decision, SafetyDecision, SafetyPolicy};
 use rt_transport::server::IncomingBodyPacket;
 use rt_transport::{BinaryFrame, BodyClient, BrainServer};
-use rt_safety::{tier1_command_decision, SafetyDecision, SafetyPolicy};
 use rt_voice::{route_reflex, ReflexCommand};
+use std::io::BufRead;
+use std::path::PathBuf;
+use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
 use tokio::sync::{mpsc, watch};
 
 fn parse_speed(value: &str) -> ActionSpeed {
@@ -72,13 +72,26 @@ enum PlanEvent {
     },
 }
 
+fn recovery_effort(consecutive_nacks: u32) -> Option<&'static str> {
+    if consecutive_nacks >= 4 {
+        Some("high")
+    } else if consecutive_nacks >= 2 {
+        Some("low")
+    } else {
+        None
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn spawn_plan_turn(
     planner: Qwen4StreamPlanner,
+    policy: SafetyPolicy,
+    active_target: WindowTarget,
     out_tx: mpsc::Sender<BrainToBody>,
     plan_tx: mpsc::UnboundedSender<PlanEvent>,
     instruction: String,
     history_text: String,
+    ax_summary: String,
     session_history: Qwen4SessionHistory,
     img: Option<String>,
     guide_mode: bool,
@@ -87,43 +100,52 @@ fn spawn_plan_turn(
     seq: u64,
     reasoning_override: Option<&'static str>,
 ) -> tokio::task::JoinHandle<()> {
-    let user_text = Qwen4StreamPlanner::format_user_text(&instruction, &history_text, "", guide_mode);
+    let user_text =
+        Qwen4StreamPlanner::format_user_text(&instruction, &history_text, &ax_summary, guide_mode);
     tokio::spawn(async move {
-        let (upd_tx, mut upd_rx) = mpsc::unbounded_channel::<ActionUpdate>();
-        let forwarder = tokio::spawn(async move {
-            let policy = SafetyPolicy::default();
-            let dummy_target = rt_core::WindowTarget {
-                pid: 0,
-                window_id: 0,
-                app_name: String::new(),
-                title: String::new(),
-                bounds: rt_core::WindowBounds {
-                    x: 0.0,
-                    y: 0.0,
-                    width: 1280.0,
-                    height: 720.0,
+        let _ = out_tx
+            .send(BrainToBody::LabelUpdated {
+                label_id: format!("plan-{seq}"),
+                title: if guide_mode {
+                    "Analyzing screen (Guide)...".to_owned()
+                } else {
+                    "Thinking...".to_owned()
                 },
-                z_index: None,
-                is_on_screen: true,
-                on_current_space: Some(true),
-            };
+            })
+            .await;
+
+        let (upd_tx, mut upd_rx) = mpsc::unbounded_channel::<ActionUpdate>();
+        let out_fwd = out_tx.clone();
+        let forwarder = tokio::spawn(async move {
             let mut saw_terminal = false;
             while let Some(update) = upd_rx.recv().await {
                 if update.op == ActionUpdateOp::Ready {
-                    if let Ok(cmd) = serde_json::from_value::<DesktopCommand>(update.fields.clone()) {
+                    if let Ok(cmd) = serde_json::from_value::<DesktopCommand>(update.fields.clone())
+                    {
                         if matches!(
                             cmd,
                             DesktopCommand::Done { .. } | DesktopCommand::Infeasible { .. }
                         ) {
                             saw_terminal = true;
                         }
-                        let verdict = tier1_command_decision(&cmd, &dummy_target, &policy);
+                        let verdict = tier1_command_decision(&cmd, &active_target, &policy);
                         if let SafetyDecision::Deny { reason } = verdict.decision {
-                            tracing::warn!(command_id = %update.command_id, %reason, "brain-side Tier-1 safety denied command");
+                            tracing::warn!(
+                                command_id = %update.command_id,
+                                %reason,
+                                "brain-side Tier-1 safety denied command"
+                            );
+                            let _ = out_fwd
+                                .send(BrainToBody::SafetyFinished {
+                                    check_id: update.command_id.clone(),
+                                    outcome: "denied".to_owned(),
+                                    explanation: Some(reason),
+                                })
+                                .await;
                             continue;
                         }
                     }
-                    let _ = out_tx
+                    let _ = out_fwd
                         .send(BrainToBody::Commands {
                             batch_seq: seq,
                             observation_epoch: obs,
@@ -136,11 +158,12 @@ fn spawn_plan_turn(
             saw_terminal
         });
 
+        let started = Instant::now();
         let assistant_text = match planner
             .plan_stream_with_history(
                 &instruction,
                 &history_text,
-                "",
+                &ax_summary,
                 img.as_deref(),
                 guide_mode,
                 obs,
@@ -150,9 +173,25 @@ fn spawn_plan_turn(
             )
             .await
         {
-            Ok(output) => output.raw_text,
+            Ok(output) => {
+                tracing::info!(
+                    seq,
+                    commands = output.commands.len(),
+                    elapsed_ms = started.elapsed().as_millis() as u64,
+                    prompt_tokens = ?output.prompt_tokens,
+                    completion_tokens = ?output.completion_tokens,
+                    "qwen4 stream turn completed"
+                );
+                output.raw_text
+            }
             Err(err) => {
                 tracing::warn!(%err, "qwen4 stream planner error");
+                let _ = out_tx
+                    .send(BrainToBody::Error {
+                        code: "planner_error".to_owned(),
+                        message: err.to_string(),
+                    })
+                    .await;
                 String::new()
             }
         };
@@ -172,14 +211,25 @@ pub async fn run_brain(args: BrainArgs) -> anyhow::Result<()> {
     let bind_addr = args.bind_addr();
     let server = BrainServer::bind(&bind_addr).await?;
     tracing::info!(addr = %bind_addr, "Open Skydive brain server listening");
+    run_brain_on_server(server, args).await
+}
 
+pub async fn run_brain_on_server(server: BrainServer, args: BrainArgs) -> anyhow::Result<()> {
     let qwen_cfg = Qwen4Config {
         host: args.qwen4_host.clone(),
         port: args.qwen4_port,
+        use_tls: args.qwen4_tls,
         model: args.qwen4_model.clone(),
+        api_key: args.api_key.clone(),
+        reasoning_effort: args.reasoning_effort.clone(),
         ..Qwen4Config::default()
     };
     let planner = Qwen4StreamPlanner::new(qwen_cfg);
+    let safety_policy = SafetyPolicy {
+        blocked_apps: args.blocked_apps.clone(),
+        confirm_apps: args.confirm_apps.clone(),
+        confirm_labels: Vec::new(),
+    };
 
     loop {
         let mut conn = server.accept().await?;
@@ -191,6 +241,22 @@ pub async fn run_brain(args: BrainArgs) -> anyhow::Result<()> {
 
         let mut latest_frame_data_url: Option<String> = None;
         let mut latest_obs_epoch: u64 = 0;
+        let mut latest_ax_summary = String::new();
+        let mut latest_target = WindowTarget {
+            pid: 0,
+            window_id: 0,
+            app_name: String::new(),
+            title: String::new(),
+            bounds: WindowBounds {
+                x: 0.0,
+                y: 0.0,
+                width: 1280.0,
+                height: 720.0,
+            },
+            z_index: None,
+            is_on_screen: true,
+            on_current_space: Some(true),
+        };
         let mut current_intent_epoch: u64 = 0;
         let mut batch_seq: u64 = 0;
         let mut guide_mode = false;
@@ -220,24 +286,30 @@ pub async fn run_brain(args: BrainArgs) -> anyhow::Result<()> {
                                 if goal.intent_epoch == intent_epoch {
                                     if terminal || goal.steps_completed >= goal.max_steps {
                                         active_goal = None;
+                                        let _ = out_tx.send(BrainToBody::LabelUpdated {
+                                            label_id: "goal-done".to_owned(),
+                                            title: "Ready for next command".to_owned(),
+                                        }).await;
                                     } else if goal.waiting_for_post_action_frame && latest_obs_epoch > goal.last_dispatched_obs {
                                         goal.waiting_for_post_action_frame = false;
                                         goal.last_dispatched_obs = latest_obs_epoch;
                                         batch_seq += 1;
-                                        let effort = if goal.consecutive_nacks >= 2 { Some("medium") } else { None };
                                         inflight_plan = Some(spawn_plan_turn(
                                             planner.clone(),
+                                            safety_policy.clone(),
+                                            latest_target.clone(),
                                             out_tx.clone(),
                                             plan_tx.clone(),
                                             goal.instruction.clone(),
                                             history.join("\n"),
+                                            latest_ax_summary.clone(),
                                             session_history.clone(),
                                             latest_frame_data_url.clone(),
                                             guide_mode,
                                             latest_obs_epoch,
                                             goal.intent_epoch,
                                             batch_seq,
-                                            effort,
+                                            recovery_effort(goal.consecutive_nacks),
                                         ));
                                     }
                                 }
@@ -261,20 +333,22 @@ pub async fn run_brain(args: BrainArgs) -> anyhow::Result<()> {
                                         goal.waiting_for_post_action_frame = false;
                                         goal.last_dispatched_obs = latest_obs_epoch;
                                         batch_seq += 1;
-                                        let effort = if goal.consecutive_nacks >= 2 { Some("medium") } else { None };
                                         inflight_plan = Some(spawn_plan_turn(
                                             planner.clone(),
+                                            safety_policy.clone(),
+                                            latest_target.clone(),
                                             out_tx.clone(),
                                             plan_tx.clone(),
                                             goal.instruction.clone(),
                                             history.join("\n"),
+                                            latest_ax_summary.clone(),
                                             session_history.clone(),
                                             latest_frame_data_url.clone(),
                                             guide_mode,
                                             latest_obs_epoch,
                                             goal.intent_epoch,
                                             batch_seq,
-                                            effort,
+                                            recovery_effort(goal.consecutive_nacks),
                                         ));
                                     }
                                 }
@@ -284,12 +358,32 @@ pub async fn run_brain(args: BrainArgs) -> anyhow::Result<()> {
                             match ctrl {
                                 BodyToBrain::Hello { platform, display_width, display_height, scale_factor } => {
                                     tracing::info!(%platform, display_width, display_height, scale_factor, "body hello");
+                                    latest_target.bounds.width = f64::from(display_width);
+                                    latest_target.bounds.height = f64::from(display_height);
                                 }
-                                BodyToBrain::Frame { observation_epoch, payload_b64, .. } => {
-                                    latest_obs_epoch = observation_epoch;
+                                BodyToBrain::Frame { observation_epoch, payload_b64, ax_diff_json, .. } => {
+                                    if observation_epoch > latest_obs_epoch {
+                                        latest_obs_epoch = observation_epoch;
+                                    }
                                     if let Some(b64) = payload_b64 {
                                         latest_frame_data_url = Some(format!("data:image/jpeg;base64,{b64}"));
                                     }
+                                    if let Some(ctx) = ax_diff_json {
+                                        if let Some(target) = parse_window_target_from_context(&ctx) {
+                                            latest_target = target;
+                                        }
+                                        latest_ax_summary = serde_json::to_string(&ctx).unwrap_or_default();
+                                    }
+                                }
+                                BodyToBrain::ModeChanged { guide_mode: next } => {
+                                    guide_mode = next;
+                                    tracing::info!(guide_mode, "switched brain mode");
+                                }
+                                BodyToBrain::SpeedChanged { speed } => {
+                                    tracing::info!(?speed, "body speed changed");
+                                }
+                                BodyToBrain::ConfirmResponse { batch_seq: seq, command_id, approved } => {
+                                    tracing::info!(seq, %command_id, approved, "confirm response noted");
                                 }
                                 BodyToBrain::StopRequested { reason } => {
                                     tracing::info!(%reason, "stop requested by body; aborting in-flight plan");
@@ -321,6 +415,14 @@ pub async fn run_brain(args: BrainArgs) -> anyhow::Result<()> {
                                 BodyToBrain::InputNack { batch_seq: nacked, reason, current_observation_epoch, .. } => {
                                     latest_obs_epoch = current_observation_epoch;
                                     tracing::debug!(nacked, %reason, latest_obs_epoch, "input nacked by body");
+                                    if reason.contains("physical input takeover") {
+                                        // Yield immediately to the human — pause active goal until they steer again.
+                                        active_goal = None;
+                                        if let Some(handle) = inflight_plan.take() {
+                                            handle.abort();
+                                        }
+                                        continue;
+                                    }
                                     if let Some(goal) = active_goal.as_mut() {
                                         goal.consecutive_nacks += 1;
                                         if let Some(handle) = inflight_plan.take() {
@@ -330,26 +432,34 @@ pub async fn run_brain(args: BrainArgs) -> anyhow::Result<()> {
                                             goal.waiting_for_post_action_frame = false;
                                             goal.last_dispatched_obs = latest_obs_epoch;
                                             batch_seq += 1;
-                                            let effort = if goal.consecutive_nacks >= 2 { Some("medium") } else { None };
                                             inflight_plan = Some(spawn_plan_turn(
                                                 planner.clone(),
+                                                safety_policy.clone(),
+                                                latest_target.clone(),
                                                 out_tx.clone(),
                                                 plan_tx.clone(),
                                                 goal.instruction.clone(),
                                                 history.join("\n"),
+                                                latest_ax_summary.clone(),
                                                 session_history.clone(),
                                                 latest_frame_data_url.clone(),
                                                 guide_mode,
                                                 latest_obs_epoch,
                                                 goal.intent_epoch,
                                                 batch_seq,
-                                                effort,
+                                                recovery_effort(goal.consecutive_nacks),
                                             ));
                                         }
                                     }
                                 }
-                                BodyToBrain::CommandResult { command_id, status, elapsed_ms, .. } => {
-                                    history.push(format!("{command_id}:{status} ({elapsed_ms:.1}ms)"));
+                                BodyToBrain::CommandResult { command_id, status, elapsed_ms, detail, .. } => {
+                                    let entry = match detail {
+                                        Some(d) if !d.is_empty() => {
+                                            format!("{command_id}:{status} ({elapsed_ms:.1}ms) - {d}")
+                                        }
+                                        _ => format!("{command_id}:{status} ({elapsed_ms:.1}ms)"),
+                                    };
+                                    history.push(entry);
                                     if history.len() > 16 {
                                         history.remove(0);
                                     }
@@ -366,20 +476,22 @@ pub async fn run_brain(args: BrainArgs) -> anyhow::Result<()> {
                                             goal.waiting_for_post_action_frame = false;
                                             goal.last_dispatched_obs = latest_obs_epoch;
                                             batch_seq += 1;
-                                            let effort = if goal.consecutive_nacks >= 2 { Some("medium") } else { None };
                                             inflight_plan = Some(spawn_plan_turn(
                                                 planner.clone(),
+                                                safety_policy.clone(),
+                                                latest_target.clone(),
                                                 out_tx.clone(),
                                                 plan_tx.clone(),
                                                 goal.instruction.clone(),
                                                 history.join("\n"),
+                                                latest_ax_summary.clone(),
                                                 session_history.clone(),
                                                 latest_frame_data_url.clone(),
                                                 guide_mode,
                                                 latest_obs_epoch,
                                                 goal.intent_epoch,
                                                 batch_seq,
-                                                effort,
+                                                recovery_effort(goal.consecutive_nacks),
                                             ));
                                         }
                                     }
@@ -418,9 +530,17 @@ pub async fn run_brain(args: BrainArgs) -> anyhow::Result<()> {
                                             }
                                             ReflexCommand::EnterGuideMode => {
                                                 guide_mode = true;
+                                                let _ = out_tx.send(BrainToBody::LabelUpdated {
+                                                    label_id: "mode".to_owned(),
+                                                    title: "Guide Mode active".to_owned(),
+                                                }).await;
                                             }
                                             ReflexCommand::EnterActMode => {
                                                 guide_mode = false;
+                                                let _ = out_tx.send(BrainToBody::LabelUpdated {
+                                                    label_id: "mode".to_owned(),
+                                                    title: "Act Mode active".to_owned(),
+                                                }).await;
                                             }
                                             ReflexCommand::ClearOverlay => {
                                                 let _ = out_tx.send(BrainToBody::Commands {
@@ -457,10 +577,13 @@ pub async fn run_brain(args: BrainArgs) -> anyhow::Result<()> {
                                     });
                                     inflight_plan = Some(spawn_plan_turn(
                                         planner.clone(),
+                                        safety_policy.clone(),
+                                        latest_target.clone(),
                                         out_tx.clone(),
                                         plan_tx.clone(),
                                         text,
                                         history.join("\n"),
+                                        latest_ax_summary.clone(),
                                         session_history.clone(),
                                         latest_frame_data_url.clone(),
                                         guide_mode,
@@ -519,10 +642,19 @@ impl<B: OverlayBackend> OverlaySink for OverlayAdapter<B> {
     fn apply_overlay(&self, cmd: OverlayCommand) {
         self.backend.apply(cmd);
     }
+
+    fn move_virtual_cursor(&self, to: Point2D, glide_ms: u64) {
+        self.backend.move_virtual_cursor(to, glide_ms);
+    }
+
+    fn pulse_click(&self, at: Point2D) {
+        self.backend.pulse_click(at);
+    }
 }
 
 struct ChannelBodyEventSink {
     tx: mpsc::UnboundedSender<BodyToBrain>,
+    hud_tx: mpsc::UnboundedSender<String>,
     force_frame: Arc<Mutex<bool>>,
 }
 
@@ -536,20 +668,171 @@ impl BodyEventSink for ChannelBodyEventSink {
             *guard = true;
         }
     }
+
+    fn active_window_target(&self) -> Option<WindowTarget> {
+        capture_active_window()
+    }
+
+    fn notify_hud(&self, command: String) {
+        let _ = self.hud_tx.send(command);
+    }
+}
+
+fn find_hud_binary() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let dir = exe.parent()?;
+    let candidate = if cfg!(target_os = "windows") {
+        dir.join("rt-hud.exe")
+    } else {
+        dir.join("rt-hud")
+    };
+    candidate.exists().then_some(candidate)
+}
+
+struct HudProcessHandle {
+    child: tokio::process::Child,
+    writer_task: tokio::task::JoinHandle<()>,
+    reader_task: tokio::task::JoinHandle<()>,
+}
+
+fn spawn_hud_bridge(
+    hud_tx_rx: mpsc::UnboundedReceiver<String>,
+    ui_intent_tx: mpsc::UnboundedSender<String>,
+    approval_tx: mpsc::UnboundedSender<ApprovalReply>,
+    mode_tx: mpsc::UnboundedSender<bool>,
+    monitor: Arc<InputMonitorState>,
+) -> Option<HudProcessHandle> {
+    let bin = find_hud_binary()?;
+    let mut child = tokio::process::Command::new(&bin)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    tracing::info!(path = %bin.display(), "spawned floating Skydive HUD pill");
+
+    let mut stdin = child.stdin.take()?;
+    let stdout = child.stdout.take()?;
+
+    let writer_task = tokio::spawn(async move {
+        let mut rx = hud_tx_rx;
+        while let Some(line) = rx.recv().await {
+            if stdin.write_all(format!("{line}\n").as_bytes()).await.is_err() {
+                break;
+            }
+            if stdin.flush().await.is_err() {
+                break;
+            }
+        }
+    });
+
+    let reader_task = tokio::spawn(async move {
+        let mut lines = tokio::io::BufReader::new(stdout).lines();
+        while let Ok(Some(line)) = lines.next_line().await {
+            let trimmed = line.trim();
+            if let Some(goal) = trimmed.strip_prefix("steer ") {
+                if !goal.trim().is_empty() {
+                    let _ = ui_intent_tx.send(goal.trim().to_owned());
+                }
+            } else if trimmed == "stop" {
+                monitor.request_abort();
+            } else if trimmed == "confirm" {
+                let _ = approval_tx.send(ApprovalReply {
+                    batch_seq: 0,
+                    command_id: String::new(),
+                    approved: true,
+                });
+            } else if trimmed == "editing begin" {
+                monitor.set_suppress_escape_abort(true);
+            } else if trimmed == "editing end" {
+                monitor.set_suppress_escape_abort(false);
+            } else if trimmed == "mode guide" {
+                let _ = mode_tx.send(true);
+            } else if trimmed == "mode act" {
+                let _ = mode_tx.send(false);
+            }
+        }
+    });
+
+    Some(HudProcessHandle {
+        child,
+        writer_task,
+        reader_task,
+    })
 }
 
 /// Runs the Thin Body client (M2 MacBook Air or Windows loopback).
 pub async fn run_body(args: BodyArgs) -> anyhow::Result<()> {
+    let _ = rt_capture::prepare_window_server();
     let ws_url = args.brain_ws_url();
     let mut client = BodyClient::connect(&ws_url).await?;
 
     let speed = parse_speed(&args.speed);
     let monitor = Arc::new(InputMonitorState::new());
     let ring = Arc::new(ObservationRing::new(8));
+    let journal = Arc::new(ActionJournal::new());
     let overlay_backend = Arc::new(platform_overlay());
     let overlay_sink: Arc<dyn OverlaySink> = Arc::new(OverlayAdapter {
         backend: Arc::clone(&overlay_backend),
     });
+
+    // Start OS-level physical mouse/keyboard & Double-Esc takeover watchdog.
+    let _input_monitor_guard = match rt_input::start_input_monitor_with_state(Arc::clone(&monitor)) {
+        Ok(guard) => {
+            tracing::info!("global physical-input & Double-Esc watchdog active");
+            Some(guard)
+        }
+        Err(err) => {
+            tracing::warn!(%err, "global physical-input hook unavailable; continuing with HUD/CLI Stop");
+            None
+        }
+    };
+
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    let capture_session = {
+        let cap_cfg = CaptureConfig {
+            max_width: args.max_capture_width,
+            fps: 10,
+            queue_depth: 4,
+        };
+        match rt_capture::start_capture(CaptureTarget::PrimaryDisplay, cap_cfg, Arc::clone(&ring)) {
+            Ok(session) => Some(session),
+            Err(err) => {
+                tracing::warn!(%err, "continuous capture unavailable; running without live screen uplink");
+                None
+            }
+        }
+    };
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let capture_session: Option<rt_capture::CaptureSession> = {
+        tracing::info!("Linux/headless body mode: continuous capture uplink disabled");
+        None
+    };
+
+    // Derive REAL physical display dimensions & virtual-desktop origin from capture!
+    let (origin_x, origin_y, display_width, display_height) = match &capture_session {
+        Some(sess) => (
+            f64::from(sess.origin_x),
+            f64::from(sess.origin_y),
+            sess.geometry.native_width.max(1.0),
+            sess.geometry.native_height.max(1.0),
+        ),
+        None => (
+            0.0,
+            0.0,
+            f64::from(args.max_capture_width),
+            (f64::from(args.max_capture_width) * 9.0 / 16.0).round(),
+        ),
+    };
+
+    if !args.no_overlay {
+        overlay_backend.start_window_on_rect(
+            origin_x as i32,
+            origin_y as i32,
+            display_width as i32,
+            display_height as i32,
+        );
+    }
 
     #[cfg(target_os = "macos")]
     let input: Arc<dyn DesktopInput> = Arc::new(rt_input::MacosInput::new());
@@ -562,11 +845,64 @@ pub async fn run_body(args: BodyArgs) -> anyhow::Result<()> {
     };
 
     let (ev_tx, mut ev_rx) = mpsc::unbounded_channel::<BodyToBrain>();
+    let (hud_tx, hud_rx) = mpsc::unbounded_channel::<String>();
+    let (ui_intent_tx, mut ui_intent_rx) = mpsc::unbounded_channel::<String>();
+    let (approval_tx, approval_rx) = mpsc::unbounded_channel::<ApprovalReply>();
+    let (mode_tx, mut mode_rx) = mpsc::unbounded_channel::<bool>();
     let force_frame = Arc::new(Mutex::new(false));
     let body_sink: Arc<dyn BodyEventSink> = Arc::new(ChannelBodyEventSink {
         tx: ev_tx,
+        hud_tx: hud_tx.clone(),
         force_frame: Arc::clone(&force_frame),
     });
+
+    let mut hud_proc = if !args.no_hud {
+        spawn_hud_bridge(
+            hud_rx,
+            ui_intent_tx.clone(),
+            approval_tx.clone(),
+            mode_tx.clone(),
+            Arc::clone(&monitor),
+        )
+    } else {
+        None
+    };
+
+    if args.guide_mode {
+        let _ = hud_tx.send("mode guide".to_owned());
+    }
+    let _ = hud_tx.send("status Connected — ready".to_owned());
+
+    // Optional terminal stdin steering when not in pure one-shot goal mode.
+    if args.goal.is_none() {
+        let stdin_intent_tx = ui_intent_tx.clone();
+        let stdin_monitor = Arc::clone(&monitor);
+        let stdin_approval = approval_tx.clone();
+        std::thread::Builder::new()
+            .name("rtd-body-stdin".to_owned())
+            .spawn(move || {
+                let stdin = std::io::stdin();
+                for line in stdin.lock().lines() {
+                    let Ok(line) = line else { break };
+                    let trimmed = line.trim();
+                    if trimmed.is_empty() {
+                        continue;
+                    }
+                    if trimmed.eq_ignore_ascii_case("/stop") {
+                        stdin_monitor.request_abort();
+                    } else if trimmed.eq_ignore_ascii_case("/allow") {
+                        let _ = stdin_approval.send(ApprovalReply {
+                            batch_seq: 0,
+                            command_id: String::new(),
+                            approved: true,
+                        });
+                    } else {
+                        let _ = stdin_intent_tx.send(trimmed.to_owned());
+                    }
+                }
+            })
+            .ok();
+    }
 
     let (cmd_tx, cmd_rx) = mpsc::channel(64);
     let (obs_tx, obs_rx) = watch::channel(0u64);
@@ -574,9 +910,17 @@ pub async fn run_body(args: BodyArgs) -> anyhow::Result<()> {
 
     let session_cfg = SessionConfig {
         speed,
-        display_width: args.max_capture_width as f64,
-        display_height: (args.max_capture_width as f64 * 9.0 / 16.0).round(),
-        ..SessionConfig::default()
+        display_width,
+        display_height,
+        origin_x,
+        origin_y,
+        dry_run: args.dry_run,
+        allow_shell: args.allow_shell,
+        safety_policy: SafetyPolicy {
+            blocked_apps: args.blocked_apps.clone(),
+            confirm_apps: args.confirm_apps.clone(),
+            confirm_labels: Vec::new(),
+        },
     };
 
     let watchdog = spawn_abort_watchdog(
@@ -584,7 +928,7 @@ pub async fn run_body(args: BodyArgs) -> anyhow::Result<()> {
         Arc::clone(&input),
         Arc::clone(&body_sink),
     );
-    let executor = tokio::spawn(run_executor_actor(
+    let executor = tokio::spawn(run_executor_actor_with_state(
         cmd_rx,
         obs_rx,
         intent_rx,
@@ -593,17 +937,24 @@ pub async fn run_body(args: BodyArgs) -> anyhow::Result<()> {
         Arc::clone(&ring),
         overlay_sink,
         Arc::clone(&body_sink),
+        Arc::clone(&journal),
+        Some(approval_rx),
         session_cfg,
     ));
 
     client
         .send_control(&BodyToBrain::Hello {
             platform: std::env::consts::OS.to_owned(),
-            display_width: args.max_capture_width,
-            display_height: (args.max_capture_width as f64 * 9.0 / 16.0).round() as u32,
+            display_width: display_width.round() as u32,
+            display_height: display_height.round() as u32,
             scale_factor: 1.0,
         })
         .await?;
+    if args.guide_mode {
+        client
+            .send_control(&BodyToBrain::ModeChanged { guide_mode: true })
+            .await?;
+    }
 
     let _voice_task = if args.voice {
         #[cfg(feature = "live-audio")]
@@ -628,11 +979,19 @@ pub async fn run_body(args: BodyArgs) -> anyhow::Result<()> {
                     let voice_sink = Arc::clone(&body_sink);
                     let voice_input = Arc::clone(&input);
                     let voice_overlay = Arc::clone(&overlay_backend);
+                    let voice_hud = hud_tx.clone();
                     Some(tokio::spawn(async move {
                         let _keep_alive = mic_stream;
                         let mut pipeline = rt_voice::VoicePipeline::new(voice_cfg);
-                        let mut next_intent_epoch = 1u64;
+                        let mut next_intent_epoch = 1000u64;
                         while let Some(frame) = mic_rx.recv().await {
+                            let rms = (frame
+                                .iter()
+                                .map(|&s| (f32::from(s) / 32768.0).powi(2))
+                                .sum::<f32>()
+                                / (frame.len().max(1) as f32))
+                                .sqrt();
+                            let _ = voice_hud.send(format!("mic_level {:.3}", (rms * 4.0).min(1.0)));
                             let (_vad_ev, maybe_wav) = pipeline.push_audio_frame(&frame);
                             if let Some(wav) = maybe_wav {
                                 match pipeline.process_utterance_wav(&wav).await {
@@ -643,7 +1002,9 @@ pub async fn run_body(args: BodyArgs) -> anyhow::Result<()> {
                                             reason: "voice reflex stop".to_owned(),
                                         });
                                     }
-                                    Ok(rt_voice::VoiceTurnOutcome::Reflex(ReflexCommand::ClearOverlay)) => {
+                                    Ok(rt_voice::VoiceTurnOutcome::Reflex(
+                                        ReflexCommand::ClearOverlay,
+                                    )) => {
                                         voice_overlay.apply(OverlayCommand::ClearAll);
                                     }
                                     Ok(rt_voice::VoiceTurnOutcome::Reflex(other)) => {
@@ -683,33 +1044,27 @@ pub async fn run_body(args: BodyArgs) -> anyhow::Result<()> {
         None
     };
 
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
-    let capture_session = {
-        let cap_cfg = CaptureConfig {
-            max_width: args.max_capture_width,
-            fps: 10,
-            queue_depth: 4,
-        };
-        match rt_capture::start_capture(CaptureTarget::PrimaryDisplay, cap_cfg, Arc::clone(&ring)) {
-            Ok(session) => Some(session),
-            Err(err) => {
-                tracing::warn!(%err, "continuous capture unavailable; running without live screen uplink");
-                None
-            }
-        }
-    };
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    let capture_session: Option<rt_capture::CaptureSession> = {
-        tracing::info!("Linux/headless body mode: continuous capture uplink disabled");
-        None
-    };
-
     let damage_gate = AdaptiveDamageGate::new(10);
     let mut capture_tick = tokio::time::interval(Duration::from_millis(33));
     capture_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut assembler = ActionAssembler::default();
+    let mut next_intent_epoch = 1u64;
+    let mut pending_initial_goal = args.goal.clone();
+    let mut sent_initial_frame = false;
+    let one_shot_deadline = if args.one_shot {
+        Some(tokio::time::Instant::now() + Duration::from_secs(args.timeout_secs.max(5)))
+    } else {
+        None
+    };
 
     loop {
+        if let Some(deadline) = one_shot_deadline {
+            if tokio::time::Instant::now() >= deadline {
+                tracing::warn!("one-shot goal timed out");
+                break;
+            }
+        }
+
         tokio::select! {
             _ = capture_tick.tick() => {
                 let forced = force_frame
@@ -722,6 +1077,23 @@ pub async fn run_body(args: BodyArgs) -> anyhow::Result<()> {
                 if let Some(frame) = ring.latest() {
                     let _ = obs_tx.send(frame.sequence);
                     if damage_gate.should_emit(frame.digest, Instant::now()) {
+                        let ax_diff_json = capture_active_context_json(
+                            origin_x,
+                            origin_y,
+                            display_width,
+                            display_height,
+                        );
+                        if ax_diff_json.is_some() {
+                            let _ = client.send_control(&BodyToBrain::Frame {
+                                observation_epoch: frame.sequence,
+                                timestamp_ms: unix_ms(),
+                                width: frame.width,
+                                height: frame.height,
+                                codec: "jpeg".to_owned(),
+                                payload_b64: None,
+                                ax_diff_json,
+                            }).await;
+                        }
                         match encode_frame_jpeg(&frame, 75) {
                             Ok(jpeg) => {
                                 let bin = BinaryFrame {
@@ -734,6 +1106,7 @@ pub async fn run_body(args: BodyArgs) -> anyhow::Result<()> {
                                     tracing::warn!(%err, "failed sending BinaryFrame uplink");
                                     break;
                                 }
+                                sent_initial_frame = true;
                             }
                             Err(err) => {
                                 tracing::warn!(%err, "JPEG encode failed for capture frame");
@@ -741,6 +1114,39 @@ pub async fn run_body(args: BodyArgs) -> anyhow::Result<()> {
                         }
                     }
                 }
+                if (sent_initial_frame || capture_session.is_none()) && pending_initial_goal.is_some() {
+                    if let Some(goal_text) = pending_initial_goal.take() {
+                        let epoch = next_intent_epoch;
+                        next_intent_epoch += 1;
+                        let _ = intent_tx.send(epoch);
+                        let _ = hud_tx.send(format!("status Goal: {goal_text}"));
+                        if let Err(err) = client.send_control(&BodyToBrain::UserIntent {
+                            intent_epoch: epoch,
+                            source: "cli".to_owned(),
+                            text: goal_text,
+                        }).await {
+                            tracing::warn!(%err, "failed sending initial CLI goal");
+                            break;
+                        }
+                    }
+                }
+            }
+            Some(goal_text) = ui_intent_rx.recv() => {
+                let epoch = next_intent_epoch;
+                next_intent_epoch += 1;
+                let _ = intent_tx.send(epoch);
+                let _ = hud_tx.send(format!("status Goal: {goal_text}"));
+                if let Err(err) = client.send_control(&BodyToBrain::UserIntent {
+                    intent_epoch: epoch,
+                    source: "typed".to_owned(),
+                    text: goal_text,
+                }).await {
+                    tracing::warn!(%err, "failed sending UserIntent");
+                    break;
+                }
+            }
+            Some(next_guide) = mode_rx.recv() => {
+                let _ = client.send_control(&BodyToBrain::ModeChanged { guide_mode: next_guide }).await;
             }
             Some(ev) = ev_rx.recv() => {
                 if let Err(err) = client.send_control(&ev).await {
@@ -753,20 +1159,48 @@ pub async fn run_body(args: BodyArgs) -> anyhow::Result<()> {
                     Ok(Some(BrainToBody::SessionCreated { session_id })) => {
                         tracing::info!(%session_id, "joined brain session");
                     }
+                    Ok(Some(BrainToBody::LabelUpdated { title, .. })) => {
+                        let _ = hud_tx.send(format!("status {title}"));
+                    }
+                    Ok(Some(BrainToBody::ConfirmRequest { reason, countdown_ms, .. })) => {
+                        let _ = hud_tx.send(format!("confirm_prompt {countdown_ms} {reason}"));
+                    }
+                    Ok(Some(BrainToBody::SafetyFinished { outcome, explanation, .. })) => {
+                        if outcome == "denied" {
+                            let detail = explanation.unwrap_or_else(|| "blocked by safety".to_owned());
+                            let _ = hud_tx.send(format!("status Safety denied: {detail}"));
+                        }
+                    }
                     Ok(Some(BrainToBody::Commands { intent_epoch, updates, .. })) => {
                         if intent_epoch >= *intent_tx.borrow() {
                             let _ = intent_tx.send(intent_epoch);
                         }
+                        let mut saw_done = false;
                         for upd in updates {
                             if let Some(queued) = assembler.push(upd, intent_epoch) {
+                                if matches!(
+                                    queued.command,
+                                    DesktopCommand::Done { .. } | DesktopCommand::Infeasible { .. }
+                                ) {
+                                    saw_done = true;
+                                }
                                 if cmd_tx.send(queued).await.is_err() {
                                     break;
                                 }
                             }
                         }
+                        if args.one_shot && saw_done {
+                            // Give executor a brief moment to complete the final command + overlay draw.
+                            tokio::time::sleep(Duration::from_millis(250)).await;
+                            break;
+                        }
                     }
                     Ok(Some(BrainToBody::Error { code, message })) => {
                         tracing::warn!(%code, %message, "brain reported error");
+                        let _ = hud_tx.send(format!("status Error: {message}"));
+                        if args.one_shot {
+                            break;
+                        }
                     }
                     Ok(Some(_)) => {}
                     Ok(None) => {
@@ -782,11 +1216,277 @@ pub async fn run_body(args: BodyArgs) -> anyhow::Result<()> {
         }
     }
 
+    // Reconcile any mid-flight actions on teardown/disconnect (never blindly replay).
+    let uncertain = journal.reconcile_on_disconnect();
+    if !uncertain.is_empty() {
+        tracing::warn!(
+            count = uncertain.len(),
+            "reconciled in-flight actions as UncertainDisconnect on session end"
+        );
+    }
+
+    let _ = hud_tx.send("quit".to_owned());
+    if let Some(mut hud) = hud_proc.take() {
+        hud.writer_task.abort();
+        hud.reader_task.abort();
+        let _ = hud.child.kill().await;
+    }
     if let Some(session) = capture_session {
         session.stop();
     }
+    let _ = input.release_all();
     watchdog.abort();
     drop(cmd_tx);
     let _ = executor.await;
+    client.close().await;
+    Ok(())
+}
+
+/// Launches Open Skydive in single-command local loopback mode (Brain + Body +
+/// HUD + Overlay wired over an ephemeral localhost WebSocket).
+pub async fn run_skydive(args: SkydiveArgs) -> anyhow::Result<()> {
+    let _ = rt_capture::prepare_window_server();
+    let server = BrainServer::bind("127.0.0.1:0").await?;
+    let port = server.local_addr()?.port();
+    tracing::info!(
+        port,
+        qwen4 = %format!("{}:{}", args.qwen4_host, args.qwen4_port),
+        model = %args.qwen4_model,
+        guide_mode = args.guide_mode,
+        dry_run = args.dry_run,
+        "starting unified local Open Skydive session"
+    );
+
+    let brain_args = BrainArgs {
+        bind_host: "127.0.0.1".to_owned(),
+        bind_port: port,
+        qwen4_host: args.qwen4_host,
+        qwen4_port: args.qwen4_port,
+        qwen4_model: args.qwen4_model,
+        asr_port: args.asr_port,
+        tts_port: args.tts_port,
+        api_key: args.api_key,
+        qwen4_tls: args.qwen4_tls,
+        reasoning_effort: args.reasoning_effort,
+        blocked_apps: args.blocked_apps.clone(),
+        confirm_apps: args.confirm_apps.clone(),
+    };
+    let body_args = BodyArgs {
+        brain_host: "127.0.0.1".to_owned(),
+        brain_port: port,
+        speed: args.speed,
+        guide_mode: args.guide_mode,
+        dry_run: args.dry_run,
+        allow_shell: args.allow_shell,
+        max_capture_width: args.max_capture_width,
+        goal: args.goal,
+        one_shot: args.one_shot,
+        timeout_secs: args.timeout_secs,
+        no_hud: args.no_hud,
+        no_overlay: args.no_overlay,
+        voice: args.voice,
+        asr_host: args.asr_host,
+        asr_port: args.asr_port,
+        tts_port: args.tts_port,
+        blocked_apps: args.blocked_apps,
+        confirm_apps: args.confirm_apps,
+    };
+
+    let brain_handle = tokio::spawn(async move {
+        if let Err(err) = run_brain_on_server(server, brain_args).await {
+            tracing::warn!(%err, "local brain task exited");
+        }
+    });
+
+    let res = run_body(body_args).await;
+    brain_handle.abort();
+    res
+}
+
+/// Checks local LLM `/v1/models`, continuous screen capture, active-window
+/// inspection, physical-input watchdog hook, `rt-hud` binary, and optional
+/// voice endpoints, printing a crisp pass/warn/fail readiness report.
+pub async fn run_skydive_doctor(args: DoctorArgs) -> anyhow::Result<()> {
+    let _ = rt_capture::prepare_window_server();
+    let mut checks = Vec::<serde_json::Value>::new();
+
+    // 1. Local LLM / Basalt / vLLM / SGLang probe
+    let llm_url = format!("http://{}:{}/v1/models", args.qwen4_host, args.qwen4_port);
+    let t0 = Instant::now();
+    let llm_check = match ureq::get(&llm_url)
+        .config()
+        .timeout_global(Some(Duration::from_secs(3)))
+        .build()
+        .call()
+    {
+        Ok(mut resp) => {
+            let body = resp.body_mut().read_to_string().unwrap_or_default();
+            let parsed: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
+            let first_id = parsed
+                .get("data")
+                .and_then(|d| d.as_array())
+                .and_then(|a| a.first())
+                .and_then(|m| m.get("id"))
+                .and_then(|s| s.as_str())
+                .unwrap_or("unknown");
+            let has_image = body.contains("\"image\"");
+            let has_video = body.contains("\"video\"");
+            serde_json::json!({
+                "name": "llm_endpoint",
+                "status": "pass",
+                "url": llm_url,
+                "latency_ms": t0.elapsed().as_millis() as u64,
+                "model": first_id,
+                "vision_image": has_image,
+                "vision_video": has_video
+            })
+        }
+        Err(err) => serde_json::json!({
+            "name": "llm_endpoint",
+            "status": "fail",
+            "url": llm_url,
+            "detail": format!("{err} (start Qwen4 35B or Mistral 5 Nano via desktop shortcut)")
+        }),
+    };
+    checks.push(llm_check);
+
+    // 2. Continuous screen capture + JPEG encode timing
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    let cap_check = {
+        let ring = Arc::new(ObservationRing::new(4));
+        let t_cap = Instant::now();
+        match rt_capture::start_capture(
+            CaptureTarget::PrimaryDisplay,
+            CaptureConfig::default(),
+            Arc::clone(&ring),
+        ) {
+            Ok(sess) => {
+                let mut waited = 0u64;
+                while ring.latest().is_none() && waited < 1000 {
+                    std::thread::sleep(Duration::from_millis(15));
+                    waited += 15;
+                }
+                let frame_info = ring.latest().map(|f| {
+                    let t_enc = Instant::now();
+                    let jpeg_bytes = encode_frame_jpeg(&f, 75).map(|b| b.len()).unwrap_or(0);
+                    (
+                        f.width,
+                        f.height,
+                        jpeg_bytes,
+                        t_enc.elapsed().as_millis() as u64,
+                    )
+                });
+                let origin = (sess.origin_x, sess.origin_y);
+                let native = (sess.geometry.native_width, sess.geometry.native_height);
+                sess.stop();
+                match frame_info {
+                    Some((w, h, jpeg_bytes, encode_ms)) => serde_json::json!({
+                        "name": "screen_capture",
+                        "status": "pass",
+                        "first_frame_ms": t_cap.elapsed().as_millis() as u64,
+                        "native": [native.0, native.1],
+                        "origin": [origin.0, origin.1],
+                        "scaled": [w, h],
+                        "jpeg_bytes": jpeg_bytes,
+                        "jpeg_encode_ms": encode_ms
+                    }),
+                    None => serde_json::json!({
+                        "name": "screen_capture",
+                        "status": "fail",
+                        "detail": "capture started but produced no frame within 1000ms"
+                    }),
+                }
+            }
+            Err(err) => serde_json::json!({
+                "name": "screen_capture",
+                "status": "fail",
+                "detail": err.to_string()
+            }),
+        }
+    };
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let cap_check = serde_json::json!({
+        "name": "screen_capture",
+        "status": "warn",
+        "detail": "headless Linux build (no live desktop capture)"
+    });
+    checks.push(cap_check);
+
+    // 3. Global physical-input & Double-Esc monitor probe
+    let hook_check = match rt_input::start_input_monitor() {
+        Ok(guard) => {
+            drop(guard);
+            serde_json::json!({
+                "name": "input_watchdog",
+                "status": "pass",
+                "detail": "global physical-input + Double-Esc hook installed and cleaned up"
+            })
+        }
+        Err(err) => serde_json::json!({
+            "name": "input_watchdog",
+            "status": "warn",
+            "detail": err.to_string()
+        }),
+    };
+    checks.push(hook_check);
+
+    // 4. Active foreground window probe
+    let win_check = match capture_active_window() {
+        Some(target) => serde_json::json!({
+            "name": "active_window_probe",
+            "status": "pass",
+            "app_name": target.app_name,
+            "title": target.title
+        }),
+        None => serde_json::json!({
+            "name": "active_window_probe",
+            "status": "warn",
+            "detail": "no foreground window detected"
+        }),
+    };
+    checks.push(win_check);
+
+    // 5. Floating HUD binary discovery
+    let hud_check = match find_hud_binary() {
+        Some(path) => serde_json::json!({
+            "name": "rt_hud_binary",
+            "status": "pass",
+            "path": path.display().to_string()
+        }),
+        None => serde_json::json!({
+            "name": "rt_hud_binary",
+            "status": "warn",
+            "detail": "build `cargo build -p rt-hud` so floating pill launches automatically"
+        }),
+    };
+    checks.push(hud_check);
+
+    // 6. Optional voice ASR/TTS endpoints
+    for (label, port) in [("asr_endpoint", args.asr_port), ("tts_endpoint", args.tts_port)] {
+        let addr = format!("{}:{port}", args.asr_host);
+        let ok = std::net::TcpStream::connect_timeout(
+            &addr
+                .parse()
+                .unwrap_or_else(|_| std::net::SocketAddr::from(([127, 0, 0, 1], port))),
+            Duration::from_millis(250),
+        )
+        .is_ok();
+        checks.push(serde_json::json!({
+            "name": label,
+            "status": if ok { "pass" } else { "optional_offline" },
+            "addr": addr
+        }));
+    }
+
+    if args.json {
+        println!("{}", serde_json::to_string_pretty(&checks)?);
+    } else {
+        println!("=== CUA+ Open Skydive Doctor ({}) ===", std::env::consts::OS);
+        for item in &checks {
+            let status = item["status"].as_str().unwrap_or("unknown").to_uppercase();
+            let name = item["name"].as_str().unwrap_or("");
+            println!("[{status:<16}] {name}: {item}");
+        }
+    }
     Ok(())
 }

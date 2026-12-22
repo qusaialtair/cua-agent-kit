@@ -47,7 +47,12 @@ fn platform_prepare_window_server() -> anyhow::Result<()> {
     macos::prepare_window_server()
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "windows")]
+fn platform_prepare_window_server() -> anyhow::Result<()> {
+    windows::prepare_window_server()
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
 fn platform_prepare_window_server() -> anyhow::Result<()> {
     Ok(())
 }
@@ -378,6 +383,8 @@ mod macos {
         ring: Arc<ObservationRing>,
         alive: Arc<AtomicBool>,
         pub geometry: CaptureGeometry,
+        pub origin_x: i32,
+        pub origin_y: i32,
     }
 
     impl CaptureSession {
@@ -524,6 +531,8 @@ mod macos {
             ring,
             alive,
             geometry,
+            origin_x: 0,
+            origin_y: 0,
         })
     }
 
@@ -638,6 +647,8 @@ pub use windows::{start_capture, start_window_stream, CaptureSession};
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 pub struct CaptureSession {
     pub geometry: rt_core::CaptureGeometry,
+    pub origin_x: i32,
+    pub origin_y: i32,
     alive: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 

@@ -9,8 +9,14 @@ use std::path::Path;
 use std::time::Duration;
 use thiserror::Error;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+#[cfg(unix)]
 use tokio::net::unix::{OwnedReadHalf, OwnedWriteHalf};
+#[cfg(unix)]
 use tokio::net::UnixStream;
+#[cfg(windows)]
+use tokio::io::{ReadHalf, WriteHalf};
+#[cfg(windows)]
+use tokio::net::windows::named_pipe::{ClientOptions, NamedPipeClient};
 use tokio::sync::Mutex;
 
 const REPLY_DEADLINE: Duration = Duration::from_secs(90);
@@ -83,9 +89,16 @@ pub struct DriverPixelFrame {
     pub height: u32,
 }
 
+#[cfg(unix)]
 struct Connection {
     reader: BufReader<OwnedReadHalf>,
     writer: OwnedWriteHalf,
+}
+
+#[cfg(windows)]
+struct Connection {
+    reader: BufReader<ReadHalf<NamedPipeClient>>,
+    writer: WriteHalf<NamedPipeClient>,
 }
 
 pub const REALTIME_CURSOR_SESSION: &str = "rt-cua-realtime";
@@ -96,6 +109,7 @@ pub struct CuaDriverClient {
 }
 
 impl CuaDriverClient {
+    #[cfg(unix)]
     pub async fn connect(path: impl AsRef<Path>) -> Result<Self, DriverError> {
         let path_string = path.as_ref().display().to_string();
         let stream =
@@ -106,6 +120,24 @@ impl CuaDriverClient {
                     source,
                 })?;
         let (read, write) = stream.into_split();
+        Ok(Self {
+            connection: Mutex::new(Connection {
+                reader: BufReader::new(read),
+                writer: write,
+            }),
+        })
+    }
+
+    #[cfg(windows)]
+    pub async fn connect(path: impl AsRef<Path>) -> Result<Self, DriverError> {
+        let path_string = path.as_ref().display().to_string();
+        let client = ClientOptions::new()
+            .open(path.as_ref())
+            .map_err(|source| DriverError::Connect {
+                path: path_string,
+                source,
+            })?;
+        let (read, write) = tokio::io::split(client);
         Ok(Self {
             connection: Mutex::new(Connection {
                 reader: BufReader::new(read),

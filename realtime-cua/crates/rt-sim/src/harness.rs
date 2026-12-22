@@ -20,8 +20,8 @@ use rt_core::{
 use rt_input::{DesktopInput, InputEventKind, InputMonitorState};
 use rt_model::qwen4_stream::{Qwen4Config, Qwen4SessionHistory, Qwen4StreamPlanner};
 use rt_orchestrator::{
-    run_executor_actor, spawn_abort_watchdog, ActionAssembler, BodyEventSink, OverlaySink,
-    SessionConfig,
+    run_executor_actor, run_executor_actor_with_state, spawn_abort_watchdog, ActionAssembler,
+    ActionJournal, ApprovalReply, BodyEventSink, JournalStatus, OverlaySink, SessionConfig,
 };
 use rt_safety::{tier1_command_decision, SafetyDecision, SafetyPolicy};
 use rt_transport::server::IncomingBodyPacket;
@@ -656,7 +656,7 @@ fn cmd_update(batch_seq: u64, id: &str, obs: u64, cmd: DesktopCommand) -> Action
     ActionUpdate::new(batch_seq, id, ActionUpdateOp::Ready, kind, val, Some(obs))
 }
 
-/// Runs all 6 end-to-end Open Skydive replica scenarios over real WebSockets & HTTP.
+/// Runs all 8 end-to-end Open Skydive replica scenarios over real WebSockets & HTTP.
 pub async fn run_all_scenarios() -> anyhow::Result<Vec<ScenarioReport>> {
     let mut reports = Vec::new();
     reports.push(scenario_guide_mode_overlay().await?);
@@ -666,6 +666,7 @@ pub async fn run_all_scenarios() -> anyhow::Result<Vec<ScenarioReport>> {
     reports.push(scenario_stale_frame_nack().await?);
     reports.push(scenario_voice_pipeline_and_barge_in().await?);
     reports.push(scenario_autonomous_multistep_replan().await?);
+    reports.push(scenario_approval_binding_and_journal_reconciliation().await?);
     Ok(reports)
 }
 
@@ -1058,14 +1059,159 @@ async fn scenario_autonomous_multistep_replan() -> anyhow::Result<ScenarioReport
     ))
 }
 
+async fn scenario_approval_binding_and_journal_reconciliation() -> anyhow::Result<ScenarioReport> {
+    let started = Instant::now();
+    let ring = Arc::new(ObservationRing::new(4));
+    let desktop = VirtualDesktop::new(1280, 720, Arc::clone(&ring));
+    let monitor = Arc::new(InputMonitorState::new());
+    let journal = Arc::new(ActionJournal::new());
+    let input: Arc<dyn DesktopInput> = Arc::new(desktop.input());
+    let overlay: Arc<dyn OverlaySink> = Arc::new(desktop.overlay_sink());
+
+    struct MailWindowSink {
+        tx: mpsc::UnboundedSender<BodyToBrain>,
+    }
+    impl BodyEventSink for MailWindowSink {
+        fn send_body_event(&self, event: BodyToBrain) {
+            let _ = self.tx.send(event);
+        }
+        fn force_next_frame(&self) {}
+        fn active_window_target(&self) -> Option<rt_core::WindowTarget> {
+            Some(rt_core::WindowTarget {
+                pid: 42,
+                window_id: 7,
+                app_name: "OUTLOOK.EXE".into(),
+                title: "Compose Mail".into(),
+                bounds: rt_core::WindowBounds {
+                    x: 0.0,
+                    y: 0.0,
+                    width: 1280.0,
+                    height: 720.0,
+                },
+                z_index: Some(0),
+                is_on_screen: true,
+                on_current_space: Some(true),
+            })
+        }
+    }
+
+    let (ev_tx, mut ev_rx) = mpsc::unbounded_channel();
+    let sink: Arc<dyn BodyEventSink> = Arc::new(MailWindowSink { tx: ev_tx });
+    let (cmd_tx, cmd_rx) = mpsc::channel(16);
+    let (obs_tx, obs_rx) = watch::channel(10u64);
+    let (_int_tx, int_rx) = watch::channel(1u64);
+    let (app_tx, app_rx) = mpsc::unbounded_channel();
+
+    let exec = tokio::spawn(run_executor_actor_with_state(
+        cmd_rx,
+        obs_rx,
+        int_rx,
+        Arc::clone(&input),
+        Arc::clone(&monitor),
+        Arc::clone(&ring),
+        overlay,
+        sink,
+        Arc::clone(&journal),
+        Some(app_rx),
+        SessionConfig::default(),
+    ));
+
+    // 1. Ctrl+Enter in Mail requires confirmation; shift screen epoch before approval -> MUST nack
+    cmd_tx
+        .send(rt_orchestrator::QueuedCommand {
+            batch_seq: 1,
+            command_id: "mail-send-stale".into(),
+            observation_basis: Some(10),
+            intent_epoch: 1,
+            command: DesktopCommand::Hotkey {
+                modifiers: vec![Modifier::Control],
+                key: "enter".into(),
+            },
+        })
+        .await?;
+    tokio::time::sleep(Duration::from_millis(25)).await;
+    let _ = obs_tx.send(11);
+    app_tx.send(ApprovalReply {
+        batch_seq: 1,
+        command_id: "mail-send-stale".into(),
+        approved: true,
+    })?;
+    tokio::time::sleep(Duration::from_millis(30)).await;
+
+    // 2. Approve on matching epoch 11 -> executes once and journals Committed
+    cmd_tx
+        .send(rt_orchestrator::QueuedCommand {
+            batch_seq: 2,
+            command_id: "mail-send-fresh".into(),
+            observation_basis: Some(11),
+            intent_epoch: 1,
+            command: DesktopCommand::Hotkey {
+                modifiers: vec![Modifier::Control],
+                key: "enter".into(),
+            },
+        })
+        .await?;
+    tokio::time::sleep(Duration::from_millis(25)).await;
+    app_tx.send(ApprovalReply {
+        batch_seq: 2,
+        command_id: "mail-send-fresh".into(),
+        approved: true,
+    })?;
+    tokio::time::sleep(Duration::from_millis(30)).await;
+
+    drop(cmd_tx);
+    let _ = exec.await;
+
+    // 3. Simulate an in-flight action interrupted by disconnect -> reconciles UncertainDisconnect
+    journal.record_pending(3, "inflight-submit", 0xBEEF, 11);
+    let uncertain = journal.reconcile_on_disconnect();
+
+    let mut nacks = 0usize;
+    let mut oks = 0usize;
+    while let Ok(ev) = ev_rx.try_recv() {
+        match ev {
+            BodyToBrain::InputNack { .. } => nacks += 1,
+            BodyToBrain::CommandResult { status, .. } if status == "ok" => oks += 1,
+            _ => {}
+        }
+    }
+    let committed = journal
+        .snapshot()
+        .iter()
+        .filter(|e| e.status == JournalStatus::Committed)
+        .count();
+    let passed = nacks == 1 && oks == 1 && committed == 1 && uncertain.len() == 1;
+    let detail = format!(
+        "stale_approval_nacks={nacks}, fresh_approved_ok={oks}, journal_committed={committed}, disconnect_uncertain={}",
+        uncertain.len()
+    );
+
+    Ok(ScenarioReport {
+        name: "8. Active-Window Safety + Screen-Bound Approval + ActionJournal".into(),
+        passed,
+        detail,
+        ttfa_ms: None,
+        total_ms: started.elapsed().as_secs_f64() * 1000.0,
+        frames_sent: 0,
+        frames_dropped_by_gate: 0,
+        avg_jpeg_bytes: 0,
+        commands_ok: oks,
+        commands_denied: 0,
+        commands_confirm: 1,
+        input_nacks: nacks,
+        overlay_items_final: 0,
+        qwen_sampling_verified: true,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[tokio::test]
-    async fn all_seven_open_skydive_e2e_scenarios_pass() {
+    async fn all_eight_open_skydive_e2e_scenarios_pass() {
         let reports = run_all_scenarios().await.expect("scenarios run");
-        assert_eq!(reports.len(), 7);
+        assert_eq!(reports.len(), 8);
         for r in &reports {
             assert!(r.passed, "scenario failed: {} — {}", r.name, r.detail);
         }

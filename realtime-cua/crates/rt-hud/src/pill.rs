@@ -68,6 +68,8 @@ pub enum HudCommand {
     MicLevel(f32),
     ConfirmPrompt { reason: String, countdown_ms: u64 },
     ClearConfirm,
+    SetMode(PillMode),
+    SetSpeed(PillSpeed),
     ToggleVisible,
     ToggleInputMode,
     Show,
@@ -94,6 +96,21 @@ impl HudCommand {
                 reason,
                 countdown_ms: ms,
             });
+        }
+        if let Some(mode) = trimmed.strip_prefix("mode ") {
+            return match mode.trim().to_ascii_lowercase().as_str() {
+                "guide" => Some(Self::SetMode(PillMode::Guide)),
+                "act" => Some(Self::SetMode(PillMode::Act)),
+                _ => None,
+            };
+        }
+        if let Some(speed) = trimmed.strip_prefix("speed ") {
+            return match speed.trim().to_ascii_lowercase().as_str() {
+                "deliberate" | "slow" => Some(Self::SetSpeed(PillSpeed::Deliberate)),
+                "balanced" | "normal" => Some(Self::SetSpeed(PillSpeed::Balanced)),
+                "fast" | "turbo" => Some(Self::SetSpeed(PillSpeed::Fast)),
+                _ => None,
+            };
         }
         match trimmed {
             "clear_confirm" => Some(Self::ClearConfirm),
@@ -170,6 +187,12 @@ impl PillState {
             HudCommand::ClearConfirm => {
                 self.confirm_banner = None;
             }
+            HudCommand::SetMode(mode) => {
+                self.mode = mode;
+            }
+            HudCommand::SetSpeed(speed) => {
+                self.speed = speed;
+            }
             HudCommand::ToggleVisible => self.toggle_visibility(),
             HudCommand::ToggleInputMode => self.toggle_input_mode(),
             HudCommand::Show => self.visible = true,
@@ -231,18 +254,22 @@ impl PillState {
     }
 
     /// Formats the pill's top status line including active confirmation countdown
-    /// or live voice waveform indicator.
+    /// or live voice waveform indicator and Act/Guide badge.
     pub fn formatted_header(&self) -> String {
+        let mode_badge = match self.mode {
+            PillMode::Act => "ACT",
+            PillMode::Guide => "GUIDE",
+        };
         if let Some(banner) = &self.confirm_banner {
             let secs = (banner.remaining_ms as f64 / 1000.0).ceil() as u64;
-            return format!("⚠ {} ({}s)", banner.reason, secs);
+            return format!("[{mode_badge}] ⚠ {} ({}s)", banner.reason, secs);
         }
         match self.input_mode {
             InputMode::Voice if !self.mic_muted => {
-                format!("{}  {}", self.waveform_glyphs(), self.status_label)
+                format!("[{mode_badge}] {}  {}", self.waveform_glyphs(), self.status_label)
             }
-            InputMode::Voice => format!("🔇  {}", self.status_label),
-            InputMode::Text => format!("⌨  {}", self.status_label),
+            InputMode::Voice => format!("[{mode_badge}] 🔇  {}", self.status_label),
+            InputMode::Text => format!("[{mode_badge}] ⌨  {}", self.status_label),
         }
     }
 

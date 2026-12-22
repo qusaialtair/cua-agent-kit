@@ -3,10 +3,10 @@
 //! Pure-Rust premultiplied BGRA overlay rasterizer.
 //!
 //! Renders `OverlayScene` (Guide Mode circles, rects, arrows, polylines,
-//! floating labels with upper-left hover-`X` dismiss badges, smooth virtual
-//! cursor, and expanding click ripples) into a 32-bit premultiplied BGRA pixel
-//! buffer suitable for Win32 `UpdateLayeredWindow` (`AC_SRC_ALPHA`) and
-//! cross-platform verification tests.
+//! floating rounded labels with crisp built-in bitmap text and upper-left
+//! hover-`X` dismiss badges, smooth virtual cursor with glow, and expanding
+//! click ripples) into a 32-bit premultiplied BGRA pixel buffer suitable for
+//! Win32 `UpdateLayeredWindow` (`AC_SRC_ALPHA`) and cross-platform tests.
 
 use crate::scene::{parse_hex_rgba, OverlayItem, OverlayScene};
 use rt_core::Point2D;
@@ -54,7 +54,6 @@ pub fn rasterize_overlay_into(
                 let cx = center.x * w;
                 let cy = center.y * h;
                 let r = (*radius * min_dim).max(4.0);
-                // Soft outer glow + crisp accent ring
                 let glow = [rgba[0], rgba[1], rgba[2], (rgba[3] as f64 * 0.28) as u8];
                 draw_ring(buf, width, height, cx, cy, r, 7.0, glow);
                 draw_ring(buf, width, height, cx, cy, r, 3.0, rgba);
@@ -71,6 +70,8 @@ pub fn rasterize_overlay_into(
                 let y0 = (top_left.y * h) as i32;
                 let x1 = ((top_left.x + rw) * w) as i32;
                 let y1 = ((top_left.y + rh) * h) as i32;
+                let glow = [rgba[0], rgba[1], rgba[2], (rgba[3] as f64 * 0.22) as u8];
+                draw_rect_outline(buf, width, height, x0 - 2, y0 - 2, x1 + 2, y1 + 2, 5, glow);
                 draw_rect_outline(buf, width, height, x0, y0, x1, y1, 3, rgba);
                 draw_dismiss_badge(buf, width, height, item.dismiss_anchor(), w, h);
             }
@@ -81,7 +82,7 @@ pub fn rasterize_overlay_into(
                 let x1 = to.x * w;
                 let y1 = to.y * h;
                 draw_thick_line(buf, width, height, x0, y0, x1, y1, 3.0, rgba);
-                draw_arrowhead(buf, width, height, x0, y0, x1, y1, 12.0, rgba);
+                draw_arrowhead(buf, width, height, x0, y0, x1, y1, 13.0, rgba);
                 draw_dismiss_badge(buf, width, height, item.dismiss_anchor(), w, h);
             }
             OverlayItem::Polyline { points, color } => {
@@ -109,12 +110,30 @@ pub fn rasterize_overlay_into(
             } => {
                 let bg = to_rgba8(parse_hex_rgba(bg_color));
                 let fg = to_rgba8(parse_hex_rgba(fg_color));
-                let pill_w = ((text.chars().count().clamp(4, 36) as i32) * 8 + 24).min(360);
-                let pill_h = 26;
+                let accent = to_rgba8(parse_hex_rgba(&scene.theme.accent_color));
+                let shown: String = text.chars().take(42).collect();
+                let scale = 2i32;
+                let char_adv = 6 * scale; // 5px glyph + 1px spacing * scale
+                let text_w = (shown.chars().count().max(1) as i32) * char_adv;
+                let pill_w = (text_w + 30).clamp(72, 540);
+                let pill_h = 32;
                 let x0 = (at.x * w) as i32;
                 let y0 = (at.y * h) as i32;
-                fill_rect(buf, width, height, x0, y0, x0 + pill_w, y0 + pill_h, bg);
-                draw_rect_outline(buf, width, height, x0, y0, x0 + pill_w, y0 + pill_h, 1, fg);
+                // Subtle shadow + rounded pill body + crisp accent-tinted rim
+                fill_rounded_rect(buf, width, height, x0 + 2, y0 + 3, x0 + pill_w + 2, y0 + pill_h + 3, 9, [0, 0, 0, 90]);
+                fill_rounded_rect(buf, width, height, x0, y0, x0 + pill_w, y0 + pill_h, 9, bg);
+                draw_rounded_rect_outline(
+                    buf,
+                    width,
+                    height,
+                    x0,
+                    y0,
+                    x0 + pill_w,
+                    y0 + pill_h,
+                    9,
+                    [accent[0], accent[1], accent[2], 190],
+                );
+                draw_bitmap_text(buf, width, height, x0 + 16, y0 + 9, &shown, scale, fg);
                 draw_dismiss_badge(buf, width, height, item.dismiss_anchor(), w, h);
             }
         }
@@ -136,15 +155,18 @@ pub fn rasterize_overlay_into(
         );
     }
 
-    // Smooth interpolated virtual cursor
+    // Smooth interpolated virtual cursor (distinct glowing orb + crisp pointer tip)
     if let Some(pos) = scene.cursor_position_at(now_ms) {
         let cx = pos.x * w;
         let cy = pos.y * h;
         let accent = to_rgba8(parse_hex_rgba(&scene.theme.accent_color));
         let glow = [accent[0], accent[1], accent[2], 96];
-        draw_filled_circle(buf, width, height, cx, cy, 11.0, glow);
-        draw_filled_circle(buf, width, height, cx, cy, 6.0, accent);
-        draw_ring(buf, width, height, cx, cy, 6.5, 1.5, [255, 255, 255, 240]);
+        draw_filled_circle(buf, width, height, cx, cy, 12.0, glow);
+        draw_filled_circle(buf, width, height, cx, cy, 6.5, accent);
+        draw_ring(buf, width, height, cx, cy, 7.0, 1.8, [255, 255, 255, 245]);
+        // Crisp directional tail pointing top-left at exact click hotspot (cx, cy)
+        draw_thick_line(buf, width, height, cx, cy, cx + 10.0, cy + 14.0, 2.2, [255, 255, 255, 240]);
+        draw_thick_line(buf, width, height, cx, cy, cx + 14.0, cy + 8.0, 2.2, [255, 255, 255, 240]);
     }
 }
 
@@ -197,6 +219,82 @@ fn fill_rect(
     for y in min_y..=max_y {
         for x in min_x..=max_x {
             blend_premul_bgra(buf, width, height, x, y, rgba);
+        }
+    }
+}
+
+fn signed_rounded_box_dist(px: f64, py: f64, cx: f64, cy: f64, hx: f64, hy: f64, r: f64) -> f64 {
+    let qx = (px - cx).abs() - (hx - r);
+    let qy = (py - cy).abs() - (hy - r);
+    qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0) - r
+}
+
+fn fill_rounded_rect(
+    buf: &mut [u8],
+    width: u32,
+    height: u32,
+    x0: i32,
+    y0: i32,
+    x1: i32,
+    y1: i32,
+    radius: i32,
+    rgba: [u8; 4],
+) {
+    let min_x = x0.min(x1).max(0);
+    let max_x = x0.max(x1).min(width as i32 - 1);
+    let min_y = y0.min(y1).max(0);
+    let max_y = y0.max(y1).min(height as i32 - 1);
+    if min_x > max_x || min_y > max_y {
+        return;
+    }
+    let cx = (x0 + x1) as f64 * 0.5;
+    let cy = (y0 + y1) as f64 * 0.5;
+    let hx = ((x1 - x0).abs() as f64) * 0.5;
+    let hy = ((y1 - y0).abs() as f64) * 0.5;
+    let r = (radius as f64).min(hx).min(hy).max(0.0);
+    for y in min_y..=max_y {
+        for x in min_x..=max_x {
+            let d = signed_rounded_box_dist(x as f64, y as f64, cx, cy, hx, hy, r);
+            if d <= 0.5 {
+                let cov = (0.5 - d).clamp(0.0, 1.0);
+                let px = [rgba[0], rgba[1], rgba[2], (f64::from(rgba[3]) * cov) as u8];
+                blend_premul_bgra(buf, width, height, x, y, px);
+            }
+        }
+    }
+}
+
+fn draw_rounded_rect_outline(
+    buf: &mut [u8],
+    width: u32,
+    height: u32,
+    x0: i32,
+    y0: i32,
+    x1: i32,
+    y1: i32,
+    radius: i32,
+    rgba: [u8; 4],
+) {
+    let min_x = (x0.min(x1) - 1).max(0);
+    let max_x = (x0.max(x1) + 1).min(width as i32 - 1);
+    let min_y = (y0.min(y1) - 1).max(0);
+    let max_y = (y0.max(y1) + 1).min(height as i32 - 1);
+    if min_x > max_x || min_y > max_y {
+        return;
+    }
+    let cx = (x0 + x1) as f64 * 0.5;
+    let cy = (y0 + y1) as f64 * 0.5;
+    let hx = ((x1 - x0).abs() as f64) * 0.5;
+    let hy = ((y1 - y0).abs() as f64) * 0.5;
+    let r = (radius as f64).min(hx).min(hy).max(0.0);
+    for y in min_y..=max_y {
+        for x in min_x..=max_x {
+            let d = signed_rounded_box_dist(x as f64, y as f64, cx, cy, hx, hy, r).abs();
+            if d <= 1.2 {
+                let cov = (1.2 - d).clamp(0.0, 1.0);
+                let px = [rgba[0], rgba[1], rgba[2], (f64::from(rgba[3]) * cov) as u8];
+                blend_premul_bgra(buf, width, height, x, y, px);
+            }
         }
     }
 }
@@ -324,9 +422,94 @@ fn draw_arrowhead(
 fn draw_dismiss_badge(buf: &mut [u8], width: u32, height: u32, anchor: Point2D, w: f64, h: f64) {
     let cx = anchor.x * w;
     let cy = anchor.y * h;
-    draw_filled_circle(buf, width, height, cx, cy, 7.0, [20, 24, 32, 210]);
-    draw_thick_line(buf, width, height, cx - 3.0, cy - 3.0, cx + 3.0, cy + 3.0, 1.4, [245, 247, 250, 240]);
-    draw_thick_line(buf, width, height, cx - 3.0, cy + 3.0, cx + 3.0, cy - 3.0, 1.4, [245, 247, 250, 240]);
+    draw_filled_circle(buf, width, height, cx, cy, 8.0, [20, 24, 32, 225]);
+    draw_ring(buf, width, height, cx, cy, 8.0, 1.2, [180, 195, 215, 200]);
+    draw_thick_line(buf, width, height, cx - 3.2, cy - 3.2, cx + 3.2, cy + 3.2, 1.5, [245, 247, 250, 245]);
+    draw_thick_line(buf, width, height, cx - 3.2, cy + 3.2, cx + 3.2, cy - 3.2, 1.5, [245, 247, 250, 245]);
+}
+
+/// Crisp built-in 5x7 uppercase/ASCII bitmap font for Guide Mode floating labels.
+/// Zero external font dependencies; guaranteed identical rendering on all OSes.
+fn glyph_5x7(ch: char) -> [u8; 7] {
+    match ch.to_ascii_uppercase() {
+        'A' => [0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11],
+        'B' => [0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E],
+        'C' => [0x0E, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0E],
+        'D' => [0x1C, 0x12, 0x11, 0x11, 0x11, 0x12, 0x1C],
+        'E' => [0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F],
+        'F' => [0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x10],
+        'G' => [0x0E, 0x11, 0x10, 0x17, 0x11, 0x11, 0x0F],
+        'H' => [0x11, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11],
+        'I' => [0x0E, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0E],
+        'J' => [0x07, 0x02, 0x02, 0x02, 0x12, 0x12, 0x0C],
+        'K' => [0x11, 0x12, 0x14, 0x18, 0x14, 0x12, 0x11],
+        'L' => [0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1F],
+        'M' => [0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11],
+        'N' => [0x11, 0x19, 0x15, 0x13, 0x11, 0x11, 0x11],
+        'O' => [0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E],
+        'P' => [0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10],
+        'Q' => [0x0E, 0x11, 0x11, 0x11, 0x15, 0x12, 0x0D],
+        'R' => [0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11],
+        'S' => [0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E],
+        'T' => [0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04],
+        'U' => [0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E],
+        'V' => [0x11, 0x11, 0x11, 0x11, 0x11, 0x0A, 0x04],
+        'W' => [0x11, 0x11, 0x11, 0x15, 0x15, 0x1B, 0x11],
+        'X' => [0x11, 0x11, 0x0A, 0x04, 0x0A, 0x11, 0x11],
+        'Y' => [0x11, 0x11, 0x0A, 0x04, 0x04, 0x04, 0x04],
+        'Z' => [0x1F, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1F],
+        '0' => [0x0E, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0E],
+        '1' => [0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E],
+        '2' => [0x0E, 0x11, 0x01, 0x02, 0x04, 0x08, 0x1F],
+        '3' => [0x1E, 0x01, 0x01, 0x0E, 0x01, 0x01, 0x1E],
+        '4' => [0x02, 0x06, 0x0A, 0x12, 0x1F, 0x02, 0x02],
+        '5' => [0x1F, 0x10, 0x1E, 0x01, 0x01, 0x11, 0x0E],
+        '6' => [0x06, 0x08, 0x10, 0x1E, 0x11, 0x11, 0x0E],
+        '7' => [0x1F, 0x01, 0x02, 0x04, 0x08, 0x08, 0x08],
+        '8' => [0x0E, 0x11, 0x11, 0x0E, 0x11, 0x11, 0x0E],
+        '9' => [0x0E, 0x11, 0x11, 0x0F, 0x01, 0x02, 0x0C],
+        '.' => [0x00, 0x00, 0x00, 0x00, 0x00, 0x0C, 0x0C],
+        ',' => [0x00, 0x00, 0x00, 0x00, 0x04, 0x04, 0x08],
+        ':' => [0x00, 0x0C, 0x0C, 0x00, 0x0C, 0x0C, 0x00],
+        '-' => [0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00],
+        '+' => [0x00, 0x04, 0x04, 0x1F, 0x04, 0x04, 0x00],
+        '/' => [0x01, 0x01, 0x02, 0x04, 0x08, 0x10, 0x10],
+        '!' => [0x04, 0x04, 0x04, 0x04, 0x04, 0x00, 0x04],
+        '?' => [0x0E, 0x11, 0x01, 0x06, 0x04, 0x00, 0x04],
+        '(' => [0x02, 0x04, 0x08, 0x08, 0x08, 0x04, 0x02],
+        ')' => [0x08, 0x04, 0x02, 0x02, 0x02, 0x04, 0x08],
+        '>' => [0x10, 0x08, 0x04, 0x02, 0x04, 0x08, 0x10],
+        '<' => [0x02, 0x04, 0x08, 0x10, 0x08, 0x04, 0x02],
+        ' ' => [0x00; 7],
+        _ => [0x0E, 0x11, 0x02, 0x04, 0x04, 0x00, 0x04],
+    }
+}
+
+fn draw_bitmap_text(
+    buf: &mut [u8],
+    width: u32,
+    height: u32,
+    start_x: i32,
+    start_y: i32,
+    text: &str,
+    scale: i32,
+    rgba: [u8; 4],
+) {
+    let scale = scale.max(1);
+    let mut pen_x = start_x;
+    for ch in text.chars() {
+        let rows = glyph_5x7(ch);
+        for (ry, &bits) in rows.iter().enumerate() {
+            for rx in 0..5 {
+                if (bits & (1 << (4 - rx))) != 0 {
+                    let px = pen_x + rx * scale;
+                    let py = start_y + (ry as i32) * scale;
+                    fill_rect(buf, width, height, px, py, px + scale - 1, py + scale - 1, rgba);
+                }
+            }
+        }
+        pen_x += 6 * scale;
+    }
 }
 
 #[cfg(test)]
@@ -348,6 +531,31 @@ mod tests {
 
         let buf = rasterize_overlay_bgra(&scene, 160, 120, 180);
         let opaque_pixels = buf.chunks_exact(4).filter(|px| px[3] > 0).count();
-        assert!(opaque_pixels > 100, "expected painted overlay pixels, got {opaque_pixels}");
+        assert!(
+            opaque_pixels > 100,
+            "expected painted overlay pixels, got {opaque_pixels}"
+        );
+    }
+
+    #[test]
+    fn rasterizer_paints_distinct_foreground_text_pixels_in_guide_label() {
+        let mut scene = OverlayScene::default();
+        scene.apply(OverlayCommand::Label {
+            id: "l1".into(),
+            at: Point2D::new(0.1, 0.2),
+            text: "CLICK SAVE".into(),
+            bg_color: Some("#000000FF".into()),
+            fg_color: Some("#FFFFFFFF".into()),
+        });
+        let buf = rasterize_overlay_bgra(&scene, 320, 120, 0);
+        // Count bright white glyph pixels (R>240, G>240, B>240) inside the pill interior.
+        let white_pixels = buf
+            .chunks_exact(4)
+            .filter(|px| px[0] > 240 && px[1] > 240 && px[2] > 240 && px[3] > 240)
+            .count();
+        assert!(
+            white_pixels > 80,
+            "expected rendered text pixels inside label pill, got {white_pixels}"
+        );
     }
 }

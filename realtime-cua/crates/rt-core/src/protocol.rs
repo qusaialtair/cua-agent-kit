@@ -222,6 +222,13 @@ pub enum BrainToBody {
         outcome: String,
         explanation: Option<String>,
     },
+    ConfirmRequest {
+        batch_seq: u64,
+        command_id: String,
+        reason: String,
+        countdown_ms: u64,
+        observation_epoch: u64,
+    },
     Error {
         code: String,
         message: String,
@@ -267,6 +274,17 @@ pub enum BodyToBrain {
     },
     StopRequested {
         reason: String,
+    },
+    ConfirmResponse {
+        batch_seq: u64,
+        command_id: String,
+        approved: bool,
+    },
+    ModeChanged {
+        guide_mode: bool,
+    },
+    SpeedChanged {
+        speed: ActionSpeed,
     },
 }
 

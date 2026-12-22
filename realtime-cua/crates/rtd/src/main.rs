@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 
+mod active_window;
 mod skydive_cli;
 mod skydive_runner;
 
@@ -35,14 +36,16 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::task::JoinHandle;
 
+#[cfg(target_os = "windows")]
+const DEFAULT_DRIVER_SOCKET: &str = r"\\.\pipe\cua-driver";
+#[cfg(not(target_os = "windows"))]
+const DEFAULT_DRIVER_SOCKET: &str = "~/Library/Caches/cua-driver-local/cua-driver-local.sock";
+
 #[derive(Parser)]
-#[command(name = "rtd", about = "Realtime CUA shell prototype")]
+#[command(name = "rtd", about = "Realtime CUA / Open Skydive desktop runtime")]
 struct Cli {
-    /// cua-driver daemon socket
-    #[arg(
-        long,
-        default_value = "~/Library/Caches/cua-driver-local/cua-driver-local.sock"
-    )]
+    /// cua-driver daemon socket or Windows named pipe
+    #[arg(long, default_value = DEFAULT_DRIVER_SOCKET)]
     socket: String,
 
     #[command(subcommand)]
@@ -398,8 +401,12 @@ enum Command {
     },
     /// Run Open Skydive Fat Brain (Qwen4 streaming server + reflex router).
     Brain(skydive_cli::BrainArgs),
-    /// Run Open Skydive Thin Body (capture/input/overlay client).
+    /// Run Open Skydive Thin Body (capture/input/overlay/HUD client).
     Body(skydive_cli::BodyArgs),
+    /// Launch unified local Open Skydive (Brain + Body + HUD + Overlay on loopback).
+    Skydive(skydive_cli::SkydiveArgs),
+    /// Check local LLM, capture, input watchdog, HUD, and voice readiness.
+    SkydiveDoctor(skydive_cli::DoctorArgs),
 }
 
 #[tokio::main]
@@ -414,6 +421,8 @@ async fn main() -> anyhow::Result<()> {
     match cli.command {
         Command::Brain(args) => return skydive_runner::run_brain(args).await,
         Command::Body(args) => return skydive_runner::run_body(args).await,
+        Command::Skydive(args) => return skydive_runner::run_skydive(args).await,
+        Command::SkydiveDoctor(args) => return skydive_runner::run_skydive_doctor(args).await,
         _ => {}
     }
     prepare_window_server()?;
@@ -421,7 +430,10 @@ async fn main() -> anyhow::Result<()> {
     let driver = CuaDriverClient::connect(&socket).await?;
 
     match cli.command {
-        Command::Brain(_) | Command::Body(_) => unreachable!(),
+        Command::Brain(_)
+        | Command::Body(_)
+        | Command::Skydive(_)
+        | Command::SkydiveDoctor(_) => unreachable!(),
         Command::Doctor => doctor(&driver).await,
         Command::Windows { app } => windows(&driver, app.as_deref()).await,
         Command::CaptureProbe {

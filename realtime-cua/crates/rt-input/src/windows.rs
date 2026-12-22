@@ -32,7 +32,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 const DOUBLE_ESCAPE_WINDOW: Duration = Duration::from_secs(1);
 
-static HOOK_STATE: OnceLock<Arc<InputMonitorState>> = OnceLock::new();
+static HOOK_STATE: OnceLock<Mutex<Option<Arc<InputMonitorState>>>> = OnceLock::new();
 static LAST_ESCAPE: OnceLock<Mutex<Option<Instant>>> = OnceLock::new();
 static LAST_MOUSE: OnceLock<Mutex<Option<(i32, i32)>>> = OnceLock::new();
 
@@ -88,9 +88,13 @@ pub fn start_input_monitor() -> Result<InputMonitor, InputMonitorError> {
 pub fn start_input_monitor_with_state(
     state: Arc<InputMonitorState>,
 ) -> Result<InputMonitor, InputMonitorError> {
-    let _ = HOOK_STATE.set(Arc::clone(&state));
-    let _ = LAST_ESCAPE.get_or_init(|| Mutex::new(None));
-    let _ = LAST_MOUSE.get_or_init(|| Mutex::new(None));
+    let slot = HOOK_STATE.get_or_init(|| Mutex::new(None));
+    *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(Arc::clone(&state));
+    let esc_slot = LAST_ESCAPE.get_or_init(|| Mutex::new(None));
+    *esc_slot.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    let mouse_slot = LAST_MOUSE.get_or_init(|| Mutex::new(None));
+    *mouse_slot.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    tracing::debug!("starting Windows low-level input monitor hook thread");
     let thread_id = Arc::new(AtomicU32::new(0));
     let (ready_tx, ready_rx) = mpsc::channel();
     let tid_slot = Arc::clone(&thread_id);
@@ -142,7 +146,10 @@ unsafe extern "system" fn keyboard_hook_proc(
         if info.dwExtraInfo != SYNTHETIC_EVENT_TAG as usize {
             let msg = wparam.0 as u32;
             if msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN {
-                if let Some(state) = HOOK_STATE.get() {
+                if let Some(state) = HOOK_STATE
+                    .get()
+                    .and_then(|slot| slot.lock().unwrap_or_else(|e| e.into_inner()).clone())
+                {
                     if VIRTUAL_KEY(info.vkCode as u16) == VK_ESCAPE {
                         let mutex = LAST_ESCAPE.get_or_init(|| Mutex::new(None));
                         let mut last = mutex.lock().unwrap_or_else(|e| e.into_inner());
@@ -170,7 +177,10 @@ unsafe extern "system" fn mouse_hook_proc(code: i32, wparam: WPARAM, lparam: LPA
     if code >= 0 {
         let info = &*(lparam.0 as *const MSLLHOOKSTRUCT);
         if info.dwExtraInfo != SYNTHETIC_EVENT_TAG as usize {
-            if let Some(state) = HOOK_STATE.get() {
+            if let Some(state) = HOOK_STATE
+                .get()
+                .and_then(|slot| slot.lock().unwrap_or_else(|e| e.into_inner()).clone())
+            {
                 match wparam.0 as u32 {
                     WM_MOUSEWHEEL => state.note(InputEventKind::Scroll),
                     WM_MOUSEMOVE => {
@@ -260,15 +270,36 @@ pub fn virtual_key(key: &str) -> Result<VIRTUAL_KEY, ActiveInputError> {
     }
 }
 
+/// Pure virtual-desktop absolute normalization matching Windows `SendInput`
+/// (`MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK`). Maps `virt_x` -> `0`
+/// and `virt_x + virt_w - 1` -> `65535`, supporting negative secondary-monitor
+/// origins without fencepost drift.
+pub fn to_virtualdesk_absolute(
+    x: f64,
+    y: f64,
+    virt_x: i32,
+    virt_y: i32,
+    virt_w: i32,
+    virt_h: i32,
+) -> (i32, i32) {
+    let denom_x = f64::from((virt_w - 1).max(1));
+    let denom_y = f64::from((virt_h - 1).max(1));
+    let nx = ((x - f64::from(virt_x)) * 65535.0 / denom_x)
+        .round()
+        .clamp(0.0, 65535.0) as i32;
+    let ny = ((y - f64::from(virt_y)) * 65535.0 / denom_y)
+        .round()
+        .clamp(0.0, 65535.0) as i32;
+    (nx, ny)
+}
+
 fn normalized_virtual_desktop(x: f64, y: f64) -> (i32, i32) {
     unsafe {
-        let vx = f64::from(GetSystemMetrics(SM_XVIRTUALSCREEN));
-        let vy = f64::from(GetSystemMetrics(SM_YVIRTUALSCREEN));
-        let vw = f64::from(GetSystemMetrics(SM_CXVIRTUALSCREEN).max(1));
-        let vh = f64::from(GetSystemMetrics(SM_CYVIRTUALSCREEN).max(1));
-        let nx = ((x - vx) * 65535.0 / vw).round().clamp(0.0, 65535.0) as i32;
-        let ny = ((y - vy) * 65535.0 / vh).round().clamp(0.0, 65535.0) as i32;
-        (nx, ny)
+        let vx = GetSystemMetrics(SM_XVIRTUALSCREEN);
+        let vy = GetSystemMetrics(SM_YVIRTUALSCREEN);
+        let vw = GetSystemMetrics(SM_CXVIRTUALSCREEN).max(1);
+        let vh = GetSystemMetrics(SM_CYVIRTUALSCREEN).max(1);
+        to_virtualdesk_absolute(x, y, vx, vy, vw, vh)
     }
 }
 
@@ -533,7 +564,7 @@ impl DesktopInput for WindowsInput {
                 }
                 _ => {
                     let mut buf = [0u16; 2];
-                    for &unit in ch.encode_utf16(&mut buf) {
+                    for unit in ch.encode_utf16(&mut buf).iter().copied() {
                         inputs.push(unicode_input(unit, true));
                         inputs.push(unicode_input(unit, false));
                     }
@@ -572,5 +603,45 @@ impl DesktopInput for WindowsInput {
 
     fn held_modifiers(&self) -> Vec<Modifier> {
         self.ledger.snapshot_modifiers()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn virtualdesk_normalization_handles_negative_secondary_monitors_and_corners() {
+        // Multi-monitor layout matching secondary 1440x2560 left of primary 2560x1440:
+        // virtual rect x=-1440, y=0, w=4000, h=2560
+        let (tl_x, tl_y) = to_virtualdesk_absolute(-1440.0, 0.0, -1440, 0, 4000, 2560);
+        assert_eq!((tl_x, tl_y), (0, 0));
+
+        let (br_x, br_y) = to_virtualdesk_absolute(2559.0, 2559.0, -1440, 0, 4000, 2560);
+        assert_eq!((br_x, br_y), (65535, 65535));
+
+        // Primary top-left (0, 0) must sit past the secondary monitor seam (> 1440/4000 * 65535)
+        let (seam_left, _) = to_virtualdesk_absolute(-1.0, 720.0, -1440, 0, 4000, 2560);
+        let (seam_right, _) = to_virtualdesk_absolute(0.0, 720.0, -1440, 0, 4000, 2560);
+        assert!(seam_left < seam_right);
+
+        // Single 2560x1440 monitor exact corners and center
+        assert_eq!(to_virtualdesk_absolute(0.0, 0.0, 0, 0, 2560, 1440), (0, 0));
+        assert_eq!(
+            to_virtualdesk_absolute(2559.0, 1439.0, 0, 0, 2560, 1440),
+            (65535, 65535)
+        );
+    }
+
+    #[test]
+    fn virtual_key_maps_alphanumeric_function_and_navigation_keys() {
+        assert_eq!(virtual_key("a").unwrap(), VIRTUAL_KEY(b'A' as u16));
+        assert_eq!(virtual_key("Z").unwrap(), VIRTUAL_KEY(b'Z' as u16));
+        assert_eq!(virtual_key("7").unwrap(), VIRTUAL_KEY(b'7' as u16));
+        assert_eq!(virtual_key("enter").unwrap(), VK_RETURN);
+        assert_eq!(virtual_key("f12").unwrap(), VK_F12);
+        assert_eq!(virtual_key("cmd").unwrap(), VK_LWIN);
+        assert_eq!(virtual_key("arrowup").unwrap(), VK_UP);
+        assert!(virtual_key("nonexistent_key_xyz").is_err());
     }
 }

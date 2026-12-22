@@ -94,7 +94,9 @@ declare_class!(
                             },
                         };
                         let (cr, cg, cb, ca) = parse_hex_rgba(color);
-                        stroke_oval(rect, 3.0, (cr, cg, cb, ca));
+                        unsafe {
+                            stroke_oval(rect, 3.0, (cr, cg, cb, ca));
+                        }
                     }
                     OverlayItem::Rect {
                         top_left,
@@ -112,37 +114,43 @@ declare_class!(
                                 height: height * h,
                             },
                         };
-                        stroke_rect(rect, 3.0, parse_hex_rgba(color));
+                        unsafe {
+                            stroke_rect(rect, 3.0, parse_hex_rgba(color));
+                        }
                     }
                     OverlayItem::Arrow { from, to, color } => {
-                        stroke_line(
-                            NSPoint {
-                                x: from.x * w,
-                                y: from.y * h,
-                            },
-                            NSPoint {
-                                x: to.x * w,
-                                y: to.y * h,
-                            },
-                            3.0,
-                            parse_hex_rgba(color),
-                        );
+                        unsafe {
+                            stroke_line(
+                                NSPoint {
+                                    x: from.x * w,
+                                    y: from.y * h,
+                                },
+                                NSPoint {
+                                    x: to.x * w,
+                                    y: to.y * h,
+                                },
+                                3.0,
+                                parse_hex_rgba(color),
+                            );
+                        }
                     }
                     OverlayItem::Polyline { points, color } => {
                         let rgba = parse_hex_rgba(color);
                         for pair in points.windows(2) {
-                            stroke_line(
-                                NSPoint {
-                                    x: pair[0].x * w,
-                                    y: pair[0].y * h,
-                                },
-                                NSPoint {
-                                    x: pair[1].x * w,
-                                    y: pair[1].y * h,
-                                },
-                                3.0,
-                                rgba,
-                            );
+                            unsafe {
+                                stroke_line(
+                                    NSPoint {
+                                        x: pair[0].x * w,
+                                        y: pair[0].y * h,
+                                    },
+                                    NSPoint {
+                                        x: pair[1].x * w,
+                                        y: pair[1].y * h,
+                                    },
+                                    3.0,
+                                    rgba,
+                                );
+                            }
                         }
                     }
                     OverlayItem::Label {
@@ -163,8 +171,10 @@ declare_class!(
                                 height: 26.0,
                             },
                         };
-                        fill_rounded_rect(rect, 8.0, parse_hex_rgba(bg_color));
-                        stroke_rect(rect, 1.0, parse_hex_rgba(fg_color));
+                        unsafe {
+                            fill_rounded_rect(rect, 8.0, parse_hex_rgba(bg_color));
+                            stroke_rect(rect, 1.0, parse_hex_rgba(fg_color));
+                        }
                     }
                 }
             }
@@ -183,7 +193,9 @@ declare_class!(
                         height: r * 2.0,
                     },
                 };
-                stroke_oval(rect, 2.5, (cr, cg, cb, alpha));
+                unsafe {
+                    stroke_oval(rect, 2.5, (cr, cg, cb, alpha));
+                }
             }
 
             // Smooth interpolated virtual cursor
@@ -198,8 +210,10 @@ declare_class!(
                         height: 12.0,
                     },
                 };
-                fill_oval(rect, parse_hex_rgba(&scene.theme.accent_color));
-                stroke_oval(rect, 1.5, (1.0, 1.0, 1.0, 0.95));
+                unsafe {
+                    fill_oval(rect, parse_hex_rgba(&scene.theme.accent_color));
+                    stroke_oval(rect, 1.5, (1.0, 1.0, 1.0, 0.95));
+                }
             }
         }
     }
@@ -378,5 +392,13 @@ impl OverlayBackend for MacosOverlayHost {
     fn clear(&self) {
         let mut scene = self.scene.lock().unwrap();
         scene.apply(OverlayCommand::ClearAll);
+    }
+
+    fn move_virtual_cursor(&self, to: Point2D, glide_ms: u64) {
+        self.set_cursor_target(to, now_epoch_ms(), glide_ms);
+    }
+
+    fn pulse_click(&self, at: Point2D) {
+        self.trigger_click_ripple(at, now_epoch_ms());
     }
 }

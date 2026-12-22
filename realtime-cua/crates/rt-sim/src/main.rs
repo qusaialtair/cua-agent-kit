@@ -5,7 +5,10 @@ use rt_sim::run_all_scenarios;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    println!("=== CUA+ Open Skydive — Linux Full-Stack Simulation ===\n");
+    println!(
+        "=== CUA+ Open Skydive — Full-Stack Simulation ({}) ===\n",
+        std::env::consts::OS
+    );
 
     let reports = run_all_scenarios().await?;
     let mut passed_count = 0usize;
