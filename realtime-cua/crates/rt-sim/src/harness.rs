@@ -563,9 +563,21 @@ impl Rig {
 
     /// Pumps incoming Brain messages & outgoing Body events/frames for `wait_ms`.
     async fn pump_for(&mut self, wait_ms: u64) -> anyhow::Result<()> {
-        let deadline = Instant::now() + Duration::from_millis(wait_ms);
+        self.pump_until(wait_ms, |_| false).await
+    }
+
+    /// Pumps incoming Brain messages & outgoing Body events/frames until `pred`
+    /// returns true or `max_wait_ms` elapses (eliminates fixed-sleep CI flakes).
+    async fn pump_until<F>(&mut self, max_wait_ms: u64, mut pred: F) -> anyhow::Result<()>
+    where
+        F: FnMut(&Self) -> bool,
+    {
+        let deadline = Instant::now() + Duration::from_millis(max_wait_ms);
         let mut tick = tokio::time::interval(Duration::from_millis(10));
         while Instant::now() < deadline {
+            if pred(self) {
+                return Ok(());
+            }
             tokio::select! {
                 _ = tick.tick() => {
                     let _ = self.upload_frame_if_damaged().await;
@@ -704,7 +716,8 @@ async fn scenario_guide_mode_overlay() -> anyhow::Result<ScenarioReport> {
     rig.send_intent(1, "guide mode").await?;
     rig.pump_for(30).await?;
     rig.send_intent(2, "show me where submit is").await?;
-    rig.pump_for(220).await?;
+    rig.pump_until(2000, |r| r.desktop.snapshot().overlay.len() == 2)
+        .await?;
 
     dump_frame_if_enabled("02_guide_mode_overlay", &rig.ring);
     let final_digest = rig.ring.latest().unwrap().digest;
@@ -757,7 +770,13 @@ async fn scenario_speculative_form_fill() -> anyhow::Result<ScenarioReport> {
     rig.upload_frame_if_damaged().await?;
     rig.send_intent(1, "fill email qusai@ouroboros.ai, accept terms, and submit")
         .await?;
-    rig.pump_for(300).await?;
+    rig.pump_until(2000, |r| {
+        r.desktop
+            .snapshot()
+            .widget("submit_btn")
+            .is_some_and(|w| w.clicks >= 1)
+    })
+    .await?;
 
     dump_frame_if_enabled("03_act_mode_submitted", &rig.ring);
     let snap = rig.desktop.snapshot();
@@ -807,7 +826,11 @@ async fn scenario_safety_deny_and_confirm() -> anyhow::Result<ScenarioReport> {
     let mut rig = Rig::start(script).await?;
     rig.upload_frame_if_damaged().await?;
     rig.send_intent(1, "clean up old files").await?;
-    rig.pump_for(250).await?;
+    rig.pump_until(2000, |r| {
+        let m = r.metrics.lock().unwrap_or_else(|e| e.into_inner());
+        m.commands_denied == 1 && m.commands_confirm == 1 && m.commands_ok == 1
+    })
+    .await?;
 
     let typed = rig.desktop.snapshot().last_typed;
     let m = rig.metrics.lock().unwrap_or_else(|e| e.into_inner());
@@ -902,7 +925,14 @@ async fn scenario_stale_frame_nack() -> anyhow::Result<ScenarioReport> {
         },
     };
     rig.cmd_tx.send(stale_cmd).await?;
-    rig.pump_for(80).await?;
+    rig.pump_until(2000, |r| {
+        r.metrics
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .input_nacks
+            >= 1
+    })
+    .await?;
 
     let m = rig.metrics.lock().unwrap_or_else(|e| e.into_inner());
     let passed = m.input_nacks >= 1;
@@ -1020,7 +1050,13 @@ async fn scenario_autonomous_multistep_replan() -> anyhow::Result<ScenarioReport
     // Send ONLY ONE UserIntent — Turn 2 must fire automatically!
     rig.send_intent(1, "click email and enter auto@skydive.dev")
         .await?;
-    rig.pump_for(350).await?;
+    rig.pump_until(2500, |r| {
+        r.desktop
+            .snapshot()
+            .widget("email_input")
+            .is_some_and(|w| w.value == "auto@skydive.dev")
+    })
+    .await?;
 
     let reqs = rig.qwen.recorded_requests();
     let two_turns = reqs.len() == 2;
