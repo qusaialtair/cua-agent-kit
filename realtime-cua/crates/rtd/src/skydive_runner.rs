@@ -9,7 +9,7 @@ use crate::active_window::{
 };
 use crate::skydive_cli::{BodyArgs, BrainArgs, DoctorArgs, SkydiveArgs};
 use base64::Engine;
-use rt_capture::{encode_frame_jpeg, AdaptiveDamageGate};
+use rt_capture::{encode_frame_jpeg, AdaptiveDamageGate, RollingVideoRing, VideoClipConfig};
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 use rt_capture::{CaptureConfig, CaptureTarget};
 use rt_core::{
@@ -17,10 +17,13 @@ use rt_core::{
     ObservationRing, OverlayCommand, Point2D, WindowBounds, WindowTarget,
 };
 use rt_input::{DesktopInput, InputMonitorState};
-use rt_model::qwen4_stream::{Qwen4Config, Qwen4SessionHistory, Qwen4StreamPlanner};
+use rt_model::qwen4_stream::{
+    Qwen4Config, Qwen4SessionHistory, Qwen4StreamPlanner, VisionMode, VisualInput,
+};
 use rt_orchestrator::{
     run_executor_actor_with_state, spawn_abort_watchdog, ActionAssembler, ActionJournal,
-    ApprovalReply, BodyEventSink, OverlaySink, SessionConfig,
+    AgentBrowserCliController, ApprovalReply, BodyEventSink, BrowserController,
+    CuaDriverBrowserController, OverlaySink, SessionConfig,
 };
 use rt_overlay::{platform_overlay, OverlayBackend};
 use rt_safety::{tier1_command_decision, SafetyDecision, SafetyPolicy};
@@ -40,6 +43,54 @@ fn parse_speed(value: &str) -> ActionSpeed {
         "deliberate" | "slow" => ActionSpeed::Deliberate,
         "fast" | "turbo" => ActionSpeed::Fast,
         _ => ActionSpeed::Balanced,
+    }
+}
+
+fn parse_vision_mode(value: &str) -> VisionMode {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "video" | "video_url" | "clip" => VisionMode::Video,
+        "image" | "image_url" | "frame" => VisionMode::Image,
+        _ => VisionMode::Auto,
+    }
+}
+
+fn default_cua_driver_socket() -> String {
+    if cfg!(windows) {
+        r"\\.\pipe\cua-driver".to_owned()
+    } else {
+        "/tmp/cua-driver.sock".to_owned()
+    }
+}
+
+fn should_use_video_clip(
+    mode: VisionMode,
+    ffmpeg_ok: bool,
+    ring_len: usize,
+    steps_completed: u32,
+    consecutive_nacks: u32,
+) -> bool {
+    if !ffmpeg_ok || ring_len == 0 {
+        return false;
+    }
+    match mode {
+        VisionMode::Image => false,
+        VisionMode::Video => true,
+        VisionMode::Auto => ring_len >= 2 && (steps_completed > 0 || consecutive_nacks > 0),
+    }
+}
+
+fn encode_ring_for_turn(ring: &RollingVideoRing) -> anyhow::Result<Vec<u8>> {
+    if ring.len() >= 2 {
+        ring.encode_mp4()
+    } else if let Some(single) = ring.latest_jpeg() {
+        // Explicit `--vision-mode video` on a static 1-frame desktop: duplicate
+        // the frame so ffmpeg muxes a valid 2-frame fragmented H.264 clip in RAM.
+        RollingVideoRing::encode_mp4_from_jpegs(
+            &[single.to_vec(), single.to_vec()],
+            ring.config().encode_fps,
+        )
+    } else {
+        anyhow::bail!("video ring is empty")
     }
 }
 
@@ -94,6 +145,8 @@ fn spawn_plan_turn(
     ax_summary: String,
     session_history: Qwen4SessionHistory,
     img: Option<String>,
+    video_clip: Option<RollingVideoRing>,
+    video_fps: f64,
     guide_mode: bool,
     obs: u64,
     intent_epoch: u64,
@@ -108,6 +161,8 @@ fn spawn_plan_turn(
                 label_id: format!("plan-{seq}"),
                 title: if guide_mode {
                     "Analyzing screen (Guide)...".to_owned()
+                } else if video_clip.is_some() {
+                    "Analyzing motion clip...".to_owned()
                 } else {
                     "Thinking...".to_owned()
                 },
@@ -158,13 +213,56 @@ fn spawn_plan_turn(
             saw_terminal
         });
 
+        let visual: Option<VisualInput> = if let Some(ring_snapshot) = video_clip {
+            let clip_frames = ring_snapshot.len();
+            let t_mux = Instant::now();
+            match tokio::task::spawn_blocking(move || encode_ring_for_turn(&ring_snapshot)).await {
+                Ok(Ok(mp4_bytes)) => {
+                    let b64 = base64::engine::general_purpose::STANDARD.encode(&mp4_bytes);
+                    tracing::debug!(
+                        seq,
+                        clip_frames,
+                        mp4_bytes = mp4_bytes.len(),
+                        mux_ms = t_mux.elapsed().as_millis() as u64,
+                        fps = video_fps,
+                        "encoded in-memory rolling MP4 micro-clip for native Qwen4 video_url"
+                    );
+                    Some(VisualInput::Video {
+                        data_url: format!("data:video/mp4;base64,{b64}"),
+                        fps: video_fps,
+                    })
+                }
+                Ok(Err(err)) => {
+                    tracing::warn!(%err, "rolling MP4 encode failed; falling back to image_url");
+                    img.as_ref().map(|url| VisualInput::Image {
+                        data_url: url.clone(),
+                    })
+                }
+                Err(err) => {
+                    tracing::warn!(%err, "rolling MP4 worker join failed; falling back to image_url");
+                    img.as_ref().map(|url| VisualInput::Image {
+                        data_url: url.clone(),
+                    })
+                }
+            }
+        } else {
+            img.as_ref().map(|url| VisualInput::Image {
+                data_url: url.clone(),
+            })
+        };
+        let visual_kind = match &visual {
+            Some(VisualInput::Video { .. }) => "video_url",
+            Some(VisualInput::Image { .. }) => "image_url",
+            None => "text_only",
+        };
+
         let started = Instant::now();
         let assistant_text = match planner
-            .plan_stream_with_history(
+            .plan_stream_with_visual(
                 &instruction,
                 &history_text,
                 &ax_summary,
-                img.as_deref(),
+                visual.as_ref(),
                 guide_mode,
                 obs,
                 Some(&session_history),
@@ -176,6 +274,7 @@ fn spawn_plan_turn(
             Ok(output) => {
                 tracing::info!(
                     seq,
+                    visual_kind,
                     commands = output.commands.len(),
                     elapsed_ms = started.elapsed().as_millis() as u64,
                     prompt_tokens = ?output.prompt_tokens,
@@ -185,7 +284,7 @@ fn spawn_plan_turn(
                 output.raw_text
             }
             Err(err) => {
-                tracing::warn!(%err, "qwen4 stream planner error");
+                tracing::warn!(%err, visual_kind, "qwen4 stream planner error");
                 let _ = out_tx
                     .send(BrainToBody::Error {
                         code: "planner_error".to_owned(),
@@ -225,6 +324,24 @@ pub async fn run_brain_on_server(server: BrainServer, args: BrainArgs) -> anyhow
         ..Qwen4Config::default()
     };
     let planner = Qwen4StreamPlanner::new(qwen_cfg);
+    let vision_mode = parse_vision_mode(&args.vision_mode);
+    let video_fps = if args.video_fps.is_finite() && args.video_fps > 0.0 {
+        args.video_fps
+    } else {
+        2.0
+    };
+    // Match MP4 encode_fps to the video_url sampling fps so Basalt decodes
+    // every frame in the rolling clip and never drops the newest frame.
+    let encode_fps = video_fps.round().clamp(1.0, 10.0) as u32;
+    let video_fps = f64::from(encode_fps);
+    let ffmpeg_ok = RollingVideoRing::ffmpeg_available();
+    tracing::info!(
+        ?vision_mode,
+        video_fps,
+        encode_fps,
+        ffmpeg_ok,
+        "brain visual pipeline configured"
+    );
     let safety_policy = SafetyPolicy {
         blocked_apps: args.blocked_apps.clone(),
         confirm_apps: args.confirm_apps.clone(),
@@ -240,6 +357,11 @@ pub async fn run_brain_on_server(server: BrainServer, args: BrainArgs) -> anyhow
         .await?;
 
         let mut latest_frame_data_url: Option<String> = None;
+        let mut video_ring = RollingVideoRing::new(VideoClipConfig {
+            max_frames: 6,
+            encode_fps,
+            target_fps: video_fps,
+        });
         let mut latest_obs_epoch: u64 = 0;
         let mut latest_ax_summary = String::new();
         let mut latest_target = WindowTarget {
@@ -294,6 +416,14 @@ pub async fn run_brain_on_server(server: BrainServer, args: BrainArgs) -> anyhow
                                         goal.waiting_for_post_action_frame = false;
                                         goal.last_dispatched_obs = latest_obs_epoch;
                                         batch_seq += 1;
+                                        let clip = should_use_video_clip(
+                                            vision_mode,
+                                            ffmpeg_ok,
+                                            video_ring.len(),
+                                            goal.steps_completed,
+                                            goal.consecutive_nacks,
+                                        )
+                                        .then(|| video_ring.clone());
                                         inflight_plan = Some(spawn_plan_turn(
                                             planner.clone(),
                                             safety_policy.clone(),
@@ -305,6 +435,8 @@ pub async fn run_brain_on_server(server: BrainServer, args: BrainArgs) -> anyhow
                                             latest_ax_summary.clone(),
                                             session_history.clone(),
                                             latest_frame_data_url.clone(),
+                                            clip,
+                                            video_fps,
                                             guide_mode,
                                             latest_obs_epoch,
                                             goal.intent_epoch,
@@ -323,6 +455,7 @@ pub async fn run_brain_on_server(server: BrainServer, args: BrainArgs) -> anyhow
                             latest_obs_epoch = frame.observation_epoch;
                             let b64 = base64::engine::general_purpose::STANDARD.encode(&frame.payload);
                             latest_frame_data_url = Some(format!("data:image/jpeg;base64,{b64}"));
+                            video_ring.push_jpeg(frame.payload);
 
                             if inflight_plan.is_none() {
                                 if let Some(goal) = active_goal.as_mut() {
@@ -333,6 +466,14 @@ pub async fn run_brain_on_server(server: BrainServer, args: BrainArgs) -> anyhow
                                         goal.waiting_for_post_action_frame = false;
                                         goal.last_dispatched_obs = latest_obs_epoch;
                                         batch_seq += 1;
+                                        let clip = should_use_video_clip(
+                                            vision_mode,
+                                            ffmpeg_ok,
+                                            video_ring.len(),
+                                            goal.steps_completed,
+                                            goal.consecutive_nacks,
+                                        )
+                                        .then(|| video_ring.clone());
                                         inflight_plan = Some(spawn_plan_turn(
                                             planner.clone(),
                                             safety_policy.clone(),
@@ -344,6 +485,8 @@ pub async fn run_brain_on_server(server: BrainServer, args: BrainArgs) -> anyhow
                                             latest_ax_summary.clone(),
                                             session_history.clone(),
                                             latest_frame_data_url.clone(),
+                                            clip,
+                                            video_fps,
                                             guide_mode,
                                             latest_obs_epoch,
                                             goal.intent_epoch,
@@ -366,6 +509,9 @@ pub async fn run_brain_on_server(server: BrainServer, args: BrainArgs) -> anyhow
                                         latest_obs_epoch = observation_epoch;
                                     }
                                     if let Some(b64) = payload_b64 {
+                                        if let Ok(raw) = base64::engine::general_purpose::STANDARD.decode(&b64) {
+                                            video_ring.push_jpeg(raw);
+                                        }
                                         latest_frame_data_url = Some(format!("data:image/jpeg;base64,{b64}"));
                                     }
                                     if let Some(ctx) = ax_diff_json {
@@ -432,6 +578,14 @@ pub async fn run_brain_on_server(server: BrainServer, args: BrainArgs) -> anyhow
                                             goal.waiting_for_post_action_frame = false;
                                             goal.last_dispatched_obs = latest_obs_epoch;
                                             batch_seq += 1;
+                                            let clip = should_use_video_clip(
+                                                vision_mode,
+                                                ffmpeg_ok,
+                                                video_ring.len(),
+                                                goal.steps_completed,
+                                                goal.consecutive_nacks,
+                                            )
+                                            .then(|| video_ring.clone());
                                             inflight_plan = Some(spawn_plan_turn(
                                                 planner.clone(),
                                                 safety_policy.clone(),
@@ -443,6 +597,8 @@ pub async fn run_brain_on_server(server: BrainServer, args: BrainArgs) -> anyhow
                                                 latest_ax_summary.clone(),
                                                 session_history.clone(),
                                                 latest_frame_data_url.clone(),
+                                                clip,
+                                                video_fps,
                                                 guide_mode,
                                                 latest_obs_epoch,
                                                 goal.intent_epoch,
@@ -476,6 +632,14 @@ pub async fn run_brain_on_server(server: BrainServer, args: BrainArgs) -> anyhow
                                             goal.waiting_for_post_action_frame = false;
                                             goal.last_dispatched_obs = latest_obs_epoch;
                                             batch_seq += 1;
+                                            let clip = should_use_video_clip(
+                                                vision_mode,
+                                                ffmpeg_ok,
+                                                video_ring.len(),
+                                                goal.steps_completed,
+                                                goal.consecutive_nacks,
+                                            )
+                                            .then(|| video_ring.clone());
                                             inflight_plan = Some(spawn_plan_turn(
                                                 planner.clone(),
                                                 safety_policy.clone(),
@@ -487,6 +651,8 @@ pub async fn run_brain_on_server(server: BrainServer, args: BrainArgs) -> anyhow
                                                 latest_ax_summary.clone(),
                                                 session_history.clone(),
                                                 latest_frame_data_url.clone(),
+                                                clip,
+                                                video_fps,
                                                 guide_mode,
                                                 latest_obs_epoch,
                                                 goal.intent_epoch,
@@ -575,6 +741,14 @@ pub async fn run_brain_on_server(server: BrainServer, args: BrainArgs) -> anyhow
                                         waiting_for_post_action_frame: false,
                                         last_dispatched_obs: latest_obs_epoch,
                                     });
+                                    let clip = should_use_video_clip(
+                                        vision_mode,
+                                        ffmpeg_ok,
+                                        video_ring.len(),
+                                        0,
+                                        0,
+                                    )
+                                    .then(|| video_ring.clone());
                                     inflight_plan = Some(spawn_plan_turn(
                                         planner.clone(),
                                         safety_policy.clone(),
@@ -586,6 +760,8 @@ pub async fn run_brain_on_server(server: BrainServer, args: BrainArgs) -> anyhow
                                         latest_ax_summary.clone(),
                                         session_history.clone(),
                                         latest_frame_data_url.clone(),
+                                        clip,
+                                        video_fps,
                                         guide_mode,
                                         latest_obs_epoch,
                                         intent_epoch,
@@ -908,6 +1084,35 @@ pub async fn run_body(args: BodyArgs) -> anyhow::Result<()> {
     let (obs_tx, obs_rx) = watch::channel(0u64);
     let (intent_tx, intent_rx) = watch::channel(0u64);
 
+    let browser_controller: Option<Arc<dyn BrowserController>> =
+        match args.browser_fast_path.trim().to_ascii_lowercase().as_str() {
+            "cua-driver" | "cua_driver" | "driver" => {
+                let sock = args
+                    .cua_driver_socket
+                    .clone()
+                    .unwrap_or_else(default_cua_driver_socket);
+                match CuaDriverBrowserController::connect(&sock).await {
+                    Ok(ctrl) => {
+                        tracing::info!(socket = %sock, "attached cua-driver semantic browser fast-path");
+                        Some(Arc::new(ctrl) as Arc<dyn BrowserController>)
+                    }
+                    Err(err) => {
+                        tracing::warn!(
+                            socket = %sock,
+                            %err,
+                            "cua-driver browser fast-path unavailable; continuing without browser controller"
+                        );
+                        None
+                    }
+                }
+            }
+            "agent-browser" | "agent_browser" | "cli" => {
+                tracing::info!("attached agent-browser CLI semantic browser fast-path");
+                Some(Arc::new(AgentBrowserCliController::new()) as Arc<dyn BrowserController>)
+            }
+            _ => None,
+        };
+
     let session_cfg = SessionConfig {
         speed,
         display_width,
@@ -921,6 +1126,7 @@ pub async fn run_body(args: BodyArgs) -> anyhow::Result<()> {
             confirm_apps: args.confirm_apps.clone(),
             confirm_labels: Vec::new(),
         },
+        browser_controller,
     };
 
     let watchdog = spawn_abort_watchdog(
@@ -956,7 +1162,7 @@ pub async fn run_body(args: BodyArgs) -> anyhow::Result<()> {
             .await?;
     }
 
-    let _voice_task = if args.voice {
+    let (voice_speak_tx, mut voice_tasks) = if args.voice {
         #[cfg(feature = "live-audio")]
         {
             let voice_cfg = rt_voice::VoiceEngineConfig {
@@ -976,22 +1182,54 @@ pub async fn run_body(args: BodyArgs) -> anyhow::Result<()> {
             let (mic_tx, mut mic_rx) = mpsc::channel::<Vec<i16>>(64);
             match rt_voice::audio_io::live::start_live_mic(Arc::clone(&mic_muted), mic_tx) {
                 Ok(mic_stream) => {
+                    let mut pipeline = rt_voice::VoicePipeline::new(voice_cfg);
+                    let playback_ring = Arc::new(rt_voice::PcmPlaybackRing::new());
+                    let speaker_stream = match rt_voice::audio_io::live::start_live_speaker(
+                        Arc::clone(&playback_ring),
+                        pipeline.barge_in_receiver(),
+                    ) {
+                        Ok(stream) => {
+                            tracing::info!(
+                                sample_rate_hz = stream.output_sample_rate_hz(),
+                                "live cpal speaker playback + <1ms VAD barge-in active"
+                            );
+                            Some(stream)
+                        }
+                        Err(err) => {
+                            tracing::warn!(%err, "live speaker unavailable; continuing mic-only");
+                            None
+                        }
+                    };
+                    let device_rate_hz = speaker_stream
+                        .as_ref()
+                        .map(|s| s.output_sample_rate_hz())
+                        .unwrap_or(48_000);
+                    let speaker = pipeline.speaker();
+                    let (speak_tx, mut speak_rx) = mpsc::unbounded_channel::<String>();
+
+                    let tts_ring = Arc::clone(&playback_ring);
+                    let tts_task = tokio::spawn(async move {
+                        let _keep_speaker = speaker_stream;
+                        while let Some(text) = speak_rx.recv().await {
+                            if let Err(err) = speaker
+                                .speak_into_ring(&text, Arc::clone(&tts_ring), device_rate_hz)
+                                .await
+                            {
+                                tracing::debug!(%err, "TTS utterance ended/skipped");
+                            }
+                        }
+                    });
+
                     let voice_sink = Arc::clone(&body_sink);
                     let voice_input = Arc::clone(&input);
                     let voice_overlay = Arc::clone(&overlay_backend);
                     let voice_hud = hud_tx.clone();
-                    Some(tokio::spawn(async move {
-                        let _keep_alive = mic_stream;
-                        let mut pipeline = rt_voice::VoicePipeline::new(voice_cfg);
+                    let mic_task = tokio::spawn(async move {
+                        let _keep_mic = mic_stream;
                         let mut next_intent_epoch = 1000u64;
                         while let Some(frame) = mic_rx.recv().await {
-                            let rms = (frame
-                                .iter()
-                                .map(|&s| (f32::from(s) / 32768.0).powi(2))
-                                .sum::<f32>()
-                                / (frame.len().max(1) as f32))
-                                .sqrt();
-                            let _ = voice_hud.send(format!("mic_level {:.3}", (rms * 4.0).min(1.0)));
+                            let level = rt_voice::normalized_rms_level(&frame);
+                            let _ = voice_hud.send(format!("mic_level {level:.3}"));
                             let (_vad_ev, maybe_wav) = pipeline.push_audio_frame(&frame);
                             if let Some(wav) = maybe_wav {
                                 match pipeline.process_utterance_wav(&wav).await {
@@ -1025,11 +1263,12 @@ pub async fn run_body(args: BodyArgs) -> anyhow::Result<()> {
                                 }
                             }
                         }
-                    }))
+                    });
+                    (Some(speak_tx), Some((mic_task, tts_task)))
                 }
                 Err(err) => {
                     tracing::warn!(%err, "live microphone unavailable; continuing without voice input");
-                    None
+                    (None, None)
                 }
             }
         }
@@ -1038,10 +1277,13 @@ pub async fn run_body(args: BodyArgs) -> anyhow::Result<()> {
             tracing::warn!(
                 "--voice requested, but binary was built without `live-audio`; rebuild with `--features live-audio` to enable cpal mic/speaker I/O"
             );
-            None::<tokio::task::JoinHandle<()>>
+            (
+                None::<mpsc::UnboundedSender<String>>,
+                None::<(tokio::task::JoinHandle<()>, tokio::task::JoinHandle<()>)>,
+            )
         }
     } else {
-        None
+        (None, None)
     };
 
     let damage_gate = AdaptiveDamageGate::new(10);
@@ -1164,6 +1406,9 @@ pub async fn run_body(args: BodyArgs) -> anyhow::Result<()> {
                     }
                     Ok(Some(BrainToBody::ConfirmRequest { reason, countdown_ms, .. })) => {
                         let _ = hud_tx.send(format!("confirm_prompt {countdown_ms} {reason}"));
+                        if let Some(tx) = &voice_speak_tx {
+                            let _ = tx.send(format!("Confirmation needed: {reason}"));
+                        }
                     }
                     Ok(Some(BrainToBody::SafetyFinished { outcome, explanation, .. })) => {
                         if outcome == "denied" {
@@ -1236,6 +1481,10 @@ pub async fn run_body(args: BodyArgs) -> anyhow::Result<()> {
     }
     let _ = input.release_all();
     watchdog.abort();
+    if let Some((mic_task, tts_task)) = voice_tasks.take() {
+        mic_task.abort();
+        tts_task.abort();
+    }
     drop(cmd_tx);
     let _ = executor.await;
     client.close().await;
@@ -1268,6 +1517,8 @@ pub async fn run_skydive(args: SkydiveArgs) -> anyhow::Result<()> {
         api_key: args.api_key,
         qwen4_tls: args.qwen4_tls,
         reasoning_effort: args.reasoning_effort,
+        vision_mode: args.vision_mode,
+        video_fps: args.video_fps,
         blocked_apps: args.blocked_apps.clone(),
         confirm_apps: args.confirm_apps.clone(),
     };
@@ -1278,6 +1529,8 @@ pub async fn run_skydive(args: SkydiveArgs) -> anyhow::Result<()> {
         guide_mode: args.guide_mode,
         dry_run: args.dry_run,
         allow_shell: args.allow_shell,
+        browser_fast_path: args.browser_fast_path,
+        cua_driver_socket: args.cua_driver_socket,
         max_capture_width: args.max_capture_width,
         goal: args.goal,
         one_shot: args.one_shot,
@@ -1348,7 +1601,40 @@ pub async fn run_skydive_doctor(args: DoctorArgs) -> anyhow::Result<()> {
             "detail": format!("{err} (start Qwen4 35B or Mistral 5 Nano via desktop shortcut)")
         }),
     };
+    let llm_has_video = llm_check
+        .get("vision_video")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
     checks.push(llm_check);
+
+    // 1b. Native Qwen4 video_url micro-clip pipeline (in-memory ffmpeg + model video modality)
+    let ffmpeg_ok = RollingVideoRing::ffmpeg_available();
+    let video_check = if ffmpeg_ok && llm_has_video {
+        serde_json::json!({
+            "name": "native_video_url",
+            "status": "pass",
+            "ffmpeg": true,
+            "model_video_modality": true,
+            "detail": "in-memory H.264 micro-clip pipe ready for Qwen4 video_url"
+        })
+    } else if !ffmpeg_ok {
+        serde_json::json!({
+            "name": "native_video_url",
+            "status": "warn",
+            "ffmpeg": false,
+            "model_video_modality": llm_has_video,
+            "detail": "ffmpeg not found on PATH; --vision-mode auto/video will fall back to image_url"
+        })
+    } else {
+        serde_json::json!({
+            "name": "native_video_url",
+            "status": "warn",
+            "ffmpeg": true,
+            "model_video_modality": false,
+            "detail": "ffmpeg ready, but LLM /v1/models did not advertise 'video' input modality"
+        })
+    };
+    checks.push(video_check);
 
     // 2. Continuous screen capture + JPEG encode timing
     #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -1461,7 +1747,21 @@ pub async fn run_skydive_doctor(args: DoctorArgs) -> anyhow::Result<()> {
     };
     checks.push(hud_check);
 
-    // 6. Optional voice ASR/TTS endpoints
+    // 6. Browser fast-path & live-audio feature readiness
+    let driver_sock = args
+        .cua_driver_socket
+        .clone()
+        .unwrap_or_else(default_cua_driver_socket);
+    let cua_driver_ok = CuaDriverBrowserController::connect(&driver_sock).await.is_ok();
+    checks.push(serde_json::json!({
+        "name": "browser_fast_path",
+        "status": if cua_driver_ok { "pass" } else { "optional_offline" },
+        "cua_driver_socket": driver_sock,
+        "cua_driver_connected": cua_driver_ok,
+        "live_audio_compiled": cfg!(feature = "live-audio")
+    }));
+
+    // 7. Optional voice ASR/TTS endpoints
     for (label, port) in [("asr_endpoint", args.asr_port), ("tts_endpoint", args.tts_port)] {
         let addr = format!("{}:{port}", args.asr_host);
         let ok = std::net::TcpStream::connect_timeout(
@@ -1489,4 +1789,28 @@ pub async fn run_skydive_doctor(args: DoctorArgs) -> anyhow::Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn vision_mode_parser_and_auto_selector_work() {
+        assert_eq!(parse_vision_mode("auto"), VisionMode::Auto);
+        assert_eq!(parse_vision_mode("VIDEO"), VisionMode::Video);
+        assert_eq!(parse_vision_mode("image"), VisionMode::Image);
+
+        // Turn 1 in Auto mode uses fast single-frame image_url even with 2 frames buffered.
+        assert!(!should_use_video_clip(VisionMode::Auto, true, 2, 0, 0));
+        // Multi-step or NACK recovery in Auto mode upgrades to native video_url when >=2 frames exist.
+        assert!(should_use_video_clip(VisionMode::Auto, true, 2, 1, 0));
+        assert!(should_use_video_clip(VisionMode::Auto, true, 2, 0, 1));
+        // Auto falls back to image_url if ffmpeg is missing or only 1 frame exists.
+        assert!(!should_use_video_clip(VisionMode::Auto, false, 4, 2, 0));
+        assert!(!should_use_video_clip(VisionMode::Auto, true, 1, 2, 0));
+        // Explicit Video mode activates whenever ffmpeg is ready and >=1 frame exists.
+        assert!(should_use_video_clip(VisionMode::Video, true, 1, 0, 0));
+        assert!(!should_use_video_clip(VisionMode::Image, true, 6, 3, 2));
+    }
 }

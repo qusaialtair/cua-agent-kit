@@ -23,6 +23,73 @@ pub enum VoiceTurnOutcome {
     Empty,
 }
 
+/// Cloneable, `Send + Sync + 'static` TTS playback handle linked to a
+/// [`VoicePipeline`]'s barge-in latch. Lets the microphone VAD loop hold
+/// `&mut VoicePipeline` while a concurrent task streams resampled TTS audio
+/// into [`crate::PcmPlaybackRing`] and aborts in <1 ms on user speech barge-in.
+#[derive(Clone)]
+pub struct VoiceSpeaker {
+    tts: TtsClient,
+    barge_in_tx: watch::Sender<bool>,
+    barge_in_rx: watch::Receiver<bool>,
+}
+
+impl VoiceSpeaker {
+    /// Streams TTS for `text` straight into `ring`, resampling from the TTS
+    /// engine rate to `device_rate_hz` and flushing immediately on barge-in.
+    pub async fn speak_into_ring(
+        &self,
+        text: &str,
+        ring: std::sync::Arc<crate::PcmPlaybackRing>,
+        device_rate_hz: u32,
+    ) -> Result<(), TtsError> {
+        let src_rate_hz = self.tts.config().sample_rate_hz;
+        let (tx, mut rx) = mpsc::channel::<Vec<u8>>(8);
+
+        // Reset the latch up front so a stale `true` from a previous utterance
+        // cannot cancel a fresh one.
+        let _ = self.barge_in_tx.send(false);
+
+        let mut barge_in_rx = self.barge_in_rx.clone();
+        let drain = tokio::spawn(async move {
+            loop {
+                tokio::select! {
+                    changed = barge_in_rx.changed() => {
+                        if changed.is_ok() && *barge_in_rx.borrow() {
+                            ring.clear();
+                            return Err(TtsError::Cancelled);
+                        }
+                    }
+                    chunk = rx.recv() => {
+                        match chunk {
+                            Some(bytes) => {
+                                if *barge_in_rx.borrow() {
+                                    ring.clear();
+                                    return Err(TtsError::Cancelled);
+                                }
+                                ring.push_pcm16_resampled(&bytes, src_rate_hz, device_rate_hz);
+                            }
+                            None => return Ok(()),
+                        }
+                    }
+                }
+            }
+        });
+
+        let cancel_rx = self.barge_in_rx.clone();
+        let speak_result = self.tts.synthesize_stream(text, tx, cancel_rx).await;
+
+        match drain.await {
+            Ok(Err(_cancelled)) => Err(TtsError::Cancelled),
+            Ok(Ok(())) => speak_result,
+            Err(join_err) => {
+                tracing::warn!(%join_err, "speak_into_ring drain task failed");
+                speak_result
+            }
+        }
+    }
+}
+
 pub struct VoicePipeline {
     vad: EnergyVad,
     asr: AsrClient,
@@ -48,6 +115,13 @@ impl VoicePipeline {
     /// Cancels any active TTS playback immediately (barge-in).
     pub fn trigger_barge_in(&self) {
         let _ = self.barge_in_tx.send(true);
+    }
+
+    /// Shared barge-in receiver: `live::start_live_speaker` (and any other
+    /// consumer) observes the exact same `watch::Receiver<bool>` latch that
+    /// `VadEvent::SpeechStart` flips automatically via `trigger_barge_in`.
+    pub fn barge_in_receiver(&self) -> watch::Receiver<bool> {
+        self.barge_in_rx.clone()
     }
 
     /// Feeds one PCM-16 frame into VAD; returns `Some(pcm_wav_bytes)` when a
@@ -103,6 +177,33 @@ impl VoicePipeline {
         let rx = self.barge_in_rx.clone();
         self.tts.synthesize_stream(text, audio_tx, rx).await
     }
+
+    /// Returns a cloneable [`VoiceSpeaker`] handle sharing this pipeline's
+    /// barge-in latch so TTS playback can run concurrently with mic VAD.
+    pub fn speaker(&self) -> VoiceSpeaker {
+        VoiceSpeaker {
+            tts: self.tts.clone(),
+            barge_in_tx: self.barge_in_tx.clone(),
+            barge_in_rx: self.barge_in_rx.clone(),
+        }
+    }
+
+    /// Streams TTS for `text` straight into a `PcmPlaybackRing`, resampling
+    /// each chunk from the TTS engine rate to the output device rate
+    /// (`device_rate_hz`, e.g. `LiveSpeakerStream::output_sample_rate_hz()`) so
+    /// speaker playback keeps natural pitch and speed. Flushes the ring
+    /// immediately (`ring.clear()`) and reports `TtsError::Cancelled` the
+    /// moment the barge-in latch flips.
+    pub async fn speak_into_ring(
+        &self,
+        text: &str,
+        ring: std::sync::Arc<crate::PcmPlaybackRing>,
+        device_rate_hz: u32,
+    ) -> Result<(), TtsError> {
+        self.speaker()
+            .speak_into_ring(text, ring, device_rate_hz)
+            .await
+    }
 }
 
 /// Minimal 16-bit mono PCM WAV encoder (44-byte RIFF header).
@@ -133,6 +234,7 @@ pub fn encode_pcm16_wav(samples: &[i16], sample_rate_hz: u32) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::audio_io::VAD_FRAME_SAMPLES;
 
     #[test]
     fn wav_header_matches_pcm_length() {
@@ -142,5 +244,43 @@ mod tests {
         assert_eq!(&wav[0..4], b"RIFF");
         assert_eq!(&wav[8..12], b"WAVE");
         assert_eq!(&wav[36..40], b"data");
+    }
+
+    #[tokio::test]
+    async fn barge_in_receiver_flips_on_speech_start_and_resets_on_speak() {
+        let mut config = VoiceEngineConfig::default();
+        // Nothing listens on port 1, so synthesis fails fast; the latch reset
+        // under test happens before any network I/O either way.
+        config.tts.port = 1;
+        config.tts.timeout_secs = 2;
+        let mut pipeline = VoicePipeline::new(config);
+
+        let rx = pipeline.barge_in_receiver();
+        assert!(!*rx.borrow(), "barge-in latch starts idle");
+
+        // Default VAD (min_speech_frames = 3) trips on the third consecutive
+        // voiced frame, exactly like a real 20 ms mic frame cadence.
+        let loud = vec![8_000i16; VAD_FRAME_SAMPLES];
+        let (ev1, _) = pipeline.push_audio_frame(&loud);
+        let (ev2, _) = pipeline.push_audio_frame(&loud);
+        let (ev3, _) = pipeline.push_audio_frame(&loud);
+        assert_eq!(ev1, VadEvent::Silence);
+        assert_eq!(ev2, VadEvent::Silence);
+        assert_eq!(ev3, VadEvent::SpeechStart);
+        assert!(
+            *rx.borrow(),
+            "SpeechStart must trip the shared barge-in latch"
+        );
+
+        // `speak_stream` resets the latch before synthesizing. Dropping the
+        // audio receiver keeps the test deterministic regardless of any
+        // responder on the port.
+        let (tx, audio_rx) = mpsc::channel(1);
+        drop(audio_rx);
+        let _ = pipeline.speak_stream("hello", tx).await;
+        assert!(
+            !*rx.borrow(),
+            "speak_stream must reset the barge-in latch for the next utterance"
+        );
     }
 }

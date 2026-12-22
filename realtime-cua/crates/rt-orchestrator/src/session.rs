@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 
+use crate::fast_paths::{BrowserController, FastPathOutcome};
 use crate::freshness::{check_command_freshness, FreshnessCheck};
 use crate::journal::ActionJournal;
 use rt_core::{
@@ -40,7 +41,7 @@ pub struct ApprovalReply {
     pub approved: bool,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct SessionConfig {
     pub speed: ActionSpeed,
     pub display_width: f64,
@@ -55,6 +56,10 @@ pub struct SessionConfig {
     /// Explicit opt-in for `DesktopCommand::Shell` execution (off by default).
     pub allow_shell: bool,
     pub safety_policy: SafetyPolicy,
+    /// Semantic fast-path controller for `DesktopCommand::Browser` (Wave 2).
+    /// `None` keeps the honest "controller not attached" error so existing
+    /// callers and `SessionConfig::default()` behave exactly as before.
+    pub browser_controller: Option<Arc<dyn BrowserController>>,
 }
 
 impl Default for SessionConfig {
@@ -68,7 +73,32 @@ impl Default for SessionConfig {
             dry_run: false,
             allow_shell: false,
             safety_policy: SafetyPolicy::default(),
+            browser_controller: None,
         }
+    }
+}
+
+/// Manual `Debug`: `dyn BrowserController` is not `Debug`, so the derive on
+/// the struct was replaced while `Clone` (which `Arc<dyn ..>` supports) stays.
+impl std::fmt::Debug for SessionConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SessionConfig")
+            .field("speed", &self.speed)
+            .field("display_width", &self.display_width)
+            .field("display_height", &self.display_height)
+            .field("origin_x", &self.origin_x)
+            .field("origin_y", &self.origin_y)
+            .field("dry_run", &self.dry_run)
+            .field("allow_shell", &self.allow_shell)
+            .field("safety_policy", &self.safety_policy)
+            .field(
+                "browser_controller",
+                &self
+                    .browser_controller
+                    .as_ref()
+                    .map(|_| "<BrowserController>"),
+            )
+            .finish()
     }
 }
 
@@ -558,12 +588,27 @@ async fn dispatch_command(
             }
             run_opt_in_shell(&command, timeout_ms.unwrap_or(10_000)).await
         }
-        DesktopCommand::Browser { action, .. } => (
-            "error".to_owned(),
-            Some(format!(
-                "browser fast-path controller not attached for action `{action}`"
-            )),
-        ),
+        DesktopCommand::Browser { action, selector, value } => {
+            if config.dry_run {
+                return ("ok".to_owned(), Some(format!("dry-run browser {action}")));
+            }
+            if let Some(ctrl) = &config.browser_controller {
+                match ctrl
+                    .execute_browser(&action, selector.as_deref(), value.as_deref())
+                    .await
+                {
+                    FastPathOutcome { ok: true, detail } => ("ok".to_owned(), Some(detail)),
+                    FastPathOutcome { ok: false, detail } => ("error".to_owned(), Some(detail)),
+                }
+            } else {
+                (
+                    "error".to_owned(),
+                    Some(format!(
+                        "browser fast-path controller not attached for action `{action}`"
+                    )),
+                )
+            }
+        }
         other => {
             if config.dry_run {
                 return ("ok".to_owned(), Some(format!("dry-run: {other:?}")));

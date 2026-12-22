@@ -1798,7 +1798,16 @@ dependencies = [
 name = "rt-bench"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
+ "base64 0.22.1",
+ "clap",
+ "rt-capture",
+ "rt-core",
+ "rt-model",
+ "rt-safety",
  "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]
@@ -1897,7 +1906,9 @@ dependencies = [
 name = "rt-orchestrator"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "rt-core",
+ "rt-driver",
  "rt-input",
  "rt-safety",
  "serde",

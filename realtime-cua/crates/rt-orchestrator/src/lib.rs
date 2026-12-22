@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: MIT
 
+pub mod fast_paths;
 pub mod freshness;
 pub mod journal;
 pub mod session;
 
+pub use fast_paths::{
+    AgentBrowserCliController, BoxFuture, BrowserController, CuaDriverBrowserController,
+    FastPathOutcome,
+};
 pub use freshness::{check_command_freshness, FreshnessCheck};
 pub use journal::{ActionJournal, JournalEntry, JournalStatus};
 pub use session::{
@@ -240,6 +245,146 @@ mod tests {
         handle.await.unwrap();
 
         assert_eq!(input.events.lock().unwrap().as_slice(), &["hotkey:delete"]);
+        let entries = journal.snapshot();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].status, JournalStatus::Committed);
+    }
+
+    #[derive(Default)]
+    struct MockBrowser {
+        calls: Mutex<Vec<(String, Option<String>, Option<String>)>>,
+    }
+
+    impl BrowserController for MockBrowser {
+        fn execute_browser<'a>(
+            &'a self,
+            action: &'a str,
+            selector: Option<&'a str>,
+            value: Option<&'a str>,
+        ) -> BoxFuture<'a, FastPathOutcome> {
+            let record = (
+                action.to_owned(),
+                selector.map(str::to_owned),
+                value.map(str::to_owned),
+            );
+            Box::pin(async move {
+                self.calls.lock().unwrap().push(record);
+                FastPathOutcome {
+                    ok: true,
+                    detail: format!("browser {action} done"),
+                }
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn browser_command_runs_through_injected_controller_behind_tier1_gate() {
+        let input = Arc::new(MockInput::default());
+        let sink = Arc::new(MockSink::default());
+        let monitor = Arc::new(InputMonitorState::new());
+        let ring = Arc::new(ObservationRing::new(4));
+        let journal = Arc::new(ActionJournal::new());
+        let browser = Arc::new(MockBrowser::default());
+        let (tx, rx) = mpsc::channel(8);
+        let (_obs_tx, obs_rx) = watch::channel(10u64);
+        let (_int_tx, int_rx) = watch::channel(1u64);
+        let (app_tx, app_rx) = mpsc::unbounded_channel();
+
+        let config = SessionConfig {
+            browser_controller: Some(Arc::clone(&browser) as Arc<dyn BrowserController>),
+            ..SessionConfig::default()
+        };
+
+        let handle = tokio::spawn(run_executor_actor_with_state(
+            rx,
+            obs_rx,
+            int_rx,
+            input,
+            monitor,
+            ring,
+            Arc::new(MockOverlay),
+            sink.clone(),
+            journal.clone(),
+            Some(app_rx),
+            config,
+        ));
+
+        // 1) `click send` contains the Tier-1 word "send": the actor must
+        //    block on confirmation BEFORE the controller is ever invoked.
+        tx.send(QueuedCommand {
+            batch_seq: 1,
+            command_id: "br-1".into(),
+            observation_basis: Some(10),
+            intent_epoch: 1,
+            command: DesktopCommand::Browser {
+                action: "click send".into(),
+                selector: Some("#send".into()),
+                value: None,
+            },
+        })
+        .await
+        .unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(40)).await;
+        assert!(
+            browser.calls.lock().unwrap().is_empty(),
+            "controller must not run before Tier-1 confirmation"
+        );
+
+        // Human declines -> confirm_required, still no controller call.
+        app_tx
+            .send(ApprovalReply {
+                batch_seq: 1,
+                command_id: "br-1".into(),
+                approved: false,
+            })
+            .unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(40)).await;
+        assert!(browser.calls.lock().unwrap().is_empty());
+
+        // 2) Same command, this time approved -> controller executes once and
+        //    the write-ahead journal records Committed.
+        tx.send(QueuedCommand {
+            batch_seq: 2,
+            command_id: "br-2".into(),
+            observation_basis: Some(10),
+            intent_epoch: 1,
+            command: DesktopCommand::Browser {
+                action: "click send".into(),
+                selector: Some("#send".into()),
+                value: None,
+            },
+        })
+        .await
+        .unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(40)).await;
+        app_tx
+            .send(ApprovalReply {
+                batch_seq: 2,
+                command_id: "br-2".into(),
+                approved: true,
+            })
+            .unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(60)).await;
+        drop(tx);
+        handle.await.unwrap();
+
+        let calls = browser.calls.lock().unwrap();
+        assert_eq!(calls.len(), 1, "controller must run exactly once");
+        assert_eq!(calls[0].0, "click send");
+        assert_eq!(calls[0].1.as_deref(), Some("#send"));
+        drop(calls);
+
+        let saw_confirm_required = sink.events.lock().unwrap().iter().any(|e| {
+            matches!(
+                e,
+                BodyToBrain::CommandResult { status, .. } if status == "confirm_required"
+            )
+        });
+        assert!(
+            saw_confirm_required,
+            "declined confirmation must surface confirm_required"
+        );
+
         let entries = journal.snapshot();
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].status, JournalStatus::Committed);

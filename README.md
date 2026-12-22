@@ -6,22 +6,34 @@
 
 ```bash
 cd realtime-cua
-cargo build --release -p rtd -p rt-hud -p rt-sim
+cargo build --release -p rtd -p rt-hud -p rt-sim -p rt-bench
+# Optional: enable live cpal microphone + speaker + <1ms VAD barge-in
+cargo build --release -p rtd --features live-audio
 
 # 1. Run the 8-scenario full-stack E2E simulator (zero live desktop side effects)
 cargo run --release -p rt-sim
 
-# 2. Check local LLM (Qwen4-35B-A3B / Mistral 5 Nano on :8080), DXGI/SCK capture, input hook & HUD
+# 2. Check local LLM (Qwen4-35B-A3B on :8080), native video_url + ffmpeg, DXGI/SCK capture, hook & HUD
 ./target/release/rtd skydive-doctor
 
 # 3. Launch unified local Open Skydive (Brain + Body + Floating Pill HUD + Click-Through Overlay)
-./target/release/rtd skydive --qwen4-port 8080
+#    `--vision-mode auto` uses single-frame image_url on Turn 1 and upgrades to native Qwen4
+#    in-memory H.264 `video_url` rolling micro-clips on multi-step & recovery turns.
+./target/release/rtd skydive --qwen4-port 8080 --vision-mode auto
+
+# Force native Qwen4 video_url micro-clips or attach cua-driver / agent-browser semantic fast-path
+./target/release/rtd skydive --vision-mode video --video-fps 1.0 --browser-fast-path cua-driver
 
 # Guide Mode only (draws glowing circles/arrows/labels with hover-X dismiss; zero clicks)
 ./target/release/rtd skydive --guide-mode --goal "Circle the active window and explain what is open"
 
+# Run the live 12-task Open Skydive image_url vs native video_url benchmark against local Qwen4
+./target/release/skydive-bench --port 8080            # temporal tasks via native video_url
+./target/release/skydive-bench --port 8080 --no-video # pure image_url baseline
+./target/release/skydive-bench --port 8080 --all-video # all 12 tasks via native video_url micro-clips
+
 # Split Thin-Body (e.g. M2 MacBook Air) / Fat-Brain (RTX 5080 PC) over LAN or Tailscale
-./target/release/rtd brain --bind-host 0.0.0.0 --bind-port 9444 --qwen4-port 8080
+./target/release/rtd brain --bind-host 0.0.0.0 --bind-port 9444 --qwen4-port 8080 --vision-mode auto
 ./target/release/rtd body  --brain-host <pc-lan-ip> --brain-port 9444 --speed balanced
 ```
 

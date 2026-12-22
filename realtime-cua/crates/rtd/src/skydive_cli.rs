@@ -47,6 +47,15 @@ pub struct BrainArgs {
     /// Default reasoning effort (`none`, `low`, `high`).
     #[arg(long, default_value = "none")]
     pub reasoning_effort: String,
+    /// Visual input mode for Qwen4 (`auto`, `video`, or `image`).
+    /// `auto` uses single-frame `image_url` on turn 1 for minimum cold TTFA and
+    /// switches to native `video_url` rolling micro-clips on multi-step & recovery turns.
+    #[arg(long, default_value = "auto")]
+    pub vision_mode: String,
+    /// FPS for both the in-memory MP4 micro-clip mux and Qwen4's native `video_url`
+    /// sampling hint (matching both ensures the newest frame is never subsampled out).
+    #[arg(long, default_value_t = 2.0)]
+    pub video_fps: f64,
     /// Apps where all mutating actions are denied by Tier-1 safety (repeatable).
     #[arg(long = "blocked-app")]
     pub blocked_apps: Vec<String>,
@@ -73,6 +82,12 @@ pub struct BodyArgs {
     /// Explicitly opt into executing `DesktopCommand::Shell` fast-path commands
     #[arg(long, default_value_t = false)]
     pub allow_shell: bool,
+    /// Semantic browser fast-path backend (`none`, `cua-driver`, `agent-browser`).
+    #[arg(long, default_value = "none")]
+    pub browser_fast_path: String,
+    /// Socket or Windows named pipe path for `cua-driver` when `--browser-fast-path cua-driver` is used.
+    #[arg(long)]
+    pub cua_driver_socket: Option<String>,
     /// Max width for downscaled capture frames
     #[arg(long, default_value_t = 1280)]
     pub max_capture_width: u32,
@@ -125,6 +140,13 @@ pub struct SkydiveArgs {
     pub qwen4_tls: bool,
     #[arg(long, default_value = "none")]
     pub reasoning_effort: String,
+    /// Visual input mode for Qwen4 (`auto`, `video`, or `image`).
+    #[arg(long, default_value = "auto")]
+    pub vision_mode: String,
+    /// FPS for both the in-memory MP4 micro-clip mux and Qwen4's native `video_url`
+    /// sampling hint (matching both ensures the newest frame is never subsampled out).
+    #[arg(long, default_value_t = 2.0)]
+    pub video_fps: f64,
     /// Action execution profile: deliberate | balanced | fast
     #[arg(long, default_value = "balanced")]
     pub speed: String,
@@ -137,6 +159,12 @@ pub struct SkydiveArgs {
     /// Opt into Shell fast-path commands
     #[arg(long, default_value_t = false)]
     pub allow_shell: bool,
+    /// Semantic browser fast-path backend (`none`, `cua-driver`, `agent-browser`).
+    #[arg(long, default_value = "none")]
+    pub browser_fast_path: String,
+    /// Socket or Windows named pipe path for `cua-driver` when `--browser-fast-path cua-driver` is used.
+    #[arg(long)]
+    pub cua_driver_socket: Option<String>,
     #[arg(long, default_value_t = 1280)]
     pub max_capture_width: u32,
     #[arg(long)]
@@ -175,6 +203,9 @@ pub struct DoctorArgs {
     pub asr_port: u16,
     #[arg(long, default_value_t = 8092)]
     pub tts_port: u16,
+    /// Optional `cua-driver` socket or named pipe path to probe.
+    #[arg(long)]
+    pub cua_driver_socket: Option<String>,
     /// Output machine-readable JSON instead of a human table.
     #[arg(long, default_value_t = false)]
     pub json: bool,

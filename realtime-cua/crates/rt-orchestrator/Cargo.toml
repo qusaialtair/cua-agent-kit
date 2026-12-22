@@ -6,8 +6,10 @@ license.workspace = true
 
 [dependencies]
 rt-core.workspace = true
+rt-driver.workspace = true
 rt-input.workspace = true
 rt-safety.workspace = true
+anyhow.workspace = true
 tokio.workspace = true
 serde.workspace = true
 serde_json.workspace = true

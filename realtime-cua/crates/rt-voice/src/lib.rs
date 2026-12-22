@@ -19,8 +19,11 @@ pub mod tts_client;
 pub mod vad;
 
 pub use asr_client::{AsrClient, AsrConfig, AsrModelProfile, AsrTranscript, WordTimestamp};
-pub use audio_io::{downsample_to_16khz_mono, AudioIoError, FrameChunker, PcmPlaybackRing, TARGET_SAMPLE_RATE_HZ, VAD_FRAME_SAMPLES};
-pub use pipeline::{encode_pcm16_wav, VoicePipeline, VoiceTurnOutcome};
+pub use audio_io::{
+    downsample_to_16khz_mono, normalized_rms_level, upsample_mono_to_rate, AudioIoError,
+    FrameChunker, PcmPlaybackRing, TARGET_SAMPLE_RATE_HZ, VAD_FRAME_SAMPLES,
+};
+pub use pipeline::{encode_pcm16_wav, VoicePipeline, VoiceSpeaker, VoiceTurnOutcome};
 pub use reflex::{route_reflex, ReflexCommand};
 pub use tts_client::{TtsBackend, TtsClient, TtsConfig};
 pub use vad::{EnergyVad, VadConfig, VadEvent};

@@ -3,6 +3,9 @@
 pub mod damage_gate;
 pub use damage_gate::AdaptiveDamageGate;
 
+pub mod video_ring;
+pub use video_ring::{RollingVideoRing, VideoClipConfig};
+
 use anyhow::Context;
 use image::codecs::jpeg::JpegEncoder;
 use image::{ExtendedColorType, ImageEncoder};

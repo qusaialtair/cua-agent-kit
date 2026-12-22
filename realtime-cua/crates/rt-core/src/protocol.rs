@@ -78,6 +78,14 @@ impl Point2D {
     }
 }
 
+fn default_left_button() -> MouseButton {
+    MouseButton::Left
+}
+
+fn default_click_count() -> u8 {
+    1
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum DesktopCommand {
@@ -86,17 +94,23 @@ pub enum DesktopCommand {
     },
     Click {
         at: Point2D,
+        #[serde(default = "default_left_button")]
         button: MouseButton,
+        #[serde(default = "default_click_count")]
         count: u8,
     },
     Drag {
         from: Point2D,
         to: Point2D,
+        #[serde(default = "default_left_button")]
         button: MouseButton,
     },
     Scroll {
+        #[serde(default)]
         at: Option<Point2D>,
+        #[serde(default)]
         delta_x: f64,
+        #[serde(default)]
         delta_y: f64,
     },
     KeyPress {
